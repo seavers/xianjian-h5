@@ -1,8 +1,11 @@
 // 把调试接口接到真实的游戏引擎上，功能区统一从这里引入 game
 import { lastMainLoopTime } from '../app.js';
+import { setAutoPlay, setBattleResult, start as startBattle } from '../battle/battle.js';
 import { currentMagicEffect } from '../battle/battleAnim.js';
+import { loadBattleFields, loadEnemyTeam } from '../battle/battleData.js';
 import { enemies, field, players } from '../battle/field.js';
 import { describeNpc } from '../data/world.js';
+import { getTeamCount } from '../data/xref.js';
 import { refreshRoleFrame, setRolePos } from '../engine/actor.js';
 import { equipItem, obtain } from '../engine/command.js';
 import { consumeItem } from '../engine/inventory.js';
@@ -16,12 +19,15 @@ import { caches } from '../resources/pal.js';
 import { getEquipPart } from '../rules/roleStats.js';
 import { update, updateCount } from '../ui/draw.js';
 import { fadeIn, fadeOut } from '../ui/fade.js';
+import { createSimulator } from '../sim/simulator.js';
 import { timing } from '../utils/timer.js';
 import { createGame } from './createGame.js';
 import { findLanding, findLandingBeside, inspectTile } from './landing.js';
 import { createBrowserStore } from './snapshots.js';
 
 export { CommandError } from './errors.js';
+export { MAX_FIGHTS } from './createGame.js';
+export { ROLE_FIELDS, getSetupEditor } from './setup.js';
 export { SPEEDS } from './commands.js';
 export { findSceneEntries, inspectTile } from './landing.js';
 export { describeKey, formatChange, formatValue, getEditor, isStoryKey } from './values.js';
@@ -85,6 +91,15 @@ export const game = createGame({
   createSave: () => createSaveData().slice(0),
   restoreSave,
   snapshotStore: createBrowserStore(),
+  hasTeam: (teamId) => Number.isInteger(teamId) && teamId >= 0 && teamId < getTeamCount() && loadEnemyTeam(teamId).length > 0,
+  battlefieldCount: () => loadBattleFields().length,
+  startBattle: (teamId, isBoss) => startBattle(teamId, 0, isBoss ? 0 : 1),
+  setAutoPlay,
+  setBattleResult,
+  simulator: createSimulator(
+    () => new Worker(new URL('../sim/worker.js', import.meta.url), { type: 'module' }),
+    () => Object.fromEntries(Object.entries(file_caches).map(([name, { buffer, byteOffset, length }]) => [name, buffer.slice(byteOffset, byteOffset + length)]))
+  ),
   builtInSaves: 5, // 服务器上自带 1～5 号存档
   findLanding,
   findLandingBeside,

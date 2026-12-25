@@ -4,10 +4,11 @@ import { describeNpc, formatTile } from '../../js/data/world.js';
 import { React, html } from '../ui/react.js';
 import { ObjectCard } from '../cards/index.js';
 import { OBJECT_PAGES, formatRoute } from '../libraryRoute.js';
-import { Button } from '../ui/widgets.js';
+import { Button, ErrorBoundary } from '../ui/widgets.js';
 import { formatScene } from '../places.js';
 import { useBreakpoints } from './attention.js';
-import { getSelection, goBack, useStudio } from './store.js';
+import { setOpponent } from './lab/experiment.js';
+import { getSelection, goBack, setStudio, useStudio } from './store.js';
 import { runCommand, useGame } from './useGame.js';
 import { Value } from './valueMenu.js';
 
@@ -58,7 +59,10 @@ const SceneActions = ({ id }) => html`
   <${BreakpointButton} kind="scene" id=${id}>进入时停下</${BreakpointButton}>
 `;
 
-const TeamActions = ({ id }) => html`<${BreakpointButton} kind="battle" id=${id}>开战时停下</${BreakpointButton}>`;
+const TeamActions = ({ id }) => html`
+  <${Button} title="到“实验”里和它试打" onClick=${() => { setOpponent(id); setStudio({ workspace: 'lab' }); }}>拿它做实验</${Button}>
+  <${BreakpointButton} kind="battle" id=${id}>开战时停下</${BreakpointButton}>
+`;
 
 const ACTIONS = { item: ItemActions, npc: NpcActions, scene: SceneActions, team: TeamActions };
 
@@ -77,7 +81,7 @@ export function Inspector() {
     </div>
     <div class="inspector-body">
       ${selection ? html`
-        <${ObjectCard} kind=${selection.kind} id=${selection.id} />
+        <${ErrorBoundary} resetKey=${`${selection.kind} ${selection.id}`}><${ObjectCard} kind=${selection.kind} id=${selection.id} /></${ErrorBoundary}>
         ${Actions && html`<div class="row" style=${{ marginTop: '16px' }}><${Actions} key=${selection.id} id=${selection.id} /></div>`}
       ` : html`<p class="empty">点画面里的人物、列表里的物件，或任何蓝色的名字，这里会显示它的详细情况</p>`}
     </div>

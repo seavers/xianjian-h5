@@ -2,7 +2,7 @@
 import { initWorkspaceSwitch } from './workspaceSwitch.js';
 import { React, ReactDOM, html } from '../ui/react.js';
 import { LinkContext } from '../ui/links.js';
-import { Check } from '../ui/widgets.js';
+import { Check, ErrorBoundary } from '../ui/widgets.js';
 import { Inspector } from './inspector.js';
 import { formatScene } from '../places.js';
 import { initAttention, useBreakpoints } from './attention.js';
@@ -37,7 +37,7 @@ function Workspaces() {
       <span class="grow"></span>
       <${Check} title="不勾选时，进入战斗会自动切到“队伍战斗”，打完再切回来" checked=${isLocked} onChange=${(value) => setStudio({ isLocked: value })}>锁定</${Check}>
     </nav>
-    <div class=${`workspace-body ${isFixed ? 'is-fixed' : ''}`}><${View} /></div>
+    <div class=${`workspace-body ${isFixed ? 'is-fixed' : ''}`}><${ErrorBoundary} resetKey=${workspace}><${View} /></${ErrorBoundary}></div>
   `;
 }
 
@@ -51,7 +51,7 @@ function Toasts() {
 const links = { open: openObject, useData: useGame, formatScene, Value, Edit, useBreakpoints };
 
 export function initShell() {
-  const mount = (id, View) => ReactDOM.createRoot(document.getElementById(id)).render(html`<${LinkContext.Provider} value=${links}><${View} /></${LinkContext.Provider}>`);
+  const mount = (id, View) => ReactDOM.createRoot(document.getElementById(id)).render(html`<${LinkContext.Provider} value=${links}><${ErrorBoundary}><${View} /></${ErrorBoundary}></${LinkContext.Provider}>`);
   mount('topbar', Topbar);
   mount('stage-options', StageOptions);
   mount('timeline', Timeline);

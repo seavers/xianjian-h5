@@ -72,7 +72,16 @@ export function createPatcher(onProbe) {
     if (readTable(key) === value) writeTable(key, before);
     applied.delete(key);
   }
-  const listActive = () => (patch.isEnabled ? patch.changes.filter(({ isOn }) => isOn) : []);
+  let extra = []; // 临时加上的修改，与补丁冲突时以它为准
+  const listActive = () => [
+    ...(patch.isEnabled ? patch.changes.filter(({ key, isOn }) => isOn && !extra.some((change) => change.key === key)) : []), ...extra
+  ];
+  function reapply(change) {
+    [...applied.keys()].forEach(revert);
+    change();
+    listActive().forEach(apply);
+    resetXref();
+  }
 
   let paused = []; // 存档期间暂时换回的
   onProbe('saving', () => {
@@ -93,11 +102,15 @@ export function createPatcher(onProbe) {
   return {
     set(next) {
       checkPatch(next.changes);
-      [...applied.keys()].forEach(revert);
-      patch = { isEnabled: next.isEnabled, changes: next.changes };
-      listActive().forEach(apply);
-      resetXref();
+      reapply(() => { patch = { isEnabled: next.isEnabled, changes: next.changes }; });
     },
+    // 只在一场沙盒战斗或一组模拟里生效的修改 [{ key, value }]，不进入补丁；传空数组撤掉
+    setExtra(changes) {
+      checkPatch(changes);
+      reapply(() => { extra = changes; });
+    },
+    // 现在应当生效的全部修改
+    listActive,
     // 供界面显示：每一项的原值，以及现在是否生效（读档后可能因剧情改过而没有生效）
     describe: () => ({
       isEnabled: patch.isEnabled,

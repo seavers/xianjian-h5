@@ -7,7 +7,7 @@
 //                                   其余为引擎探针的事件，见 engine/probe.js
 //
 // 依赖由 ctx 传入，因此可以脱离浏览器测试；真实依赖的组装见 index.js
-import { createCommands } from './commands.js';
+import { createCommands, requireInteger } from './commands.js';
 import { CommandError } from './errors.js';
 import { createJournal } from './journal.js';
 import { createPatcher } from './patcher.js';
@@ -20,6 +20,8 @@ import { describeChange, findEventBreakpoint, findInstructionBreakpoint, findMet
 export { CommandError };
 
 const UPDATE_INTERVAL = 100; // 毫秒
+export const MAX_FIGHTS = 10000;
+const MAX_SEED = 999999999;
 const MAX_LISTED_CHANGES = 30; // 一次变化超过这么多处（读档等），日志只记总数
 // 哪些命令算是修改，以及它带来的哪些变化要记进清单：换装备时，属性与行囊会跟着变，只记装备本身
 const isEquipment = ({ key }) => / equip\d$/.test(key);
@@ -49,7 +51,8 @@ export function createGame(ctx) {
   });
   const edits = new Map(); // 对这一局的修改：键 → { key, from, to }，from 是第一次修改之前的值
   const patcher = createPatcher(ctx.onProbe);
-  const commands = createCommands(ctx, { pauser, journal, attention, edits, patcher });
+  const sandbox = { current: null }; // 正在打的沙盒战斗：{ teamId, isAuto }
+  const commands = createCommands(ctx, { pauser, journal, attention, edits, patcher, sandbox });
 
   function recordEdits({ kind, name }, changes) {
     if (kind !== 'command' || !Object.hasOwn(EDIT_COMMANDS, name)) return;
@@ -113,7 +116,8 @@ export function createGame(ctx) {
       const live = ctx.getLive();
       return selector(state, {
         ...live, debug: { ...pauser.getStatus(), ...attention }, speed: ctx.timing.speed, journal,
-        getValue: (key) => readValue(key, state, live.battle), getEdits: () => [...edits.values()], getPatch: patcher.describe, getOriginal: patcher.getOriginal
+        getValue: (key) => readValue(key, state, live.battle), getEdits: () => [...edits.values()], getPatch: patcher.describe, getOriginal: patcher.getOriginal,
+        sandbox: sandbox.current
       });
     },
 
@@ -138,6 +142,17 @@ export function createGame(ctx) {
       const [before, after] = [await ctx.snapshotStore.get(fromId), toId === null ? captureValues(state) : await ctx.snapshotStore.get(toId)];
       return compareSnapshots(before, after, state);
     },
+
+    // 从现在的状态出发，在后台把同一场战斗打很多次，不影响正在玩的一局。任务的内容见 js/sim/battleSim.js
+    // onProgress(方案序号, 新打完的场次)；全部打完返回 true，中途停止返回 false
+    async simulate({ teamId, battlefieldId, isBoss, seed, count, schemes }, onProgress) {
+      const reason = getBusyReason('idle');
+      if (reason) throw new CommandError(reason);
+      requireInteger(count, 1, MAX_FIGHTS, '场数');
+      requireInteger(seed, 0, MAX_SEED, '种子');
+      return ctx.simulator.run({ save: ctx.createSave(), patch: patcher.listActive().map(({ key, value }) => ({ key, value })), teamId, battlefieldId, isBoss, seed, count, schemes }, onProgress);
+    },
+    stopSimulation: () => ctx.simulator.stop(),
 
     // 执行命令；被拒绝时抛出 CommandError
     async run(name, args = {}) {

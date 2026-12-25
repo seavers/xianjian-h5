@@ -102,3 +102,23 @@ body {
 
 /* 伤害预估 */
 .estimate-note { font-size: 12px; white-space: nowrap; }
+
+/* 实验 */
+.schemes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.scheme { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--ui-raised); border: 1px solid var(--ui-line); border-radius: 8px; }
+.scheme-part { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--ui-line); }
+.scheme select { max-width: 100%; }
+.swatch { display: inline-block; flex-shrink: 0; width: 10px; height: 10px; border-radius: 3px; }
+.progress { flex: 1; min-width: 80px; height: 6px; background: #0b0e13; border-radius: 3px; overflow: hidden; }
+.progress > i { display: block; height: 100%; background: var(--ui-gold); }
+
+/* 分布图：每个方案一行，共用横轴，方便上下对照 */
+.histogram { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.histogram-row { display: grid; grid-template-columns: 84px 1fr; gap: 8px; align-items: end; }
+.histogram-plot { display: flex; align-items: flex-end; gap: 2px; height: 56px; border-bottom: 1px solid #4a5567; }
+.histogram-bin { flex: 1; display: flex; align-items: flex-end; justify-content: center; min-width: 0; height: 100%; }
+.histogram-bin:hover { background: rgba(255, 255, 255, 0.05); }
+.histogram-bin > i { display: block; width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; }
+.histogram-axis { display: flex; gap: 2px; font-size: 11px; color: var(--ui-dim); }
+.histogram-axis > span { flex: 1; min-width: 0; text-align: center; white-space: nowrap; }
+.histogram-tip { position: absolute; z-index: 5; padding: 3px 9px; background: var(--ui-hover); border: 1px solid #3b4656; border-radius: 6px; font-size: 12px; white-space: nowrap; pointer-events: none; transform: translate(-50%, -100%); }

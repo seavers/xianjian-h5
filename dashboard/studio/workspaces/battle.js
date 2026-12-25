@@ -11,6 +11,7 @@ import { Ref, Value } from '../../ui/links.js';
 import { Facts, Section, Sprite, Tag } from '../../ui/widgets.js';
 import { describeAction } from '../describeAction.js';
 import { isSelected, openObject, useStudio } from '../store.js';
+import { SandboxBar } from '../lab/sandbox.js';
 import { useGame } from '../useGame.js';
 import { DamageEstimates } from './estimates.js';
 
@@ -85,6 +86,7 @@ function BattleBoard({ battle }) {
     return sprites.size;
   });
   return html`
+    <${SandboxBar} />
     <${Section} title="战斗" actions=${html`<${Tag} tone=${battle.isSelecting ? 'gold' : 'bad'}>${battle.isSelecting ? battle.menu ?? '等待' : '行动中'}</${Tag}>`}>
       <${Facts} items=${[
         ['敌队', html`<${Ref} kind="team" id=${battle.teamId}>#${battle.teamId}</${Ref}>`], ['回合', battle.turn], ['战斗背景', `#${battle.battlefieldId}`],

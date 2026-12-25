@@ -3,7 +3,7 @@ import { React } from '../ui/react.js';
 
 const { useSyncExternalStore } = React;
 const SAVED_KEY = 'PAL_STUDIO';
-const SAVED_FIELDS = ['workspace', 'isLocked', 'overlay', 'sizes', 'timeline', 'watches', 'breakpoints', 'autoSnapshot', 'patch'];
+const SAVED_FIELDS = ['workspace', 'isLocked', 'overlay', 'sizes', 'timeline', 'watches', 'breakpoints', 'autoSnapshot', 'patch', 'lab'];
 
 const initial = {
   workspace: 'scene',
@@ -18,6 +18,7 @@ const initial = {
   autoSnapshot: true,     // 进入新场景时自动存快照
   storyPage: 'log',       // “剧情”里正在看哪一页
   patch: { isEnabled: true, changes: [] }, // 对原版数据的修改 [{ key, value, isOn }]，改动一律经 patch.js
+  lab: null,              // 实验室里定的对手与方案，内容见 lab/experiment.js
   valueMenu: null,        // 点数值弹出的菜单：{ keys, x, y }
   toasts: []
 };

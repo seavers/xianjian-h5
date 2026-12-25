@@ -3,7 +3,8 @@
 import { getTouchDistance } from '../engine/walk.js';
 import { CommandError } from './errors.js';
 import { STEP_KINDS } from './pauser.js';
-import { checkValue } from '../data/tables.js';
+import { checkValue, isTableKey } from '../data/tables.js';
+import { applySetup } from './setup.js';
 import { captureValues } from './snapshots.js';
 import { describeKey, getEditor, isEditableInBattle, readValue, writeValue } from './values.js';
 import { BREAKPOINT_KINDS, WATCH_CONDITIONS } from './watches.js';
@@ -27,7 +28,10 @@ export function requireInteger(value, min, max, label) {
 
 const MAX_AUTO_SNAPSHOTS = 5; // 自动存的快照只留最近几份
 
-export function createCommands(ctx, { pauser, journal, attention, edits, patcher }) {
+const BATTLE_LOST = 1; // battle.start 返回的战斗结果
+const BATTLE_STOPPED = 0;
+
+export function createCommands(ctx, { pauser, journal, attention, edits, patcher, sandbox }) {
   const { state } = ctx;
 
   function requireScene(sceneId) {
@@ -76,6 +80,34 @@ export function createCommands(ctx, { pauser, journal, attention, edits, patcher
     writeValue(key, value, state, battle);
     ctx.redraw();
     return { key, from, value };
+  }
+
+  // 从头到尾打一场沙盒战斗，结束后回到开战之前。onStart 在战场布置好、开始选择指令时调用
+  async function runSandbox({ teamId, battlefieldId, isBoss, changes, strategies, isReturning }, onStart) {
+    const save = ctx.createSave();
+    const keptEdits = [...edits];
+    let isLost = false;
+    const off = ctx.onProbe('battleStart', onStart);
+    sandbox.current = { teamId, isAuto: !!strategies, willReturn: isReturning || changes.length > 0 };
+    try {
+      applySetup(changes, state);
+      patcher.setExtra(changes.filter(({ key }) => isTableKey(key)));
+      state.battlefieldId = battlefieldId;
+      ctx.setAutoPlay(strategies && ((roleIndex) => strategies[roleIndex]));
+      isLost = await ctx.startBattle(teamId, isBoss) === BATTLE_LOST;
+    } finally {
+      off();
+      ctx.setAutoPlay(null);
+      patcher.setExtra([]);
+      sandbox.current = null;
+      if (isReturning || isLost || changes.length > 0) {
+        ctx.restoreSave(save);
+        keptEdits.forEach(([key, edit]) => edits.set(key, edit)); // 读档会清空改动清单
+        ctx.setRolePos(state.mx, state.my, state.mhalf);
+      }
+      ctx.redraw();
+      if (state.needToFadeIn) await ctx.fadeIn(); // 战斗里的剧情可能停在黑屏
+    }
   }
 
   // 黑屏后执行 change，无论成败都恢复画面，避免游戏停在黑屏
@@ -256,6 +288,40 @@ export function createCommands(ctx, { pauser, journal, attention, edits, patcher
       await ctx.snapshotStore.put({ ...await requireSnapshot(id), name, isAuto: false });
     } },
     removeSnapshot: { when: 'always', run: ({ id }) => ctx.snapshotStore.remove(id) },
+
+    // ---- 沙盒 ----
+
+    // 与任意敌队开打，开战后返回。changes 为开战前的布置，见 setup.js；strategies 为自动出招的打法 { 角色编号: 打法 }，null 表示自己打
+    // isReturning 为 false 时，打赢或逃走的结果会留下；打输或做过布置的总会回到开战之前
+    startBattle: { when: 'idle', async run({ teamId, battlefieldId = state.battlefieldId, isBoss = false, changes = [], strategies = null, isReturning = true }) {
+      if (!ctx.hasTeam(teamId)) throw new CommandError(`没有编号为 #${teamId} 的敌队`);
+      requireInteger(battlefieldId, 0, ctx.battlefieldCount() - 1, '战场编号');
+      await new Promise((resolve, reject) => {
+        runSandbox({ teamId, battlefieldId, isBoss, changes, strategies, isReturning }, resolve).catch(reject);
+      });
+      return { teamId };
+    } },
+
+    // 改为自动出招，或改回自己打（strategies 为 null）
+    setAutoPlay: { when: 'playing', run({ strategies }) {
+      if (!sandbox.current) throw new CommandError('只有沙盒战斗能自动出招');
+      sandbox.current = { ...sandbox.current, isAuto: !!strategies };
+      ctx.setAutoPlay(strategies && ((roleIndex) => strategies[roleIndex]));
+    } },
+
+    // 不打了。要等正在进行的行动做完
+    stopBattle: { when: 'playing', run() {
+      if (!sandbox.current) throw new CommandError('现在没有沙盒战斗');
+      const { field } = ctx.getLive().battle ?? {};
+      if (field?.phase === 'select' && field.showCommandUI) {
+        ctx.setBattleResult(BATTLE_STOPPED);
+        return;
+      }
+      const off = ctx.onProbe('actionEnd', () => {
+        off();
+        if (sandbox.current) ctx.setBattleResult(BATTLE_STOPPED);
+      });
+    } },
 
     // ---- 盯住与断点，见 watches.js ----
 

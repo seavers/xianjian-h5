@@ -106,6 +106,9 @@ const PARAM_EDITORS = {
 const getScriptParam = (id, field) => (/^param[123]$/.test(field) ? getInstructionParams(state.scripts[id].code)?.[Number(field.slice(-1)) - 1] : null);
 const isSignedParam = (id, field) => ['signed', 'signedPercent'].includes(getScriptParam(id, field)?.type);
 
+// 仙术、敌人配置有哪些可以改的项
+export const listTableFields = (table) => (table === 'enemy' ? [...Object.keys(ENEMY_FIELDS), ...Object.keys(ELEMENT_FIELDS)] : Object.keys(MAGIC_FIELDS));
+
 export const isTableKey = (key) => key.startsWith('data ');
 
 function resolve(key) {

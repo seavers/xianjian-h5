@@ -1,7 +1,12 @@
-// 实验：快速准备想要的条件
+// 实验：定好对手与方案，在游戏里试打或在后台打很多次；也可以快速准备物品与金钱
+import { game } from '../../../js/debug/index.js';
 import { getObjectName, listObjects } from '../../../js/data/objects.js';
 import { React, html } from '../../ui/react.js';
 import { Button, NumberForm, Section, blurInput } from '../../ui/widgets.js';
+import { Opponent } from '../lab/opponent.js';
+import { Simulation } from '../lab/results.js';
+import { SandboxBar } from '../lab/sandbox.js';
+import { Schemes } from '../lab/schemes.js';
 import { runCommand, useGame } from '../useGame.js';
 
 const { useMemo, useState } = React;
@@ -31,7 +36,7 @@ const MEDICINES = [99, 100, 101];
 const MEDICINE_COUNT = 10;
 const PLENTY_OF_MONEY = 9999;
 
-export function LabWorkspace() {
+function Supplies() {
   const [count, setCount] = useState('1');
   const money = useGame((state) => state.money);
   const obtain = (itemId) =>
@@ -52,5 +57,18 @@ export function LabWorkspace() {
         <${Button} onClick=${obtainMedicines}>给一批伤药</${Button}>
       </div>
     </${Section}>
+  `;
+}
+
+export function LabWorkspace() {
+  const reason = useGame(() => game.whyNot('startBattle'));
+  return html`
+    <div>
+      <${SandboxBar} />
+      <${Opponent} />
+      <${Schemes} reason=${reason} />
+      <${Simulation} reason=${reason} />
+      <${Supplies} />
+    </div>
   `;
 }

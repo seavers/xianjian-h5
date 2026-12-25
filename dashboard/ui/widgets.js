@@ -96,3 +96,25 @@ export function NumberForm({ label, placeholder, submit, onSubmit, min = 0, max,
     </form>
   `;
 }
+
+// 里面的内容出错时只坏这一块，并说明原因；换了 resetKey 或点重试后再试一次
+export class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  componentDidUpdate(previous) {
+    if (this.state.error && previous.resetKey !== this.props.resetKey) this.setState({ error: null });
+  }
+
+  render() {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    return html`<div class="note row"><span class="grow">这里显示时出错了：${error.message}</span><${Button} onClick=${() => this.setState({ error: null })}>重试</${Button}></div>`;
+  }
+}

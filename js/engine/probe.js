@@ -7,6 +7,7 @@
 //   instructionEnd  这条指令执行完毕，参数同上
 //   scene           进入场景，{ sceneId }
 //   battleStart / battleTurn / battleEnd    战斗开始、新回合、结束
+//   battleDecided   胜负已分、还没有结算，{ result }，与 battleEnd 相同
 //   action / actionEnd                      战斗中一次行动的前后，{ side, index, action }；敌人的 action 在它出手时才填上
 //   input           处理完一次按键，{ input }
 //   saving / saved   写存档内容的前后

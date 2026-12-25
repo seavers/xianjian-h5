@@ -32,6 +32,7 @@ import {
 } from './battleAnim.js';
 import { loadBattleFields, loadEnemySlots, loadLevelUpMagics } from './battleData.js';
 import { createEmptySlot, createEnemy, getEnemyPosition, getEnemyTraits } from './createEnemy.js';
+import { planTurn } from '../rules/strategy.js';
 import { addDamagePopup, draw, resetView } from './battleView.js';
 import { enemies, field, players } from './field.js';
 import { settleVictory } from './victory.js';
@@ -294,7 +295,23 @@ function beginSelection() {
   return firstIndex !== -1 || !players.some(p => p.hp > 0);
 }
 
+// 自动出招：getStrategy(角色编号) 返回打法，见 rules/strategy.js；null 恢复由玩家操作
+let getStrategy = null;
+export function setAutoPlay(next) {
+  getStrategy = next;
+  if (next && field.running && field.showCommandUI) playAutomatically();
+}
+
+function playAutomatically() {
+  planTurn({ players, enemies, data: state }, getStrategy).forEach((action, i) => { if (action) players[i].action = action; });
+  runActionPhase();
+}
+
 function showCommands() {
+  if (getStrategy) {
+    playAutomatically();
+    return;
+  }
   field.showCommandUI = true;
   state.uiMode = 'operate';
   draw();
@@ -1670,6 +1687,7 @@ function checkBattleEnd() {
 }
 
 async function endBattle(result) {
+  emit('battleDecided', { result });
   field.showCommandUI = false;
   field.phase = 'end';
   clearTempEffects();
