@@ -4,6 +4,7 @@ import { React, ReactDOM, html, drawPixelatedToCanvas } from './gameData/ui-help
 import { state } from '../js/engine/state.js';
 import { loadSpriteFrame } from '../js/battle/battleData.js';
 import { game, CommandError } from '../js/debug/index.js';
+import { getRoleStats } from '../js/rules/roleStats.js';
 import { getWordImg, getWordText } from './gameData/helpers.js';
 import { findSceneCoords } from './sceneTools.js';
 
@@ -500,14 +501,15 @@ function DashboardApp({ drawDecodedSprite, getDetailedItemInfo, scriptLogApi }) 
         setHeroMaxHp(role.maxHp !== undefined ? role.maxHp.toString() : '100');
         setHeroMp(role.mp !== undefined ? role.mp.toString() : '80');
         setHeroMaxMp(role.maxMp !== undefined ? role.maxMp.toString() : '80');
-        setHeroAtk(role.attackStrength !== undefined ? role.attackStrength.toString() : '45');
-        setHeroDef(role.defense !== undefined ? role.defense.toString() : '30');
-        setHeroSpd(role.dexterity !== undefined ? role.dexterity.toString() : '22');
-        setHeroLck(role.fleeRate !== undefined ? role.fleeRate.toString() : '15');
-        setHeroMag(role.magicStrength !== undefined ? role.magicStrength.toString() : '28');
-        setHeroPoi(role.poisonResistance !== undefined ? `${role.poisonResistance}%` : '5%');
+        const stats = getRoleStats(role, state);
+        setHeroAtk(stats.attackStrength.toString());
+        setHeroDef(stats.defense.toString());
+        setHeroSpd(stats.dexterity.toString());
+        setHeroLck(stats.fleeRate.toString());
+        setHeroMag(stats.magicStrength.toString());
+        setHeroPoi(`${stats.poisonResistance}%`);
         
-        const res = role.elementalResistance || [10, 10, 10, 10, 10];
+        const res = stats.elementalResistance;
         setHeroRes({
           wind: `${res[0]}%`,
           thunder: `${res[1]}%`,

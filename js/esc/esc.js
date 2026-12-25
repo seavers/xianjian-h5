@@ -2,7 +2,8 @@ import { state } from '../engine/state.js';
 import { loadFbp, loadPic, loadRgm, loadBall, loadWord } from '../resources/pal.js';
 import { UI, PanelFactory } from '../ui/panel.js';
 import { Script } from '../engine/script.js';
-import { toggleScene, setRolePos } from '../engine/command.js';
+import { toggleScene, setRolePos, equipItem } from '../engine/command.js';
+import { getRoleStats, getEquipPart } from '../rules/roleStats.js';
 import { update } from '../ui/draw.js';
 import { loadArchive, saveArchive } from './archive.js';
 import { fadeOut } from '../ui/fade.js';
@@ -91,11 +92,12 @@ export const ESC = {
       UI.drawNum(roleStats.maxMp, 63 + 6 * 4, 83, 'blue');
       UI.drawSlash(65, 80);
 
-      UI.drawNum(roleStats.attackStrength, 42 + 6 * 4, 102, 'yellow');
-      UI.drawNum(roleStats.magicStrength, 42 + 6 * 4, 122, 'yellow');
-      UI.drawNum(roleStats.defense, 42 + 6 * 4, 142, 'yellow');
-      UI.drawNum(roleStats.dexterity, 42 + 6 * 4, 162, 'yellow');
-      UI.drawNum(roleStats.fleeRate, 42 + 6 * 4, 182, 'yellow');
+      const stats = getRoleStats(roleStats, state);
+      UI.drawNum(stats.attackStrength, 42 + 6 * 4, 102, 'yellow');
+      UI.drawNum(stats.magicStrength, 42 + 6 * 4, 122, 'yellow');
+      UI.drawNum(stats.defense, 42 + 6 * 4, 142, 'yellow');
+      UI.drawNum(stats.dexterity, 42 + 6 * 4, 162, 'yellow');
+      UI.drawNum(stats.fleeRate, 42 + 6 * 4, 182, 'yellow');
 
       // 步骤 7：在装备栏位绘制对应装备图片及文字名称
       const equipImageBoxes = [
@@ -500,28 +502,6 @@ export const ESC = {
   },
 
   openEquipComparison(itemId) {
-    // 对队伍中所有角色的初始属性根据其已有装备进行一次性校正，防止初始基础值遗漏装备属性导致一直为 0
-    if (state.party) {
-      for (const pRole of state.party) {
-        const role = state.roles[pRole.index];
-        if (role && role.equipments && !role._equipCorrected) {
-          role._equipCorrected = true; // 标记只在打开本页面时校正一次
-          for (let part = 0; part < 6; part++) {
-            const eqId = role.equipments[part];
-            if (eqId && eqId !== 0) {
-              const eqAttrs = getEquipItemAttributes(eqId);
-              for (const key in eqAttrs) {
-                if (typeof role[key] !== 'number' || isNaN(role[key])) {
-                  role[key] = 0;
-                }
-                role[key] += eqAttrs[key];
-              }
-            }
-          }
-        }
-      }
-    }
-
     let roleIndexInParty = 0;
 
     const renderFn = () => {
@@ -594,11 +574,12 @@ export const ESC = {
       }
 
       // 步骤 7：绘制武术、灵力、防御、身法、吉运的当前总属性数值 (明黄色 yellow)，Y 轴间距为原版的 22 像素偏移，X 轴右边缘对齐为 290
-      UI.drawNum(curRole.attackStrength || 0, 290, 14, 'yellow');
-      UI.drawNum(curRole.magicStrength || 0, 290, 36, 'yellow');
-      UI.drawNum(curRole.defense || 0, 290, 58, 'yellow');
-      UI.drawNum(curRole.dexterity || 0, 290, 80, 'yellow');
-      UI.drawNum(curRole.fleeRate || 0, 290, 102, 'yellow');
+      const stats = getRoleStats(curRole, state);
+      UI.drawNum(stats.attackStrength, 290, 14, 'yellow');
+      UI.drawNum(stats.magicStrength, 290, 36, 'yellow');
+      UI.drawNum(stats.defense, 290, 58, 'yellow');
+      UI.drawNum(stats.dexterity, 290, 80, 'yellow');
+      UI.drawNum(stats.fleeRate, 290, 102, 'yellow');
     };
 
     const onInputFn = (input) => {
@@ -625,60 +606,25 @@ export const ESC = {
       } else if (input === 'down') {
         roleIndexInParty = (roleIndexInParty + 1) % partyLen;
       } else if (input === 'blank') {
-        // 步骤 10：空格键触发穿戴/卸下对比装备，增减对应五维属性
+        // 步骤 10：空格键穿戴/卸下对比装备，属性由 getRoleStats 随装备实时变化
         const curItem = state.items[itemId];
         if (!curItem) return;
 
         const isEquipable = ((curItem.flags & 2) !== 0) && ((curItem.flags & (1 << (6 + curRole.index))) !== 0);
         if (!isEquipable) return;
 
-        const part = getItemEquipPart(itemId);
+        const part = getEquipPart(itemId, state);
         if (part === -1) return;
 
         if (curRole.equipments[part] === itemId) {
-          // 脱下逻辑 (属性扣减，装备归还背包，装备槽清空)
-          const attrs = getEquipItemAttributes(itemId);
-          for (const key in attrs) {
-            if (typeof curRole[key] !== 'number' || isNaN(curRole[key])) {
-              curRole[key] = 0;
-            }
-            curRole[key] -= attrs[key];
-          }
+          // 脱下，装备归还背包
           state.ownItems.push(itemId);
           curRole.equipments[part] = 0;
         } else {
-          // 穿戴逻辑 (卸下旧装备，扣除旧属性；穿上新装备，从背包划去，增加新属性)
+          // 穿上，旧装备归还背包，并成为当前手里待比对的装备
           const oldItemId = curRole.equipments[part];
-          if (oldItemId && oldItemId !== 0) {
-            const oldAttrs = getEquipItemAttributes(oldItemId);
-            for (const key in oldAttrs) {
-              if (typeof curRole[key] !== 'number' || isNaN(curRole[key])) {
-                curRole[key] = 0;
-              }
-              oldAttrs[key] = Math.floor(oldAttrs[key]);
-              curRole[key] -= oldAttrs[key];
-            }
-            state.ownItems.push(oldItemId);
-          }
-
-          curRole.equipments[part] = itemId;
-          const idx = state.ownItems.indexOf(itemId);
-          if (idx > -1) {
-            state.ownItems.splice(idx, 1);
-          }
-
-          const newAttrs = getEquipItemAttributes(itemId);
-          for (const key in newAttrs) {
-            if (typeof curRole[key] !== 'number' || isNaN(curRole[key])) {
-              curRole[key] = 0;
-            }
-            curRole[key] += newAttrs[key];
-          }
-
-          // 步骤 11：替换装备时，将当前手里拿着待比对的装备 itemId 更新为替换下来的旧装备
-          if (oldItemId && oldItemId !== 0) {
-            itemId = oldItemId;
-          }
+          equipItem.call(curRole, part + 0x0B, itemId);
+          if (oldItemId) itemId = oldItemId;
         }
       }
     };
@@ -1134,11 +1080,12 @@ export const ESC = {
       UI.drawNum(roleStats.mp, 258, 52, 'yellow');
       UI.drawNum(roleStats.maxMp, 280, 55, 'blue');
 
-      UI.drawNum(roleStats.attackStrength || 0, 280, 70, 'yellow');
-      UI.drawNum(roleStats.magicStrength || 0, 280, 88, 'yellow');
-      UI.drawNum(roleStats.defense || 0, 280, 106, 'yellow');
-      UI.drawNum(roleStats.dexterity || 0, 280, 124, 'yellow');
-      UI.drawNum(roleStats.fleeRate || 0, 280, 142, 'yellow');
+      const stats = getRoleStats(roleStats, state);
+      UI.drawNum(stats.attackStrength, 280, 70, 'yellow');
+      UI.drawNum(stats.magicStrength, 280, 88, 'yellow');
+      UI.drawNum(stats.defense, 280, 106, 'yellow');
+      UI.drawNum(stats.dexterity, 280, 124, 'yellow');
+      UI.drawNum(stats.fleeRate, 280, 142, 'yellow');
 
       // 步骤 3：绘制左上角的人名列表，选中为明黄色，未选中为灰白色
       for (let i = 0; i < state.party.length; i++) {
@@ -1292,62 +1239,3 @@ export const ESC = {
     screens.open(createPanelMenu(loadPanel));
   }
 };
-
-// 步骤 1.1：静态解析装备脚本以识别其穿戴对应的槽部位 (0-5)
-function getItemEquipPart(itemId) {
-  const item = state.items[itemId];
-  if (!item || !item.equScr) return -1;
-  let scriptId = item.equScr;
-  // 查找脚本前 5 条指令中对应的 0x18 (equipItem) 穿戴指令
-  for (let i = 0; i < 5; i++) {
-    const scr = state.scripts[scriptId + i];
-    if (scr && scr.code === 0x18) {
-      return scr.param1 - 0x0B;
-    }
-  }
-  return -1;
-}
-
-// 步骤 1.1：静态提取装备脚本中指定战斗属性 (17-21) 的永久变化数值
-function getEquipItemAttributes(itemId) {
-  const item = state.items[itemId];
-  const attrs = {
-    attackStrength: 0,
-    magicStrength: 0,
-    defense: 0,
-    dexterity: 0,
-    fleeRate: 0
-  };
-  if (!item || !item.equScr) return attrs;
-
-  const STAT_MAP = {
-    17: 'attackStrength',
-    18: 'magicStrength',
-    19: 'defense',
-    20: 'dexterity',
-    21: 'fleeRate'
-  };
-
-  let scriptId = item.equScr;
-  // 遍历前 10 条指令，读取 0x17 (setPlayerExtraAttribute) 并进行 16 位有符号 short 换算
-  for (let i = 0; i < 10; i++) {
-    const scr = state.scripts[scriptId + i];
-    if (!scr) break;
-
-    // 当遇到脚本终止指令，或遇到非当前道具的装备指令时跳出，防止越界读取下一个道具的脚本属性
-    if (scr.code === 0) break;
-    if (scr.code === 0x18 && scr.param2 !== itemId) break;
-
-    // 输出装备脚本诊断日志，协助校验属性偏移是否成功
-    console.log(`[getEquipItemAttributes] itemId: ${itemId}, nameId: ${item.nameId}, equScr: ${item.equScr}, i: ${i}, code: 0x${scr.code.toString(16)}, param1: ${scr.param1}, param2: ${scr.param2}, param3: ${scr.param3}`);
-    if (scr.code === 0x17) {
-      const key = STAT_MAP[scr.param2]; // 0x17 指令中，param2 对应属性项 ID (17-21)
-      if (key) {
-        let val = scr.param3; // 0x17 指令中，param3 对应具体属性加成数值
-        if (val > 32767) val -= 65536; // 还原为 JS 中的有符号短整型
-        attrs[key] += val;
-      }
-    }
-  }
-  return attrs;
-}

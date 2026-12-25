@@ -10,13 +10,14 @@ import { update, canWalk, clearDrawToBlack, checkNeedDraw } from '../ui/draw.js'
 import { fadeEffect, fadeIn, fadeOut, fadeScreenToRed } from '../ui/fade.js';
 import { intToShort } from '../utils/number.js';
 import { getRoleAttr, setRoleAttr } from './role.js';
+import { getRoleStats } from '../rules/roleStats.js';
 import { loadArchive } from '../esc/archive.js';
 import { playRng } from './rng.js';
 import { playMusic, stopMusic as stopBgMusic } from '../resources/music.js';
 import { playSound } from '../resources/sound.js';
 import { TICK_TIME } from '../app.js';
 import { clearWithEffect } from '../ui/clearWithEffect.js';
-import { enemies, players, addDamagePopup, draw, drawWordToCtx, drawWinNumber, restorePlayerFrame, waitWinSpace, playMagicEffect } from '../battle/battle.js';
+import { enemies, players, addDamagePopup, draw, drawWordToCtx, drawWinNumber, restorePlayerFrame, waitWinSpace, playMagicEffect, refreshPlayerSprite } from '../battle/battle.js';
 import { loadMkf } from '../resources/loader.js';
 import { Talk } from '../ui/talk.js';
 import { UI } from '../ui/panel.js';
@@ -1747,10 +1748,11 @@ export function increasePlayerStatTemp(statId, percent, roleId) {
   if (role) {
     const key = STAT_MAP[statId];
     if (key) {
-      role.tempStats = role.tempStats || {};
-      const baseVal = role[key] || 0;
-      role.tempStats[statId] = (role.tempStats[statId] || 0) + Math.round(baseVal * percent / 100);
-      console.log(`[0x30 increasePlayerStatTemp] 临时按百分比 ${percent}% 提升角色 (Index: ${roleIndex}) 的属性 ${key} (属性ID: ${statId})，当前临时增量值: ${role.tempStats[statId]}`);
+      // 只在本场战斗有效，按基础属性的百分比计算，不写回基础属性
+      const bonus = Math.trunc((role[key] || 0) * intToShort(percent) / 100);
+      role.tempEffects ??= {};
+      role.tempEffects.stats = { ...role.tempEffects.stats, [statId]: bonus };
+      console.log(`[0x30 increasePlayerStatTemp] 临时按百分比 ${percent}% 提升角色 (Index: ${roleIndex}) 的属性 ${key} (属性ID: ${statId})，临时加成: ${bonus}`);
     }
   }
 }
@@ -1761,8 +1763,9 @@ export function changeBattleSpriteTemp(spriteId) {
   const role = state.roles[roleIndex];
 
   if (role) {
-    // 步骤 2：在战斗中临时修改该角色的战斗精灵贴图 ID
-    role.spriteNumInBattle = spriteId;
+    // 步骤 2：只在本场战斗有效，不改动存档中的战斗造型
+    role.tempEffects = { ...role.tempEffects, battleSprite: spriteId };
+    refreshPlayerSprite(roleIndex);
     console.log(`[0x31 changeBattleSpriteTemp] 临时修改角色 (Index: ${roleIndex}) 的战斗精灵贴图 ID ➔ ${spriteId}`);
   }
 }
@@ -1825,20 +1828,9 @@ export function jumpIfPlayerNotPoisonedByKind(poisonId, targetScriptId) {
 }
 
 
+// 装备脚本的加成由 rules/roleStats.js 按身上装备实时算出，执行到这条指令时无需另外记录
 export function setPlayerExtraAttribute(partId, statId, value) {
-  const roleIndex = getRoleIndex(this);
-  const role = state.roles[roleIndex];
-  if (role) {
-    if (!role.extraAttributes) {
-      role.extraAttributes = {};
-    }
-    const part = partId - 0x0B;
-    if (!role.extraAttributes[part]) {
-      role.extraAttributes[part] = {};
-    }
-    role.extraAttributes[part][statId] = value;
-  }
-  console.log(`[0x17 setPlayerExtraAttribute] 角色 Index: ${roleIndex}, 装备部件: ${partId - 0x0B}, 属性ID: ${statId}, 属性值: ${value}`);
+  console.log(`[0x17 setPlayerExtraAttribute] 角色 Index: ${getRoleIndex(this)}, 装备部件: ${partId - 0x0B}, 属性ID: ${statId}, 属性值: ${value}`);
 }
 
 export function equipItem(partId, itemId) {
@@ -2164,7 +2156,7 @@ export function applyPoisonToPlayer(toAll, poisonId) {
 
   targets.forEach(role => {
     if (role) {
-      const resistance = role.poisonResistance || 0;
+      const resistance = getRoleStats(role, state).poisonResistance;
       const rand = Math.floor(Math.random() * 100) + 1;
       if (rand > resistance) {
         if (!role.poisons) {
@@ -2835,7 +2827,7 @@ export async function throwWeaponToEnemy(animId, baseDamage) {
   const activePlayer = state.activePlayer;
   const roleIndex = activePlayer ? activePlayer.index : 0;
   const role = state.roles[roleIndex];
-  const attack = role ? (role.attackStrength || 10) : 10;
+  const attack = role ? (getRoleStats(role, state).attackStrength || 10) : 10;
 
   // 步骤 2：应用公式：基础伤害 * 5 + 攻击力 * 随机系数 [0, 3]
   let damage = baseDamage * 5;

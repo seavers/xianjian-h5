@@ -1,4 +1,10 @@
 // 游戏统一状态管理模块，负责存放并共享原来所有的全局运行时变量
+//
+// 数据分四类，新增字段时请先想清楚属于哪一类：
+// - 原版数据：scripts、items、words、magics 等资源表，载入后按只读使用（剧情脚本改写的除外）
+// - 存档状态：roles 的基础属性与装备、ownItems、money、eventObjects 等，由 esc/archive.js 读写
+// - 临时状态：uiMode、淡入淡出、role.tempEffects（仅一场战斗有效）等，不进存档
+// - 派生值：角色的实际攻防等，由 rules/roleStats.js 实时算出，不要存回 state
 export const state = {
   // 游戏画面基准尺寸（320x200，随后自适应缩放）
   WIDTH: 320,

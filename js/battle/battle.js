@@ -12,6 +12,7 @@ import { UI } from '../ui/panel.js';
 import { ESC } from '../esc/esc.js';
 import { UseItemMenu } from '../ui/useItemMenu.js';
 import { intToShort } from '../utils/number.js';
+import { getRoleStats } from '../rules/roleStats.js';
 
 // 站位坐标配置 (1人, 2人, 3人)
 const PLAYER_POS_PRESETS = [
@@ -63,6 +64,35 @@ let menuState = 'main'; // 'main' | 'target'
 let targetEnemyIndex = 0; // 选中的目标敌人索引
 let battleTimer = null;
 
+// 角色当前的战斗造型编号（f.mkf）
+function getPlayerSpriteNum(roleIndex) {
+  const role = state.roles[roleIndex] || {};
+  const spriteNum = role.tempEffects?.battleSprite ?? role.spriteNumInBattle;
+
+  // 读档或初始造型为 0，且角色不是李逍遥时，换成该角色的专属造型
+  if (spriteNum === undefined || (spriteNum === 0 && roleIndex !== 0)) {
+    return [0, 1, 2, 3, 4, 8][roleIndex] ?? 0;
+  }
+  return spriteNum;
+}
+
+function loadPlayerSprite(spriteNum) {
+  return deyj(loadMkf('f.mkf', spriteNum));
+}
+
+// 战斗中造型改变后（0x31），换上新的动画
+export function refreshPlayerSprite(roleIndex) {
+  const player = players.find(p => p.index === roleIndex);
+  if (!player) return;
+  player.spriteNum = getPlayerSpriteNum(roleIndex);
+  player.spriteData = loadPlayerSprite(player.spriteNum);
+}
+
+// 清除只在一场战斗内有效的加成与造型（0x30、0x31）
+function clearTempEffects() {
+  state.roles.forEach(role => { delete role.tempEffects; });
+}
+
 // 步骤 1：初始化战斗，载入各种数据和素材
 export async function start(id, failId, fleeId) {
   battleId = id;
@@ -86,6 +116,7 @@ export async function start(id, failId, fleeId) {
   menuState = 'main';
   targetEnemyIndex = 0;
   damagePopups = [];
+  clearTempEffects();
 
   // 加载战场背景 (FBP 格式)
   bgImage = loadFbp(state.battlefieldId);
@@ -167,35 +198,12 @@ export async function start(id, failId, fleeId) {
     const role = state.party[i];
     const roleStats = state.roles[role.index] || {};
 
-    // 步骤 1.2.1：确保队伍成员进入战斗前，装备属性已经过校正
-    if (roleStats && roleStats.equipments && !roleStats._equipCorrected) {
-      roleStats._equipCorrected = true;
-      for (let part = 0; part < 6; part++) {
-        const eqId = roleStats.equipments[part];
-        if (eqId && eqId !== 0) {
-          const eqAttrs = getEquipItemAttributes(eqId);
-          for (const key in eqAttrs) {
-            if (typeof roleStats[key] !== 'number' || isNaN(roleStats[key])) {
-              roleStats[key] = 0;
-            }
-            roleStats[key] += eqAttrs[key];
-          }
-        }
-      }
-    }
+    // 攻防等属性由基础属性、装备与战斗中的临时加成实时算出
+    const getStat = (key) => getRoleStats(roleStats, state)[key] || 10;
 
     const pos = posPreset[i] || [200, 150];
 
-    // 从 f.mkf 加载玩家角色战斗动画数据包并进行 deyj 解压
-    let spriteNum = roleStats.spriteNumInBattle;
-    
-    // 步骤 1.3：提供我方角色战斗精灵图包 ID 兜底映射
-    // 当读档或初始精灵包为 0，且角色本身不是李逍遥 (index !== 0) 时，说明需要强行重定位为对应角色的专属包
-    if (spriteNum === undefined || (spriteNum === 0 && role.index !== 0)) {
-      const defaultSprites = [0, 1, 2, 3, 4, 8];
-      spriteNum = defaultSprites[role.index] !== undefined ? defaultSprites[role.index] : 0;
-    }
-    const spriteData = deyj(loadMkf('f.mkf', spriteNum));
+    const spriteNum = getPlayerSpriteNum(role.index);
 
     const defSounds = DEFAULT_ROLE_SOUNDS[role.index] || {};
     players.push({
@@ -205,19 +213,19 @@ export async function start(id, failId, fleeId) {
       hp: roleStats.hp || 100,
       maxMp: roleStats.maxMp || 100,
       mp: roleStats.mp || 100,
-      defense: roleStats.defense || 10,
-      dexterity: roleStats.dexterity || 10,
-      attackStrength: roleStats.attackStrength || 10,
-      magicStrength: roleStats.magicStrength || 10, // 保存灵力属性
-      fleeRate: roleStats.fleeRate || 10, // 保存吉运/幸运属性
-      poisonResistance: roleStats.poisonResistance || 10, // 保存避毒属性
+      get defense() { return getStat('defense'); },
+      get dexterity() { return getStat('dexterity'); },
+      get attackStrength() { return getStat('attackStrength'); },
+      get magicStrength() { return getStat('magicStrength'); }, // 灵力
+      get fleeRate() { return getStat('fleeRate'); }, // 吉运
+      get poisonResistance() { return getStat('poisonResistance'); }, // 避毒
       equipments: roleStats.equipments || {}, // 保存当前装备 ID 映射表
       magics: roleStats.magics || [], // 保存当前习得法术 ID 列表
       x: pos[0],
       y: pos[1],
       origX: pos[0],
       origY: pos[1],
-      spriteData: spriteData,
+      spriteData: loadPlayerSprite(spriteNum),
       currentFrame: 0,
       action: null, // 选择的指令
       mgoId: role.tileId || 0, // 保存大地图 MGO 图元 ID
@@ -2688,11 +2696,9 @@ async function playEnemyAttack(enemyIdx, playerIdx) {
 
           // 使用对齐 C Pal 的五灵/毒抗性算法
           const roleStats = state.roles[targetPlayer.index];
-          const playerElemResist = [];
-          for (let x = 0; x < 5; x++) {
-            playerElemResist.push(100 + (roleStats && roleStats.elementalResistance ? roleStats.elementalResistance[x] : 0));
-          }
-          const playerPoisonResist = 100 + ((roleStats && roleStats.poisonResistance) || 0);
+          const targetStats = getRoleStats(roleStats, state);
+          const playerElemResist = targetStats.elementalResistance.map(value => 100 + value);
+          const playerPoisonResist = 100 + targetStats.poisonResistance;
 
           let dmg = calcMagicDamage(str, def, playerElemResist, playerPoisonResist, 20, magic);
 
@@ -2920,6 +2926,7 @@ async function endBattle(result) {
   // 战斗结束，隐藏操作界面与角色状态栏
   showCommandUI = false;
   phase = 'end';
+  clearTempEffects();
   clearInterval(battleTimer);
   battleTimer = null;
 
@@ -2967,11 +2974,7 @@ async function endBattle(result) {
               maxHp: roleStats.maxHp || 100,
               mp: p.mp,
               maxMp: roleStats.maxMp || 100,
-              attackStrength: roleStats.attackStrength || 10,
-              magicStrength: roleStats.magicStrength || 10,
-              defense: roleStats.defense || 10,
-              dexterity: roleStats.dexterity || 10,
-              fleeRate: roleStats.fleeRate || 10
+              ...getRoleStats(roleStats, state)
             };
 
             // 初始化经验值结构（如不存在）
@@ -3044,11 +3047,7 @@ async function endBattle(result) {
                   maxHp: roleStats.maxHp,
                   mp: roleStats.mp,
                   maxMp: roleStats.maxMp,
-                  attackStrength: roleStats.attackStrength,
-                  magicStrength: roleStats.magicStrength,
-                  defense: roleStats.defense,
-                  dexterity: roleStats.dexterity,
-                  fleeRate: roleStats.fleeRate
+                  ...getRoleStats(roleStats, state)
                 }
               });
             }
@@ -3467,47 +3466,6 @@ export function getBattleState() {
       nStealItem: e.nStealItem
     }))
   };
-}
-
-// 步骤 11：解析装备的永久属性增益
-function getEquipItemAttributes(itemId) {
-  const item = state.items[itemId];
-  const attrs = {
-    attackStrength: 0,
-    magicStrength: 0,
-    defense: 0,
-    dexterity: 0,
-    fleeRate: 0
-  };
-  if (!item || !item.equScr) return attrs;
-
-  const STAT_MAP = {
-    17: 'attackStrength',
-    18: 'magicStrength',
-    19: 'defense',
-    20: 'dexterity',
-    21: 'fleeRate'
-  };
-
-  let scriptId = item.equScr;
-  for (let i = 0; i < 10; i++) {
-    const scr = state.scripts[scriptId + i];
-    if (!scr) break;
-
-    // 当遇到脚本终止指令，或遇到非当前道具的装备指令时跳出，防止越界读取下一个道具的脚本属性
-    if (scr.code === 0) break;
-    if (scr.code === 0x18 && scr.param2 !== itemId) break;
-
-    if (scr.code === 0x17) {
-      const key = STAT_MAP[scr.param2];
-      if (key) {
-        let val = scr.param3;
-        if (val > 32767) val -= 65536;
-        attrs[key] += val;
-      }
-    }
-  }
-  return attrs;
 }
 
 // 步骤 12：基础伤害计算 (完全还原自 sdlpal 中的 PAL_CalcBaseDamage)
