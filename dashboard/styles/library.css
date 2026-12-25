@@ -1,0 +1,50 @@
+/* library.html：顶部导航，下方为当前分区 */
+#library-root {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+#library-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: #08080c;
+  border-bottom: 1px solid var(--border-glass);
+}
+
+#library-nav h1 {
+  font-size: 13px;
+  color: var(--glow-yellow);
+  margin-right: 12px;
+}
+
+#library-nav a {
+  padding: 4px 10px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.65);
+  text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+}
+
+#library-nav a:hover {
+  color: #fff;
+}
+
+#library-nav a.active {
+  color: var(--glow-green);
+  border-color: var(--glow-green);
+  background: rgba(0, 255, 157, 0.08);
+}
+
+#library-nav .nav-exit {
+  margin-left: auto;
+}
+
+.library-section {
+  flex: 1;
+  min-height: 0;
+}

@@ -1,3 +1,5 @@
+import { toSimplified } from '../js/utils/t2s.js';
+
 export function initStepDebugger() {
   window.STEP_DEBUG = false;
   window.ACTIVE_DEBUG_THREAD = null;
@@ -25,15 +27,9 @@ export function initStepDebugger() {
   }
 
   let loadMsgFn = null;
-  let toSimplifiedFn = null;
 
   import('../js/resources/pal.js').then(({ loadMsg }) => {
     loadMsgFn = loadMsg;
-  });
-
-  import('../js/utils/t2s.js').then(({ toSimplified }) => {
-    toSimplifiedFn = toSimplified;
-    window.toSimplifiedFn = toSimplified;
   });
 
   const big5Decoder = new TextDecoder('big5');
@@ -81,7 +77,7 @@ export function initStepDebugger() {
       }
 
       const decodedStr = big5Decoder.decode(new Uint8Array(bytes)).trim();
-      return toSimplifiedFn ? toSimplifiedFn(decodedStr) : decodedStr;
+      return toSimplified(decodedStr);
     } catch (error) {
       return '文本解码失败';
     }

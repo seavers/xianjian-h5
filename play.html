@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+	<meta name="apple-mobile-web-app-capable" content="yes" />
+	<meta name="apple-mobile-web-app-status-bar-style" content="black" />
+	<link rel="apple-touch-startup-image" href="pal.ico" />
+	<link rel="apple-touch-icon" href="pal.ico"/>
+	<title>仙剑奇侠传 HTML5</title>
+	<meta name="description" content="在浏览器里玩《仙剑奇侠传》DOS 版">
+	<link rel="stylesheet" href="css/common.css">
+	<link rel="stylesheet" href="css/game.css">
+	<link rel="stylesheet" href="css/play.css">
+</head>
+<body>
+	<section id="game-section">
+		<div id="canvas-container">
+			<ul id="info">
+				<li>正在下载游戏核心资源...</li>
+			</ul>
+
+			<canvas id="back" width="320" height="200"></canvas>
+			<canvas id="canvas" width="320" height="200"></canvas>
+			<canvas id="fade" width="320" height="200"></canvas>
+			<canvas id="battle" width="320" height="200"></canvas>
+			<canvas id="talk" width="320" height="200"></canvas>
+			<canvas id="startup" width="320" height="200"></canvas>
+		</div>
+
+		<div id="tips-bar">
+			<span class="key-tip"><kbd>方向键</kbd>行走</span>
+			<span class="key-tip"><kbd>空格</kbd>确认</span>
+			<span class="key-tip"><kbd>Esc</kbd>菜单</span>
+			<span class="key-tip"><kbd>E</kbd>行囊</span>
+			<span class="key-tip"><kbd>S</kbd>状态</span>
+			<button id="btn-sound-toggle" type="button">🔊 声音: 开启</button>
+			<a href="library.html" target="pal-library">资料库</a>
+			<a href="studio.html" target="_blank">开发者模式</a>
+		</div>
+	</section>
+
+	<script type="module" src="js/play.js"></script>
+</body>
+</html>

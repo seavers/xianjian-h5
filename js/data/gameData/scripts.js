@@ -1,3 +1,4 @@
+import { toSimplified } from '../../utils/t2s.js';
 import { loadMsg } from '../../resources/pal.js';
 
 const big5Decoder = new TextDecoder('big5');
@@ -45,8 +46,7 @@ export function decodeChineseMsg(msgId) {
     }
 
     const decodedStr = big5Decoder.decode(new Uint8Array(bytes)).trim();
-    const simplifiedFn = window.toSimplifiedFn;
-    return simplifiedFn ? simplifiedFn(decodedStr) : decodedStr;
+    return toSimplified(decodedStr);
   } catch (error) {
     return `消息 #${msgId}`;
   }

@@ -4,8 +4,9 @@ import { loadMkf, load } from '../js/resources/loader.js';
 import { deyj } from '../js/utils/deyj.js';
 import { loadMkf2 } from '../js/resources/pal.js';
 import { state } from '../js/engine/state.js';
+import { toSimplified } from '../js/utils/t2s.js';
 import { loadEnemies, loadEnemyTeam, loadEnemyPos, loadSpriteFrame, loadMagics, loadLevelUpMagics } from '../js/battle/battleData.js';
-import { React, ReactDOM, html, drawPixelatedToCanvas } from './gameData/ui-helper.js';
+import { React, html, drawPixelatedToCanvas } from './gameData/ui-helper.js';
 
 const { useState, useEffect, useRef, useMemo } = React;
 
@@ -24,8 +25,7 @@ function getItemName(itemId) {
         bytes.push(itemWord.getByte(i));
       }
       const decodedStr = big5Decoder.decode(new Uint8Array(bytes)).trim();
-      const simplifiedFn = window.toSimplifiedFn;
-      return simplifiedFn ? simplifiedFn(decodedStr) : decodedStr;
+      return toSimplified(decodedStr);
     } catch (e) {
       console.error('[getItemName] 无法解析物品名称:', e);
     }
@@ -308,7 +308,7 @@ function EnemyTabComponent({ selectedEnemyId, setSelectedEnemyId }) {
 }
 
 // 👥 TAB 2: 敌方队伍及帧画廊组件
-function TeamTabComponent({ selectedTeamId, setSelectedTeamId, switchTab, selectEnemy }) {
+function TeamTabComponent({ selectedTeamId, setSelectedTeamId, selectEnemy }) {
   const [activeGalleryEnemyId, setActiveGalleryEnemyId] = useState(null);
   const [galleryFrame, setGalleryFrame] = useState(0);
   const [galleryPlaying, setGalleryPlaying] = useState(true);
@@ -326,15 +326,6 @@ function TeamTabComponent({ selectedTeamId, setSelectedTeamId, switchTab, select
     }
     return list;
   }, [selectedTeamId, teamBlock]);
-
-  // 绑定全局触发通道，便于 index.html 或 dashboard 连通外部组件
-  useEffect(() => {
-    window.viewEnemySpriteFramesInTeamTab = (enemyConfigId) => {
-      setActiveGalleryEnemyId(enemyConfigId);
-      setGalleryFrame(0);
-      setGalleryPlaying(true);
-    };
-  }, []);
 
   // 渲染每个插槽成员首帧 Canvas 子组件
   function MemberSlot({ objId, posIdx }) {
@@ -374,7 +365,7 @@ function TeamTabComponent({ selectedTeamId, setSelectedTeamId, switchTab, select
             <div style=${{ fontSize: '10px', fontWeight: 'bold', color: BATTLE_COLOR }}>敌人 #${enemyConfigId}</div>
           </div>
           <div style=${{ display: 'flex', justifyContent: 'flex-end', gap: '4px' }}>
-            <button onClick=${() => { switchTab('enemy'); selectEnemy(enemyConfigId); }} class="btn-dbg" style=${{ padding: '2px 6px', fontSize: '8px', color: 'var(--glow-green)', borderColor: 'rgba(0,255,157,0.2)' }}>属性剖析 ➔</button>
+            <button onClick=${() => selectEnemy(enemyConfigId)} class="btn-dbg" style=${{ padding: '2px 6px', fontSize: '8px', color: 'var(--glow-green)', borderColor: 'rgba(0,255,157,0.2)' }}>属性剖析 ➔</button>
             <button onClick=${() => { setActiveGalleryEnemyId(enemyConfigId); setGalleryFrame(0); setGalleryPlaying(true); }} class="btn-dbg" style=${{ padding: '2px 6px', fontSize: '8px', color: BATTLE_COLOR, borderColor: `rgba(${BATTLE_COLOR_RGB}, 0.25)` }}>战斗图片 ➔</button>
           </div>
         </div>
@@ -631,8 +622,7 @@ function getMagicDescText(magicId) {
       bytes.push(b);
     }
     const decoded = new TextDecoder('big5').decode(new Uint8Array(bytes)).trim();
-    const simplifiedFn = window.toSimplifiedFn;
-    return simplifiedFn ? simplifiedFn(decoded) : decoded;
+    return toSimplified(decoded);
   } catch (e) {
     return null;
   }
@@ -1106,46 +1096,14 @@ function SpriteTabComponent({ spriteFile }) {
   `;
 }
 
-// ⚔️ 实时战斗资料组件 App 根组件
-export function BattleDataApp() {
-  const [isOpen, setIsOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('enemy');
-
-  const [selectedMagicId, setSelectedMagicId] = useState(296);
-  const [selectedEnemyId, setSelectedEnemyId] = useState(0);
-  const [selectedTeamId, setSelectedTeamId] = useState(0);
-  const [selectedPosCountIndex, setSelectedPosCountIndex] = useState(2);
-
-  // 将状态接口挂载到 window 上，以实现与外部逻辑的完全兼容
-  useEffect(() => {
-    window.openBattleDataModal = () => {
-      setIsOpen(true);
-    };
-
-    window.closeBattleDataModal = () => {
-      setIsOpen(false);
-    };
-
-    window.switchBattleDataTab = (tabName) => {
-      setActiveTab(tabName);
-    };
-
-    window.onBattleDataEnemySelect = (enemyId) => {
-      setSelectedEnemyId(enemyId);
-    };
-
-    window.onBattleDataTeamSelect = (teamId) => {
-      setSelectedTeamId(teamId);
-    };
-
-    window.onBattleDataPosCountChange = (index) => {
-      setSelectedPosCountIndex(index);
-    };
-  }, []);
-
-  if (!isOpen) {
+// ⚔️ 战斗资料。tab、ids（各栏目选中的编号）来自网址，go(tab, id) 用于跳转，见 libraryRoute.js
+export function BattleDataApp({ isActive, tab: activeTab, ids, go }) {
+  if (!isActive) {
     return null;
   }
+
+  const lastEnemyId = loadEnemies().length - 1;
+  const lastTeamId = Math.floor(loadMkf('data.mkf', 2).length / 10) - 1;
 
   const tabs = [
     { id: 'enemy', label: '👹 敌人属性 (data.mkf #1)' },
@@ -1159,18 +1117,7 @@ export function BattleDataApp() {
   ];
 
   return html`
-    <div id="battle-data-modal" class="pal-dashboard battle-panel" style=${{ display: 'flex', position: 'fixed', zIndex: 99999, left: 0, top: 0, width: '100vw', height: '100vh', background: 'rgba(5,5,8,0.75)', backdropFilter: 'blur(15px)', WebkitBackdropFilter: 'blur(15px)', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-
-      <div style=${{ background: 'rgba(10,13,20,0.96)', border: `1px solid ${BATTLE_COLOR}`, borderRadius: '4px', boxShadow: `0 0 25px rgba(${BATTLE_COLOR_RGB}, 0.15)`, width: 'calc(100% - 40px)', height: 'calc(100% - 40px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', fontFamily: "'JetBrains Mono', sans-serif" }}>
-        <!-- 弹窗头部 -->
-        <div class="tool-modal-header" style=${{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'rgba(0,0,0,0.6)', borderBottom: '1px solid var(--border-glass)' }}>
-          <div class="tool-modal-title-row" style=${{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <div class="tool-modal-dot" style=${{ width: '5px', height: '5px', background: BATTLE_COLOR, borderRadius: '50%', boxShadow: `0 0 6px ${BATTLE_COLOR}` }}></div>
-            <span class="tool-modal-heading" style=${{ fontSize: '11px', fontWeight: 'bold', color: BATTLE_COLOR, letterSpacing: '0.5px', textTransform: 'uppercase' }}>⚔️ PAL BATTLE DATA & PROFILES SYSTEM (战斗实时资料与画廊预览系统)</span>
-          </div>
-          <button onClick=${() => setIsOpen(false)} class="tool-modal-close" style=${{ background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.4)', fontSize: '14px', cursor: 'pointer', outline: 'none' }}>✕</button>
-        </div>
-        
+    <div class="pal-dashboard battle-panel library-section">
         <!-- 资料大类 Tabs 切换栏 -->
         <div class="tool-modal-tabbar" style=${{ background: 'rgba(0,0,0,0.4)', padding: '6px 12px', borderBottom: '1px solid var(--border-glass)', display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' }}>
           ${tabs.map(tab => {
@@ -1179,7 +1126,7 @@ export function BattleDataApp() {
               <button 
                 key=${tab.id}
                 class=${`btn-dbg battledata-tab-btn ${isActive ? 'active' : ''}`}
-                onClick=${() => { setActiveTab(tab.id); }}
+                onClick=${() => go(tab.id)}
                 style=${{
                   color: isActive ? BATTLE_COLOR : 'rgba(255,255,255,0.6)',
                   borderColor: isActive ? BATTLE_COLOR : 'rgba(255,255,255,0.06)',
@@ -1195,67 +1142,15 @@ export function BattleDataApp() {
 
         <!-- 主内容展示区 -->
         <div id="battledata-main-container" style=${{ flex: 1, display: 'flex', overflow: 'hidden', background: '#030305' }}>
-          ${activeTab === 'enemy' && html`<${EnemyTabComponent} selectedEnemyId=${selectedEnemyId} setSelectedEnemyId=${setSelectedEnemyId} />`}
-          ${activeTab === 'team' && html`<${TeamTabComponent} selectedTeamId=${selectedTeamId} setSelectedTeamId=${setSelectedTeamId} switchTab=${setActiveTab} selectEnemy=${setSelectedEnemyId} />`}
-          ${activeTab === 'magic' && html`<${MagicTabComponent} selectedMagicId=${selectedMagicId} setSelectedMagicId=${setSelectedMagicId} />`}
-          ${activeTab === 'pos' && html`<${PosTabComponent} selectedPosCountIndex=${selectedPosCountIndex} setSelectedPosCountIndex=${setSelectedPosCountIndex} />`}
+          ${activeTab === 'enemy' && html`<${EnemyTabComponent} selectedEnemyId=${Math.min(ids.enemy ?? 0, lastEnemyId)} setSelectedEnemyId=${(id) => go('enemy', id)} />`}
+          ${activeTab === 'team' && html`<${TeamTabComponent} selectedTeamId=${Math.min(ids.team ?? 0, lastTeamId)} setSelectedTeamId=${(id) => go('team', id)} selectEnemy=${(id) => go('enemy', id)} />`}
+          ${activeTab === 'magic' && html`<${MagicTabComponent} selectedMagicId=${ids.magic ?? 296} setSelectedMagicId=${(id) => go('magic', id)} />`}
+          ${activeTab === 'pos' && html`<${PosTabComponent} selectedPosCountIndex=${ids.pos ?? 2} setSelectedPosCountIndex=${(id) => go('pos', id)} />`}
           ${activeTab === 'abc' && html`<${SpriteTabComponent} key="abc" spriteFile="abc.mkf" />`}
           ${activeTab === 'f' && html`<${SpriteTabComponent} key="f" spriteFile="f.mkf" />`}
           ${activeTab === 'fire' && html`<${SpriteTabComponent} key="fire" spriteFile="fire.mkf" />`}
           ${activeTab === 'data10' && html`<${SpriteTabComponent} key="data10" spriteFile="data10" />`}
         </div>
-      </div>
     </div>
   `;
 }
-
-// 惰性挂载入口
-let reactRoot = null;
-
-export function openBattleDataModal() {
-  const container = document.getElementById('battle-data-modal-root');
-  if (container && !reactRoot) {
-    reactRoot = ReactDOM.createRoot(container);
-    reactRoot.render(html`<${BattleDataApp} />`);
-
-    // 延迟驱动展示，确保组件挂载以及回调函数劫持完毕
-    setTimeout(() => {
-      if (window.openBattleDataModal && window.openBattleDataModal !== openBattleDataModal) {
-        window.openBattleDataModal();
-      }
-    }, 50);
-  } else if (window.openBattleDataModal && window.openBattleDataModal !== openBattleDataModal) {
-    window.openBattleDataModal();
-  }
-}
-
-export function closeBattleDataModal() {
-  if (window.closeBattleDataModal && window.closeBattleDataModal !== closeBattleDataModal) {
-    window.closeBattleDataModal();
-  }
-}
-
-export function switchBattleDataTab(tabName) {
-  if (window.switchBattleDataTab && window.switchBattleDataTab !== switchBattleDataTab) {
-    window.switchBattleDataTab(tabName);
-  }
-}
-
-export function onBattleDataEnemySelect(enemyId) {
-  if (window.onBattleDataEnemySelect) {
-    window.onBattleDataEnemySelect(enemyId);
-  }
-}
-
-export function onBattleDataTeamSelect(teamId) {
-  if (window.onBattleDataTeamSelect) {
-    window.onBattleDataTeamSelect(teamId);
-  }
-}
-
-export function onBattleDataPosCountChange(index) {
-  if (window.onBattleDataPosCountChange) {
-    window.onBattleDataPosCountChange(index);
-  }
-}
-

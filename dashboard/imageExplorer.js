@@ -1,6 +1,8 @@
 // ==================== 🖼️ 通用图片精灵资源浏览器 React 核心逻辑 ====================
 
-import { React, ReactDOM, html } from './gameData/ui-helper.js';
+import { React, html } from './gameData/ui-helper.js';
+import { state } from '../js/engine/state.js';
+import { toSimplified } from '../js/utils/t2s.js';
 
 const { useState, useEffect, useRef, useMemo } = React;
 
@@ -292,8 +294,7 @@ function MsgItemCard({ msgId, labelText, palResources, isVertical }) {
         
         // 采用 JavaScript 原生 TextDecoder 还原 Big5 并转换为简体
         const decoded = new TextDecoder('big5').decode(new Uint8Array(bytes)).trim();
-        const simplifiedFn = window.toSimplifiedFn;
-        setTextStr(simplifiedFn ? simplifiedFn(decoded) : decoded);
+        setTextStr(toSimplified(decoded));
       } else {
         setTextStr('[空文本]');
       }
@@ -394,7 +395,7 @@ function LazyRngItemCard({ rngId, labelText, loaderModule, palResources, rngModu
       const frames = Math.floor((firstOffset - 4) / 4);
       setTotalFrames(frames);
 
-      const palette = palResources.loadPal(window.state ? window.state.paletteId : 0);
+      const palette = palResources.loadPal(state.paletteId);
       const frameBuffer = new Uint8Array(320 * 200);
 
       const success = rngModule.decodeRngFrame(rngChunk, 0, frameBuffer);
@@ -430,7 +431,7 @@ function LazyRngItemCard({ rngId, labelText, loaderModule, palResources, rngModu
 
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
-    const palette = palResources.loadPal(window.state ? window.state.paletteId : 0);
+    const palette = palResources.loadPal(state.paletteId);
     const frameBuffer = new Uint8Array(320 * 200);
     let currentFrame = 0;
     let timerId = null;
@@ -810,8 +811,12 @@ function SoundItemCard({ soundId, labelText, soundModule, mkfName }) {
 }
 
 // 7. RNG 动画高清全屏独立播放器浮层子组件（支持滑动拖拽与实时渲染）
-function RngPlayerModal({ rngPlayerState, setRngPlayerState, handleRngSliderChange, isVisible, isPlaying }) {
+function RngPlayerModal({ rngPlayerState, setRngPlayerState, handleRngSliderChange }) {
+  const { isVisible, isPlaying } = rngPlayerState;
   if (!isVisible) return null;
+
+  const update = (change) => setRngPlayerState(prev => ({ ...prev, ...change }));
+  const close = () => update({ isPlaying: false, isVisible: false });
 
   return html`
     <div id="rng-player-modal" style=${{ display: 'flex', position: 'fixed', zIndex: 100000, left: 0, top: 0, width: '100vw', height: '100vh', background: 'rgba(5,5,8,0.85)', backdropFilter: 'blur(15px)', WebkitBackdropFilter: 'blur(15px)', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
@@ -822,7 +827,7 @@ function RngPlayerModal({ rngPlayerState, setRngPlayerState, handleRngSliderChan
             <div class="tool-modal-dot"></div>
             <span class="tool-modal-heading">🎬 RNG 剧情全屏动画高清播放器</span>
           </div>
-          <button onClick=${window.closeRngPlayer} class="tool-modal-close">✕</button>
+          <button onClick=${close} class="tool-modal-close">✕</button>
         </div>
 
         <!-- 播放画面区 -->
@@ -845,7 +850,7 @@ function RngPlayerModal({ rngPlayerState, setRngPlayerState, handleRngSliderChan
               <!-- 尺寸选择器 -->
               <div style=${{ display: 'flex', alignItems: 'center', gap: '4px', marginRight: '8px' }}>
                 <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>📺 分辨率:</span>
-                <select value=${rngPlayerState.scale} onChange=${(e) => window.changeRngModalScale(e.target.value)} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', outline: 'none', cursor: 'pointer', borderRadius: '2px' }}>
+                <select value=${rngPlayerState.scale} onChange=${(e) => update({ scale: parseInt(e.target.value) || 2 })} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', outline: 'none', cursor: 'pointer', borderRadius: '2px' }}>
                   <option value="1">320x200 (1X)</option>
                   <option value="2">640x400 (2X)</option>
                   <option value="3">960x600 (3X)</option>
@@ -853,7 +858,7 @@ function RngPlayerModal({ rngPlayerState, setRngPlayerState, handleRngSliderChan
                 </select>
               </div>
 
-              <button class="btn-dbg" onClick=${window.toggleRngModalPlay} style=${{
+              <button class="btn-dbg" onClick=${() => update({ isPlaying: !isPlaying })} style=${{
                 color: isPlaying ? 'var(--glow-red)' : 'var(--glow-green)',
                 borderColor: isPlaying ? 'rgba(255, 59, 111, 0.25)' : 'rgba(0, 255, 157, 0.25)',
                 background: isPlaying ? 'rgba(255, 59, 111, 0.05)' : 'rgba(0, 255, 157, 0.05)',
@@ -863,7 +868,7 @@ function RngPlayerModal({ rngPlayerState, setRngPlayerState, handleRngSliderChan
                 borderRadius: '2px',
                 cursor: 'pointer'
               }}>${isPlaying ? '⏸ 暂停' : '▶ 播放'}</button>
-              <button class="btn-dbg" onClick=${window.closeRngPlayer} style=${{ color: '#fff', borderColor: 'rgba(255,255,255,0.1)', padding: '2px 10px', fontSize: '8.5px', borderRadius: '2px', cursor: 'pointer' }}>✕ 关闭</button>
+              <button class="btn-dbg" onClick=${close} style=${{ color: '#fff', borderColor: 'rgba(255,255,255,0.1)', padding: '2px 10px', fontSize: '8.5px', borderRadius: '2px', cursor: 'pointer' }}>✕ 关闭</button>
             </div>
           </div>
         </div>
@@ -872,20 +877,39 @@ function RngPlayerModal({ rngPlayerState, setRngPlayerState, handleRngSliderChan
   `;
 }
 
-// 8. 资源浏览器主应用组件
-function ImageExplorerApp() {
-  const [isVisible, setIsVisible] = useState(false);
-  const [currentType, setCurrentType] = useState('rgm');
+const DEFAULT_MGO_ID = 2;  // 李逍遥
+const DEFAULT_MAP_ID = 12; // 盛渔村
+const LAST_MGO_ID = 636;
+const LAST_MAP_ID = 225;
+
+// 各类资源合适的初始放大倍数，未列出的为 1
+const INITIAL_SCALE = { mgo: 2, gop: 1.5, pic: 2, ball: 2, msg: 1.5, wor16: 2, word: 2 };
+
+// 8. 图片与音乐资源。tab、ids（选中的动作包、地图编号）来自网址，go(tab, id) 用于跳转，见 libraryRoute.js
+export function ImageExplorerApp({ isActive: isVisible, tab: currentType, ids, go }) {
   const [currentPage, setCurrentPage] = useState(0);
   const [itemsPerPage, setItemsPerPage] = useState(48);
   const [currentScale, setCurrentScale] = useState(2);
   const [isVerticalMsg, setIsVerticalMsg] = useState(false);
   const [totalItems, setTotalItems] = useState(0);
-  const [subId, setSubId] = useState(0);
+  const [audioLoaded, setAudioLoaded] = useState(0); // 音频包每下载完一次加一，用来重新统计数量
 
-  // 双向绑定输入框状态
-  const [mgoRoleId, setMgoRoleId] = useState('0');
-  const [gopMapId, setGopMapId] = useState('12');
+  // 动作包与地图图元各有一个包编号
+  const mgoId = Math.min(ids.mgo ?? DEFAULT_MGO_ID, LAST_MGO_ID);
+  const mapId = Math.min(ids.gop ?? DEFAULT_MAP_ID, LAST_MAP_ID);
+  const subId = currentType === 'mgo' ? mgoId : currentType === 'gop' ? mapId : 0;
+
+  // 输入框里正在编辑的编号，有效时才跳转
+  const [mgoInput, setMgoInput] = useState(String(mgoId));
+  const [mapInput, setMapInput] = useState(String(mapId));
+  useEffect(() => setMgoInput(String(mgoId)), [mgoId]);
+  useEffect(() => setMapInput(String(mapId)), [mapId]);
+
+  const editPackId = (type, text, setInput, lastId) => {
+    setInput(text);
+    const id = parseInt(text, 10);
+    if (id >= 0 && id <= lastId) go(type, id);
+  };
 
   // 底层 API 动态模块状态
   const [modules, setModules] = useState(null);
@@ -921,7 +945,6 @@ function ImageExplorerApp() {
       import('../js/resources/sound.js')
     ]).then(([pal, loader, rng, music, sound]) => {
       setModules({ pal, loader, rng, music, sound });
-      window.musicModule = music; // 保持全局引用兼容
     }).catch(e => console.error("加载底层 API 模块失败:", e));
   }, []);
 
@@ -936,17 +959,13 @@ function ImageExplorerApp() {
     }
   }, [isVisible, modules]);
 
-  // 当场景图元（gop.mkf）显示或切换时，自动取当前的场景ID/地图ID作为默认值
+  // 音频包不在启动时下载的资源里，看到音乐或音效时才下载
   useEffect(() => {
-    if (isVisible && currentType === 'gop' && window.state) {
-      const currentSceneId = window.state.mapId !== undefined ? window.state.mapId : window.state.sceneId;
-      if (currentSceneId !== undefined && currentSceneId !== null) {
-        setGopMapId(String(currentSceneId));
-        setSubId(currentSceneId);
-        setCurrentPage(0);
-      }
-    }
-  }, [isVisible, currentType]);
+    if (!isVisible || !modules) return;
+    const loading = currentType === 'music' ? modules.music.initMusic()
+      : currentType === 'sounds' || currentType === 'sound' ? modules.sound.initSound() : null;
+    loading?.then(() => setAudioLoaded(count => count + 1));
+  }, [isVisible, modules, currentType]);
 
   // 根据当前大类分类、二级分类、加载状态，精准实时重新计算资源子项总件数
   useEffect(() => {
@@ -986,13 +1005,13 @@ function ImageExplorerApp() {
         total = data ? (data.getInt(0) / 4 - 1) : 0;
       } else if (currentType === 'music') {
         const musMkf = music.getMusMkf();
-        total = musMkf ? (Math.floor(musMkf.getInt(0) / 4) - 1) : 100;
+        total = musMkf ? (Math.floor(musMkf.getInt(0) / 4) - 1) : 0;
       } else if (currentType === 'sounds') {
         const soundsMkf = sound.getSoundsMkf();
-        total = soundsMkf ? (Math.floor(soundsMkf.getInt(0) / 4) - 1) : 250;
+        total = soundsMkf ? (Math.floor(soundsMkf.getInt(0) / 4) - 1) : 0;
       } else if (currentType === 'sound') {
         const vocMkf = sound.getVocMkf();
-        total = vocMkf ? (Math.floor(vocMkf.getInt(0) / 4) - 1) : 250;
+        total = vocMkf ? (Math.floor(vocMkf.getInt(0) / 4) - 1) : 0;
       } else if (currentType === 'palette') {
         total = 256;
       }
@@ -1001,33 +1020,15 @@ function ImageExplorerApp() {
       console.error("计算资源总数异常:", e);
       setTotalItems(0);
     }
-  }, [currentType, subId, modules, isVisible]);
+  }, [currentType, subId, modules, isVisible, audioLoaded]);
 
-  // 大类选项卡切换逻辑，自动适配分辨率初始值与缩放
-  const handleTypeChange = (type) => {
-    setCurrentType(type);
-    setCurrentPage(0);
+  // 切换大类或资源包时回到第一页，并换成适合该类资源的显示方式
+  useEffect(() => {
+    setItemsPerPage(currentType === 'msg' ? 100 : 100000);
+    setCurrentScale(INITIAL_SCALE[currentType] ?? 1);
     setActivePlayingId(null);
-
-    if (type === 'msg') {
-      setItemsPerPage(100);
-      setCurrentScale(1.5);
-    } else {
-      setItemsPerPage(100000);
-      if (type === 'rgm') setCurrentScale(1);
-      else if (type === 'mgo') setCurrentScale(2);
-      else if (type === 'fbp') setCurrentScale(1);
-      else if (type === 'gop') setCurrentScale(1.5);
-      else if (type === 'pic') setCurrentScale(2);
-      else if (type === 'ball') setCurrentScale(2);
-      else if (type === 'wor16') setCurrentScale(2);
-      else if (type === 'word') setCurrentScale(2);
-      else if (type === 'rng') setCurrentScale(1);
-      else if (type === 'music') setCurrentScale(1);
-      else if (type === 'sound') setCurrentScale(1);
-      else if (type === 'palette') setCurrentScale(1);
-    }
-  };
+  }, [currentType]);
+  useEffect(() => setCurrentPage(0), [currentType, subId]);
 
   // 挂载 RNG 大屏幕独立循环渲染控制器
   useEffect(() => {
@@ -1041,7 +1042,7 @@ function ImageExplorerApp() {
     if (!chunk || rngPlayerRef.current.loadedRngId !== rngId) {
       chunk = modules.loader.loadMkf('rng.mkf', rngId);
       rngPlayerRef.current.rngChunk = chunk;
-      rngPlayerRef.current.palette = modules.pal.loadPal(window.state ? window.state.paletteId : 0);
+      rngPlayerRef.current.palette = modules.pal.loadPal(state.paletteId);
       rngPlayerRef.current.loadedRngId = rngId;
     }
 
@@ -1104,7 +1105,7 @@ function ImageExplorerApp() {
     if (!chunk || rngPlayerRef.current.loadedRngId !== rngId) {
       chunk = modules.loader.loadMkf('rng.mkf', rngId);
       rngPlayerRef.current.rngChunk = chunk;
-      rngPlayerRef.current.palette = modules.pal.loadPal(window.state ? window.state.paletteId : 0);
+      rngPlayerRef.current.palette = modules.pal.loadPal(state.paletteId);
       rngPlayerRef.current.loadedRngId = rngId;
     }
 
@@ -1138,130 +1139,27 @@ function ImageExplorerApp() {
     }));
   };
 
-  // 将所有与 HTML 原生交互绑定的全局方法映射注入组件生命周期，完成无感桥接
-  useEffect(() => {
-    window.openImageExplorer = () => {
-      setIsVisible(true);
-    };
+  const openRngPlayer = (rngId, labelText) => {
+    setActivePlayingId(null);
 
-    window.closeImageExplorer = () => {
-      setIsVisible(false);
-    };
+    const rngChunk = modules?.loader?.loadMkf('rng.mkf', rngId);
+    const firstOffset = rngChunk ? rngChunk.getInt(0) : 4;
+    const frames = Math.floor((firstOffset - 4) / 4);
 
-    window.switchImageType = (type) => {
-      handleTypeChange(type);
-    };
+    rngPlayerRef.current.rngChunk = rngChunk;
+    rngPlayerRef.current.palette = modules?.pal?.loadPal(state.paletteId);
+    rngPlayerRef.current.loadedRngId = rngId;
 
-    window.changeImageScale = (val) => {
-      setCurrentScale(parseFloat(val));
-    };
-
-    window.onImageRoleSelect = (roleId) => {
-      setSubId(parseInt(roleId));
-      setMgoRoleId(roleId);
-      setCurrentPage(0);
-    };
-
-    window.searchImageRole = () => {
-      const roleIdInput = document.getElementById('input-image-role-id')?.value;
-      if (roleIdInput !== undefined && roleIdInput !== '') {
-        setSubId(parseInt(roleIdInput));
-        setMgoRoleId(roleIdInput);
-        setCurrentPage(0);
-      }
-    };
-
-    window.onImageMapSelect = (mapId) => {
-      setSubId(parseInt(mapId));
-      setGopMapId(mapId);
-      setCurrentPage(0);
-    };
-
-    window.searchImageMap = () => {
-      const mapIdInput = document.getElementById('input-image-map-id')?.value;
-      if (mapIdInput !== undefined && mapIdInput !== '') {
-        setSubId(parseInt(mapIdInput));
-        setGopMapId(mapIdInput);
-        setCurrentPage(0);
-      }
-    };
-
-    window.prevImagePage = () => {
-      setCurrentPage(prev => Math.max(0, prev - 1));
-    };
-
-    window.nextImagePage = () => {
-      const pageCount = Math.ceil(totalItems / itemsPerPage);
-      setCurrentPage(prev => Math.min(pageCount - 1, prev + 1));
-    };
-
-    window.firstImagePage = () => {
-      setCurrentPage(0);
-    };
-
-    window.lastImagePage = () => {
-      const pageCount = Math.ceil(totalItems / itemsPerPage);
-      setCurrentPage(Math.max(0, pageCount - 1));
-    };
-
-    window.changeImagePageLimit = (val) => {
-      setItemsPerPage(parseInt(val));
-      setCurrentPage(0);
-    };
-
-    window.openFrameGalleryToImageExplorer = () => {
-      let roleId = 0;
-      const heroDesc = document.getElementById('val-hero-desc');
-      if (heroDesc) {
-        const match = heroDesc.innerText.match(/Tile:\s*(\d+)/);
-        if (match) roleId = parseInt(match[1]);
-      }
-
-      setIsVisible(true);
-      handleTypeChange('mgo');
-      setSubId(roleId);
-      setMgoRoleId(String(roleId));
-      setCurrentPage(0);
-    };
-
-    window.openRngPlayer = (rngId, labelText) => {
-      setActivePlayingId(null);
-      
-      const rngChunk = modules?.loader?.loadMkf('rng.mkf', rngId);
-      const firstOffset = rngChunk ? rngChunk.getInt(0) : 4;
-      const frames = Math.floor((firstOffset - 4) / 4);
-
-      rngPlayerRef.current.rngChunk = rngChunk;
-      rngPlayerRef.current.palette = modules?.pal?.loadPal(window.state ? window.state.paletteId : 0);
-      rngPlayerRef.current.loadedRngId = rngId;
-
-      setRngPlayerState({
-        isVisible: true,
-        rngId,
-        totalFrames: frames,
-        currentFrame: 0,
-        isPlaying: true,
-        scale: 2,
-        title: `正在播放: ${labelText}`
-      });
-    };
-
-    window.closeRngPlayer = () => {
-      setRngPlayerState(prev => ({ ...prev, isPlaying: false, isVisible: false }));
-    };
-
-    window.toggleRngModalPlay = () => {
-      setRngPlayerState(prev => ({ ...prev, isPlaying: !prev.isPlaying }));
-    };
-
-    window.changeRngModalScale = (scale) => {
-      setRngPlayerState(prev => ({ ...prev, scale: parseInt(scale) || 2 }));
-    };
-
-    window.onRngSliderChange = (val) => {
-      handleRngSliderChange(val);
-    };
-  }, [modules, totalItems, itemsPerPage]);
+    setRngPlayerState({
+      isVisible: true,
+      rngId,
+      totalFrames: frames,
+      currentFrame: 0,
+      isPlaying: true,
+      scale: 2,
+      title: `正在播放: ${labelText}`
+    });
+  };
 
   // 计算当前分页的区间
   const startIdx = currentPage * itemsPerPage;
@@ -1277,7 +1175,7 @@ function ImageExplorerApp() {
 
     let palette = null;
     if (currentType === 'palette') {
-      palette = pal.loadPal(window.state ? window.state.paletteId : 0);
+      palette = pal.loadPal(state.paletteId);
     }
 
     for (let i = startIdx; i < endIdx; i++) {
@@ -1302,7 +1200,7 @@ function ImageExplorerApp() {
       } else if (currentType === 'word') {
         items.push(html`<${LazyWordItemCard} key=${i} wordId=${i} labelText=${`WORD #${i}`} loaderModule=${loader} palResources=${pal} />`);
       } else if (currentType === 'rng') {
-        items.push(html`<${LazyRngItemCard} key=${i} rngId=${i} labelText=${`RNG #${i}`} loaderModule=${loader} palResources=${pal} rngModule=${rng} onZoom=${(id, lbl) => window.openRngPlayer(id, lbl)} activePlayingId=${activePlayingId} setActivePlayingId=${setActivePlayingId} />`);
+        items.push(html`<${LazyRngItemCard} key=${i} rngId=${i} labelText=${`RNG #${i}`} loaderModule=${loader} palResources=${pal} rngModule=${rng} onZoom=${openRngPlayer} activePlayingId=${activePlayingId} setActivePlayingId=${setActivePlayingId} />`);
       } else if (currentType === 'music') {
         items.push(html`<${MusicItemCard} key=${i} musicId=${i} labelText=${`BGM #${i}`} musicModule=${music} activePlayingId=${activePlayingId} setActivePlayingId=${setActivePlayingId} />`);
       } else if (currentType === 'sounds') {
@@ -1327,36 +1225,23 @@ function ImageExplorerApp() {
   }
 
   return html`
-    <!-- 资源浏览器面板容器 -->
-    <div id="image-explorer-modal" class="pal-dashboard picture-panel" style=${{ display: 'flex', position: 'fixed', zIndex: 99999, left: 0, top: 0, width: '100vw', height: '100vh', background: 'rgba(5,5,8,0.75)', backdropFilter: 'blur(15px)', WebkitBackdropFilter: 'blur(15px)', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-      <div style=${{ '--modal-accent': 'var(--glow-green)', background: 'rgba(13,13,20,0.96)', border: '1px solid var(--glow-green)', borderRadius: '4px', boxShadow: '0 0 25px rgba(0, 255, 157, 0.15)', width: 'calc(100% - 40px)', height: 'calc(100% - 40px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', fontFamily: "'JetBrains Mono', sans-serif" }}>
-
-        
-        <!-- 弹窗头部 -->
-        <div class="tool-modal-header">
-          <div class="tool-modal-title-row">
-            <div class="tool-modal-dot"></div>
-            <span class="tool-modal-heading" style=${{ textTransform: 'uppercase' }}>🖼️ PAL IMAGE RESOURCE EXPLORER (图片精灵资源浏览器)</span>
-          </div>
-          <button onClick=${window.closeImageExplorer} class="tool-modal-close">✕</button>
-        </div>
-        
+    <div class="pal-dashboard picture-panel library-section">
         <!-- 图片大类 Tabs 切换栏 -->
         <div class="tool-modal-tabbar">
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'rgm' ? 'active' : ''}`} onClick=${() => handleTypeChange('rgm')} style=${{ '--tab-accent': 'var(--glow-green)' }}>头像界面 (rgm.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'mgo' ? 'active' : ''}`} onClick=${() => handleTypeChange('mgo')}>角色动作 (mgo.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'fbp' ? 'active' : ''}`} onClick=${() => handleTypeChange('fbp')}>背景原画 (fbp.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'gop' ? 'active' : ''}`} onClick=${() => handleTypeChange('gop')}>场景图元 (gop.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'pic' ? 'active' : ''}`} onClick=${() => handleTypeChange('pic')}>物品效果 (data.mkf #9)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'ball' ? 'active' : ''}`} onClick=${() => handleTypeChange('ball')}>物品小图标 (ball.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'msg' ? 'active' : ''}`} onClick=${() => handleTypeChange('msg')}>剧情文本 (msg)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'wor16' ? 'active' : ''}`} onClick=${() => handleTypeChange('wor16')}>点阵字库 (wor16.asc)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'word' ? 'active' : ''}`} onClick=${() => handleTypeChange('word')}>短语资源 (word.dat)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'rng' ? 'active' : ''}`} onClick=${() => handleTypeChange('rng')}>全屏动画 (rng.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'music' ? 'active' : ''}`} onClick=${() => handleTypeChange('music')}>背景音乐 (mus.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'sounds' ? 'active' : ''}`} onClick=${() => handleTypeChange('sounds')} style=${{ '--tab-accent': 'var(--glow-blue)' }}>系统音效 (sounds.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'sound' ? 'active' : ''}`} onClick=${() => handleTypeChange('sound')}>游戏音效 (voc.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'palette' ? 'active' : ''}`} onClick=${() => handleTypeChange('palette')} style=${{ '--tab-accent': 'var(--glow-yellow)' }}>游戏调色板 (palette)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'rgm' ? 'active' : ''}`} onClick=${() => go('rgm')} style=${{ '--tab-accent': 'var(--glow-green)' }}>头像界面 (rgm.mkf)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'mgo' ? 'active' : ''}`} onClick=${() => go('mgo')}>角色动作 (mgo.mkf)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'fbp' ? 'active' : ''}`} onClick=${() => go('fbp')}>背景原画 (fbp.mkf)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'gop' ? 'active' : ''}`} onClick=${() => go('gop')}>场景图元 (gop.mkf)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'pic' ? 'active' : ''}`} onClick=${() => go('pic')}>物品效果 (data.mkf #9)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'ball' ? 'active' : ''}`} onClick=${() => go('ball')}>物品小图标 (ball.mkf)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'msg' ? 'active' : ''}`} onClick=${() => go('msg')}>剧情文本 (msg)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'wor16' ? 'active' : ''}`} onClick=${() => go('wor16')}>点阵字库 (wor16.asc)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'word' ? 'active' : ''}`} onClick=${() => go('word')}>短语资源 (word.dat)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'rng' ? 'active' : ''}`} onClick=${() => go('rng')}>全屏动画 (rng.mkf)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'music' ? 'active' : ''}`} onClick=${() => go('music')}>背景音乐 (mus.mkf)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'sounds' ? 'active' : ''}`} onClick=${() => go('sounds')} style=${{ '--tab-accent': 'var(--glow-blue)' }}>系统音效 (sounds.mkf)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'sound' ? 'active' : ''}`} onClick=${() => go('sound')}>游戏音效 (voc.mkf)</button>
+          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'palette' ? 'active' : ''}`} onClick=${() => go('palette')} style=${{ '--tab-accent': 'var(--glow-yellow)' }}>游戏调色板 (palette)</button>
         </div>
 
         <!-- 二级筛选项控制栏 (根据选中的类型动态显示) -->
@@ -1365,7 +1250,7 @@ function ImageExplorerApp() {
           ${currentType === 'mgo' && html`
             <div id="filter-mgo-container" style=${{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>👤 形象:</span>
-              <select value=${mgoRoleId} onChange=${(e) => window.onImageRoleSelect(e.target.value)} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', outline: 'none', width: '140px', cursor: 'pointer' }}>
+              <select value=${String(mgoId)} onChange=${(e) => go('mgo', Number(e.target.value))} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', outline: 'none', width: '140px', cursor: 'pointer' }}>
                 <option value="2">Role 0 (李逍遥)</option>
                 <option value="3">Role 1 (赵灵儿)</option>
                 <option value="7">Role 2 (林月如)</option>
@@ -1374,16 +1259,7 @@ function ImageExplorerApp() {
                 <option value="26">Role 5 (盖罗娇)</option>
               </select>
               <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>或输入动作包 ID:</span>
-              <input type="number" id="input-image-role-id" value=${mgoRoleId} min="0" max="636" onInput=${(e) => {
-                const val = e.target.value;
-                setMgoRoleId(val);
-                const roleId = parseInt(val, 10);
-                if (!isNaN(roleId) && roleId >= 0 && roleId <= 636) {
-                  setSubId(roleId);
-                  setCurrentPage(0);
-                }
-              }} onKeyDown=${(e) => e.key === 'Enter' && window.searchImageRole()} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', width: '50px', outline: 'none', textAlign: 'center' }} />
-              <button class="btn-dbg" onClick=${window.searchImageRole} style=${{ color: 'var(--glow-green)', borderColor: 'rgba(0,255,157,0.2)', padding: '2px 6px', fontSize: '8.5px', cursor: 'pointer' }}>载入动作</button>
+              <input type="number" id="input-image-role-id" value=${mgoInput} min="0" max=${LAST_MGO_ID} onInput=${(e) => editPackId('mgo', e.target.value, setMgoInput, LAST_MGO_ID)} onBlur=${() => setMgoInput(String(mgoId))} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', width: '50px', outline: 'none', textAlign: 'center' }} />
             </div>
           `}
 
@@ -1391,7 +1267,7 @@ function ImageExplorerApp() {
           ${currentType === 'gop' && html`
             <div id="filter-gop-container" style=${{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>🗺️ 场景图元包 (对应大地图 ID):</span>
-              <select value=${gopMapId} onChange=${(e) => window.onImageMapSelect(e.target.value)} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', outline: 'none', width: '150px', cursor: 'pointer' }}>
+              <select value=${String(mapId)} onChange=${(e) => go('gop', Number(e.target.value))} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', outline: 'none', width: '150px', cursor: 'pointer' }}>
                 <option value="12">Map 12 (盛渔村/客栈)</option>
                 <option value="1">Map 1 (李逍遥家/卧室)</option>
                 <option value="10">Map 10 (盛渔村客栈房)</option>
@@ -1400,16 +1276,7 @@ function ImageExplorerApp() {
                 <option value="24">Map 24 (十里坡)</option>
               </select>
               <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>或输入大地图 ID (0-225):</span>
-              <input type="number" id="input-image-map-id" value=${gopMapId} min="0" max="225" onInput=${(e) => {
-                const val = e.target.value;
-                setGopMapId(val);
-                const mapId = parseInt(val, 10);
-                if (!isNaN(mapId) && mapId >= 0 && mapId <= 225) {
-                  setSubId(mapId);
-                  setCurrentPage(0);
-                }
-              }} onKeyDown=${(e) => e.key === 'Enter' && window.searchImageMap()} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', width: '50px', outline: 'none', textAlign: 'center' }} />
-              <button class="btn-dbg" onClick=${window.searchImageMap} style=${{ color: 'var(--glow-green)', borderColor: 'rgba(0,255,157,0.2)', padding: '2px 6px', fontSize: '8.5px', cursor: 'pointer' }}>载入图元</button>
+              <input type="number" id="input-image-map-id" value=${mapInput} min="0" max=${LAST_MAP_ID} onInput=${(e) => editPackId('gop', e.target.value, setMapInput, LAST_MAP_ID)} onBlur=${() => setMapInput(String(mapId))} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', width: '50px', outline: 'none', textAlign: 'center' }} />
             </div>
           `}
 
@@ -1437,7 +1304,7 @@ function ImageExplorerApp() {
           <!-- 全局缩放比例滑块 -->
           <div style=${{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto' }}>
             <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>🔍 像素放大:</span>
-            <input type="range" min="1" max="4" step="0.5" value=${currentScale} onInput=${(e) => window.changeImageScale(e.target.value)} style=${{ width: '80px', height: '3px', background: 'rgba(255,255,255,0.1)', borderRadius: '2px', outline: 'none', appearance: 'none', cursor: 'pointer' }} />
+            <input type="range" min="1" max="4" step="0.5" value=${currentScale} onInput=${(e) => setCurrentScale(parseFloat(e.target.value))} style=${{ width: '80px', height: '3px', background: 'rgba(255,255,255,0.1)', borderRadius: '2px', outline: 'none', appearance: 'none', cursor: 'pointer' }} />
             <span style=${{ fontSize: '8.5px', color: 'var(--glow-yellow)', fontWeight: 'bold', minWidth: '18px' }}>${currentScale}X</span>
           </div>
         </div>
@@ -1458,39 +1325,27 @@ function ImageExplorerApp() {
           <!-- 分页控制器（仅剧情文本 MSG 激活，其它类型平铺懒加载） -->
           ${currentType === 'msg' && html`
             <div id="image-page-controller" style=${{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <select value=${itemsPerPage} onChange=${(e) => window.changeImagePageLimit(e.target.value)} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', outline: 'none', cursor: 'pointer', borderRadius: '2px', marginRight: '6px' }}>
+              <select value=${itemsPerPage} onChange=${(e) => { setItemsPerPage(parseInt(e.target.value)); setCurrentPage(0); }} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', outline: 'none', cursor: 'pointer', borderRadius: '2px', marginRight: '6px' }}>
                 <option value="15">15 句/页</option>
                 <option value="30">30 句/页</option>
                 <option value="50">50 句/页</option>
                 <option value="100">100 句/页</option>
               </select>
-              <button class="btn-dbg" onClick=${window.firstImagePage} disabled=${currentPage === 0} style=${{ color: '#fff', padding: '2px 8px', fontSize: '9px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === 0 ? 0.4 : 1 }}>⏮ 首页</button>
-              <button class="btn-dbg" onClick=${window.prevImagePage} disabled=${currentPage === 0} style=${{ color: '#fff', padding: '2px 8px', fontSize: '9px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === 0 ? 0.4 : 1 }}>◀ 上一页</button>
+              <button class="btn-dbg" onClick=${() => setCurrentPage(0)} disabled=${currentPage === 0} style=${{ color: '#fff', padding: '2px 8px', fontSize: '9px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === 0 ? 0.4 : 1 }}>⏮ 首页</button>
+              <button class="btn-dbg" onClick=${() => setCurrentPage(currentPage - 1)} disabled=${currentPage === 0} style=${{ color: '#fff', padding: '2px 8px', fontSize: '9px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === 0 ? 0.4 : 1 }}>◀ 上一页</button>
               <span style=${{ fontSize: '9.5px', color: 'var(--glow-yellow)', fontWeight: 'bold', fontFamily: "'JetBrains Mono', monospace" }}>${currentPage + 1} / ${pageCount}</span>
-              <button class="btn-dbg" onClick=${window.nextImagePage} disabled=${currentPage === pageCount - 1} style=${{ color: '#fff', padding: '2px 8px', fontSize: '9px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === pageCount - 1 ? 0.4 : 1 }}>下一页 ▶</button>
-              <button class="btn-dbg" onClick=${window.lastImagePage} disabled=${currentPage === pageCount - 1} style=${{ color: '#fff', padding: '2px 8px', fontSize: '9px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === pageCount - 1 ? 0.4 : 1 }}>尾页 ⏭</button>
+              <button class="btn-dbg" onClick=${() => setCurrentPage(currentPage + 1)} disabled=${currentPage === pageCount - 1} style=${{ color: '#fff', padding: '2px 8px', fontSize: '9px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === pageCount - 1 ? 0.4 : 1 }}>下一页 ▶</button>
+              <button class="btn-dbg" onClick=${() => setCurrentPage(pageCount - 1)} disabled=${currentPage === pageCount - 1} style=${{ color: '#fff', padding: '2px 8px', fontSize: '9px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === pageCount - 1 ? 0.4 : 1 }}>尾页 ⏭</button>
             </div>
           `}
         </div>
-      </div>
 
       <!-- 独立大尺寸全屏动画播放浮层（在激活时渲染） -->
       <${RngPlayerModal} 
         rngPlayerState=${rngPlayerState} 
         setRngPlayerState=${setRngPlayerState} 
         handleRngSliderChange=${handleRngSliderChange} 
-        isVisible=${rngPlayerState.isVisible} 
-        isPlaying=${rngPlayerState.isPlaying} 
       />
     </div>
   `;
-}
-
-// 资源浏览器 React 初始化挂载入口
-export function initImageExplorer() {
-  const container = document.getElementById('image-explorer-root');
-  if (container) {
-    const root = ReactDOM.createRoot(container);
-    root.render(html`<${ImageExplorerApp} />`);
-  }
 }

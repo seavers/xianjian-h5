@@ -1,3 +1,4 @@
+import * as Battle from '../battle/battle.js';
 import { state } from '../engine/state.js';
 import { Script } from '../engine/script.js';
 import { refreshRoleFrame, refreshWalkFrame, setRolePos, startEventTrig } from '../engine/actor.js';
@@ -57,7 +58,7 @@ if (typeof document !== 'undefined') {
     } else if (state.uiMode === 'menu') {
       screens.onInput(input);
     } else if (state.uiMode === 'operate' && state.currentMode === 'battle') {
-      window.Battle.onInput(input);
+      Battle.onInput(input);
     }
     // 其余情况（'block'：动作结算、前置脚本执行等交互未就绪阶段）拦截全部输入
   });
@@ -145,12 +146,24 @@ function handleGameInput(input, ev) {
   }
 }
 
+// 触屏：以画面中心为界分成四块，对应四个方向。只响应游戏区域，不影响按钮、链接和旁边的面板
+const isGameTouch = (ev) => ev.target.closest('#game-section') && !ev.target.closest('a, button');
+
+function toTapDirection({ clientX, clientY }) {
+  const { left, top, width, height } = document.getElementById('canvas-container').getBoundingClientRect();
+  const isLeft = clientX < left + width / 2;
+  const isTop = clientY < top + height / 2;
+  if (isLeft) return isTop ? 'left' : 'down';
+  return isTop ? 'up' : 'right';
+}
+
 if (typeof document !== 'undefined') {
   document.addEventListener('touchmove', (ev) => {
-    ev.preventDefault();
+    if (isGameTouch(ev)) ev.preventDefault();
   }, { passive: false });
 
   document.addEventListener('touchend', (ev) => {
+    if (!isGameTouch(ev)) return;
     ev.preventDefault();
 
     // 步骤 1：在剧情对话模式期间，点击屏幕任意区域交由 Talk 模块处理
@@ -159,28 +172,12 @@ if (typeof document !== 'undefined') {
       return;
     }
 
-    // 步骤 2：触屏坐标方向转换
-    const endX = ev.changedTouches[0].pageX;
-    const endY = ev.changedTouches[0].pageY;
-    let input = null;
-
-    if (endX < 160 && endY < 100) {
-      input = 'left';
-    } else if (endX < 160 && endY > 100) {
-      input = 'down';
-    } else if (endX > 160 && endY > 100) {
-      input = 'right';
-    } else if (endX > 160 && endY < 100) {
-      input = 'up';
-    }
-
-    if (!input) return;
-
-    // 步骤 3：分发触屏输入
+    // 步骤 2：分发触屏输入
+    const input = toTapDirection(ev.changedTouches[0]);
     if (state.uiMode === 'menu') {
       screens.onTap(input);
     } else if (state.uiMode === 'operate' && state.currentMode === 'battle') {
-      window.Battle.onInput(input);
+      Battle.onInput(input);
     } else if (state.uiMode === 'operate' && state.currentMode === 'game') {
       handleGameInput(input, ev);
     }

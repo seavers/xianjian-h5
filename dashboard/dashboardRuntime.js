@@ -5,7 +5,10 @@ import { state } from '../js/engine/state.js';
 import { loadSpriteFrame } from '../js/battle/battleData.js';
 import { game, CommandError } from '../js/debug/index.js';
 import { getRoleStats } from '../js/rules/roleStats.js';
+import { getDetailedItemInfo } from '../js/data/gameData/items.js';
 import { getWordImg, getWordText } from './gameData/helpers.js';
+import { toSimplified } from '../js/utils/t2s.js';
+import { formatRoute } from './libraryRoute.js';
 import { findSceneCoords } from './sceneTools.js';
 
 const { useState, useEffect, useRef, useMemo } = React;
@@ -25,8 +28,7 @@ function getItemName(itemId) {
     try {
       const uint8Array = itemWord.buffer.subarray(itemWord.byteOffset, itemWord.byteOffset + itemWord.length);
       const decodedStr = big5Decoder.decode(uint8Array).trim();
-      const simplifiedFn = window.toSimplifiedFn;
-      return simplifiedFn ? simplifiedFn(decodedStr) : decodedStr;
+      return toSimplified(decodedStr);
     } catch (e) {
       console.error('[getItemName] 无法解析物品名称:', e);
     }
@@ -47,9 +49,8 @@ function getRoleName(role) {
       const uint8Array = bytes.buffer.subarray(bytes.byteOffset, bytes.byteOffset + bytes.length);
       const decodedStr = big5Decoder.decode(uint8Array).trim();
       
-      // 3. 将解码出的繁体角色姓名转化为简体（如支持）后返回
-      const simplifiedFn = window.toSimplifiedFn;
-      role.roleName =  simplifiedFn ? simplifiedFn(decodedStr) : decodedStr;
+      // 3. 将解码出的繁体角色姓名转化为简体后返回
+      role.roleName = toSimplified(decodedStr);
       return role.roleName;
     } catch (e) {
       console.error('解码姓名失败:', e);
@@ -125,7 +126,34 @@ function WordImage({ wordId, fallback = '无' }) {
   return html`<canvas ref=${canvasRef} width=${imgWidth} height=${imgHeight} style=${{ imageRendering: 'pixelated', verticalAlign: 'middle', height: '13px', width: 'auto' }}></canvas>`;
 }
 
-function DashboardApp({ drawDecodedSprite, getDetailedItemInfo, scriptLogApi }) {
+// 把精灵图按整数倍放大，居中画到指定画布；没有图时画一个淡淡的边框
+function drawDecodedSprite(srcCanvas, destCanvasId) {
+  const destCanvas = /** @type {HTMLCanvasElement} */ (document.getElementById(destCanvasId));
+  if (!destCanvas) return;
+
+  const ctx = destCanvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, destCanvas.width, destCanvas.height);
+
+  if (!srcCanvas) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(4, 4, destCanvas.width - 8, destCanvas.height - 8);
+    return;
+  }
+
+  const scale = Math.max(1, Math.floor(Math.min(destCanvas.width / srcCanvas.width, destCanvas.height / srcCanvas.height)));
+  const width = srcCanvas.width * scale;
+  const height = srcCanvas.height * scale;
+  ctx.drawImage(srcCanvas, (destCanvas.width - width) / 2, (destCanvas.height - height) / 2, width, height);
+}
+
+// 在资料库页面打开对应资料，游戏继续运行
+function LibraryLink({ route, className = '', style, children }) {
+  return html`<a class=${`btn-dbg ${className}`} href=${`library.html${route}`} target="pal-library" style=${{ textDecoration: 'none', ...style }}>${children}</a>`;
+}
+
+function DashboardApp({ scriptLogApi }) {
   // --- 弹窗显隐与大状态 ---
   const [isBattleRunning, setIsBattleRunning] = useState(false);
 
@@ -871,16 +899,6 @@ function DashboardApp({ drawDecodedSprite, getDetailedItemInfo, scriptLogApi }) 
     }
   };
 
-  // 快捷侧边栏“帧画廊”跳转
-  const openFrameGalleryToImageExplorer = () => {
-    if (window.openImageExplorer) {
-      window.openImageExplorer();
-      if (window.switchImageType) {
-        window.switchImageType('mgo');
-      }
-    }
-  };
-
   return html`
     <div class="pal-dashboard realtime-panel" style=${{ display: 'flex', flexDirection: 'column', minHeight: '100%', width: '100%' }}>
       <!-- 控制台头部 -->
@@ -890,9 +908,9 @@ function DashboardApp({ drawDecodedSprite, getDetailedItemInfo, scriptLogApi }) 
           <h2 style=${{ fontSize: '11px', fontWeight: 'bold', color: '#fff', margin: 0 }}>PAL RUNTIME REALTIME PROFILE CONSOLE</h2>
         </div>
         <div class="dashboard-header-actions" style=${{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <button class="btn-dbg launch-btn launch-btn--battle" onClick=${() => window.openBattleDataModal?.()} style=${{ padding: '2px 6px', fontSize: '8px' }}>⚔️ 战斗资料</button>
-          <button class="btn-dbg launch-btn launch-btn--game-data" onClick=${() => window.openGameDataModal?.()} style=${{ padding: '2px 6px', fontSize: '8px' }}>📚 游戏资料</button>
-          <button class="btn-dbg launch-btn launch-btn--image-explorer" onClick=${() => window.openImageExplorer?.()} style=${{ padding: '2px 6px', fontSize: '8px' }}>🖼️ 图片资源</button>
+          <${LibraryLink} route=${formatRoute('battle')} className="launch-btn launch-btn--battle" style=${{ padding: '2px 6px', fontSize: '8px' }}>⚔️ 战斗资料</${LibraryLink}>
+          <${LibraryLink} route=${formatRoute('game')} className="launch-btn launch-btn--game-data" style=${{ padding: '2px 6px', fontSize: '8px' }}>📚 游戏资料</${LibraryLink}>
+          <${LibraryLink} route=${formatRoute('image')} className="launch-btn launch-btn--image-explorer" style=${{ padding: '2px 6px', fontSize: '8px' }}>🖼️ 图片资源</${LibraryLink}>
           <div style=${{ fontSize: '8.5px', color: 'rgba(255,255,255,0.2)' }}>VER: 4.0-DECRYPT-STREAM</div>
         </div>
       </div>
@@ -1197,7 +1215,7 @@ function DashboardApp({ drawDecodedSprite, getDetailedItemInfo, scriptLogApi }) 
                   <canvas id="canvas-hero-sprite" ref=${heroCanvasRef} width="48" height="54" style=${{ background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '2px', imageRendering: 'pixelated', width: '48px', height: '54px' }}></canvas>
                   <span class="hero-name" style=${{ fontSize: '9.5px', fontWeight: 'bold', color: '#fff' }}>${getRoleName(state.roles[selectedRoleIndex] || { index: selectedRoleIndex })}</span>
                   <span style=${{ fontSize: '7.5px', color: 'rgba(255,255,255,0.3)', marginTop: '-1px' }}>F: ${heroFrame}</span>
-                  <button class="btn-dbg" onClick=${openFrameGalleryToImageExplorer} style=${{ padding: '1px 4px', fontSize: '7.5px', color: 'var(--glow-yellow)', cursor: 'pointer' }}>🔍 帧画廊</button>
+                  <${LibraryLink} route=${formatRoute('image', 'mgo', heroTileId)} style=${{ padding: '1px 4px', fontSize: '7.5px', color: 'var(--glow-yellow)', cursor: 'pointer' }}>🔍 帧画廊</${LibraryLink}>
                 </div>
                 <div class="hero-attributes-matrix" style=${{ flex: 1, display: 'flex', gap: '2px' }}>
                   <div class="hero-attr-chip"><span class="hero-attr-lbl">等 级</span><span class="hero-attr-val">${heroLv}</span></div>
@@ -1692,16 +1710,12 @@ function DashboardApp({ drawDecodedSprite, getDetailedItemInfo, scriptLogApi }) 
 
 
 // 侧边栏 React Root 惰性挂载器
-export function initDashboardRuntime({ drawDecodedSprite, getDetailedItemInfo, scriptLogApi }) {
+export function initDashboardRuntime({ scriptLogApi }) {
   const container = document.getElementById('dashboard-inner-root');
   if (container) {
     const root = ReactDOM.createRoot(container);
     root.render(html`
-      <${DashboardApp} 
-        drawDecodedSprite=${drawDecodedSprite} 
-        getDetailedItemInfo=${getDetailedItemInfo} 
-        scriptLogApi=${scriptLogApi} 
-      />
+      <${DashboardApp} scriptLogApi=${scriptLogApi} />
     `);
   }
 }

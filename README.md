@@ -4,6 +4,12 @@
 
 **在线体验**：[https://seavers.github.io/xianjian-h5/](https://seavers.github.io/xianjian-h5/)
 
+| 页面 | 用途 |
+|------|------|
+| [play.html](https://seavers.github.io/xianjian-h5/play.html) | 只有游戏，给玩家；首页会直接转到这里 |
+| [studio.html](https://seavers.github.io/xianjian-h5/studio.html) | 游戏加调试面板，给开发：实时状态、单步、传送、改属性 |
+| [library.html](https://seavers.github.io/xianjian-h5/library.html) | 资料库：角色、物品、敌人、脚本、图片、音乐等，不启动游戏 |
+
 ---
 
 ## 项目简介
@@ -34,10 +40,18 @@
 
 ```
 xianjian-h5/
-├── index.html              # 主入口（含 Canvas 画布 + 开发者调试面板）
+├── index.html              # 首页，转到 play.html；带 debug 参数时转到 studio.html
+├── play.html               # 🎮 游玩页（入口 js/play.js）
+├── studio.html             # 🛠️ 开发页（入口 dashboard/studio.js）
+├── library.html            # 📚 资料库（入口 dashboard/library.js）
+├── css/                    # 三个页面的共用样式、画面样式与游玩页样式
 ├── pal/                    # 仙剑 DOS 原版资源文件（MKF / FON / DAT 等）
 ├── js/
-│   ├── app.js              # 应用入口：资源加载、数据初始化、主循环启动
+│   ├── app.js              # startGame()：资源加载、数据初始化、主循环启动
+│   ├── play.js             # play.html 的入口
+│   ├── data/
+│   │   ├── gameTables.js    #    解析原版数据表，游戏与资料库共用
+│   │   └── gameData/        #    物品、角色、指令的说明文字
 │   ├── engine/             # 🎯 游戏引擎核心
 │   │   ├── state.js        #    全局状态管理（角色、场景、地图坐标等）
 │   │   ├── script.js       #    脚本执行引擎（线程调度、主循环驱动、场景切换），不依赖界面
@@ -69,6 +83,7 @@ xianjian-h5/
 │   │   ├── talk.js          #    对话 UI（文字渲染、翻页、选项）
 │   │   ├── shop.js          #    商店交互界面
 │   │   ├── input.js         #    键盘 / 触摸统一输入层
+│   │   ├── stage.js         #    画面缩放与声音开关
 │   │   ├── fade.js          #    画面淡入淡出过渡效果
 │   │   ├── confirm.js       #    确认对话框
 │   │   ├── selectRole.js    #    角色选择菜单
@@ -102,17 +117,19 @@ xianjian-h5/
 │       ├── react.production.min.js
 │       ├── react-dom.production.min.js
 │       └── htm.umd.js
-└── dashboard/              # 🛠️ 开发者调试面板
+└── dashboard/              # 🛠️ 功能区（开发页的调试面板与资料库）
+    ├── studio.js            #    studio.html 的入口
     ├── dashboardRuntime.js  #    实时控制台（角色状态、背包、场景监控）
-    ├── battleDataUI.js      #    战斗资料浏览器（敌人、法术、阵型数据）
-    ├── imageExplorer.js     #    精灵资源浏览器（MKF 全量图片解包展示）
     ├── sceneTools.js        #    场景调试工具
     ├── scriptLogPanel.js    #    脚本执行日志面板
     ├── stepDebugger.js      #    脚本单步调试器
     ├── mapModal.js          #    地图跳转弹窗
     ├── debugActions.js      #    调试快捷操作
-    └── gameData/            #    游戏资料弹窗
-        ├── index.js         #    弹窗入口与对外接口
+    ├── library.js           #    library.html 的入口
+    ├── libraryRoute.js      #    资料库网址规则（#分区/栏目/编号）
+    ├── battleDataUI.js      #    战斗资料（敌人、法术、阵型数据）
+    ├── imageExplorer.js     #    图片与音乐（MKF 全量解包展示）
+    └── gameData/            #    游戏资料
         ├── components.js    #    各资料页组件（角色、道具、NPC、场景、脚本等）
         ├── helpers.js       #    数据查询辅助函数
         └── ui-helper.js     #    React 与画布辅助函数
@@ -161,14 +178,23 @@ python3 -m http.server 8080
 npx serve .
 ```
 
-3. 在浏览器中打开 `http://localhost:8080`
+3. 在浏览器中打开 `http://localhost:8080`（游玩），或 `/studio.html`（开发）、`/library.html`（资料库）
+
+### 资料库网址
+
+资料库每一页都有自己的网址，格式为 `library.html#分区/栏目/编号`，可以收藏和后退，例如：
+
+```
+http://localhost:8080/library.html#game/npc/12
+http://localhost:8080/library.html#battle/enemy/3
+```
 
 ### Debug 模式
 
-在 URL 后添加 `?debug=1` 参数可直接加载存档 1 进入游戏，跳过开场动画：
+在开发页的 URL 后添加 `?debug=1` 参数可直接加载存档 1 进入游戏，跳过开场动画：
 
 ```
-http://localhost:8080?debug=1
+http://localhost:8080/studio.html?debug=1
 ```
 
 ---
@@ -182,9 +208,9 @@ npm install      # 仅首次，安装类型检查工具
 npm run check    # 结构检查 + 类型检查 + 测试
 ```
 
-- `check:modules`：引用的文件是否存在、`js/` 是否反向依赖 `dashboard/`、有无循环引用、规则与脚本指令是否依赖了界面、战斗的计算与画面是否越界、读取的 DOM id 是否定义过。
+- `check:modules`：引用的文件是否存在、`js/` 是否反向依赖 `dashboard/`、有无循环引用、规则与脚本指令是否依赖了界面、战斗的计算与画面是否越界、游玩页是否混入功能区、资料库是否加载了游戏本体、各页面读取的 DOM id 是否定义过。
 - `check:types`：语法、未定义变量、模块与导出是否存在，以及新增的类型错误。
-- `test`：存档读写、调试接口与传送落点测试。标为 `todo` 的是已知缺陷，会显示 ✖ 但不算失败。
+- `test`：存档读写、战斗规则、调试接口、资料库网址等测试。标为 `todo` 的是已知缺陷，会显示 ✖ 但不算失败。
 
 历史遗留问题记录在 `tools/baseline.json`，只许减少。修掉一部分后，用 `npm run check:modules -- --update` 或 `npm run check:types -- --update` 收紧。
 

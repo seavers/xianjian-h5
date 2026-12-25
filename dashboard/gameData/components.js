@@ -7,6 +7,8 @@ import { getCommandName, getInstructionChineseDetail } from '../../js/data/gameD
 import { getRoleName, getItemNameHtml, makeScriptHyperlinks } from './helpers.js';
 import { scriptCodes } from '../../js/engine/command.js';
 import { loadMkf } from '../../js/resources/loader.js';
+import { playSound } from '../../js/resources/sound.js';
+import { toSimplified } from '../../js/utils/t2s.js';
 
 const { useState, useEffect, useRef, useMemo } = React;
 
@@ -107,7 +109,6 @@ function RoleTabComponent({ selectedRoleId, setSelectedRoleId, jumpToScript }) {
           <h2 class="detail-title" style=${{ fontSize: '14px', textShadow: '0 0 10px rgba(255,215,0,0.2)' }}>${role.name}</h2>
           <span class="detail-badge">主力队员</span>
         </div>
-        <div class="detail-meta">当前携带资金: <span style=${{ color: 'var(--glow-yellow)' }}>${state.money || 0} 文</span></div>
       </div>
       
       <div class="content-split">
@@ -354,8 +355,7 @@ function ItemTabComponent({ selectedItemId, setSelectedItemId, jumpToScript }) {
         bytes.push(b);
       }
       const decoded = new TextDecoder('big5').decode(new Uint8Array(bytes)).trim();
-      const simplifiedFn = window.toSimplifiedFn;
-      return simplifiedFn ? simplifiedFn(decoded) : decoded;
+      return toSimplified(decoded);
     } catch (e) {
       return '解密描述信息失败';
     }
@@ -937,18 +937,7 @@ function GrowthTabComponent({ jumpToItem }) {
     return state.roles[selectedRoleId] || {};
   }, [selectedRoleId]);
 
-  const handlePlaySound = (soundId) => {
-    // 动态获取全局 sound 模块，支持在线测试属性音效播放
-    const soundModule = window.soundModule || state.soundModule;
-    if (soundModule && typeof soundModule.playSound === 'function') {
-      soundModule.playSound(soundId);
-    } else {
-      // 降级使用原生 playSound 播放
-      import('../../js/resources/sound.js').then(module => {
-        module.playSound(soundId);
-      });
-    }
-  };
+  const handlePlaySound = (soundId) => playSound(soundId);
 
   return html`
     <div class="sidebar" style=${{ flex: '0 0 240px' }}>
@@ -1123,95 +1112,20 @@ function GrowthTabComponent({ jumpToItem }) {
   `;
 }
 
-// 📚 GameDataApp 根组件
-export function GameDataApp() {
-  const [isOpen, setIsOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('role');
-
-  const [selectedRoleId, setSelectedRoleId] = useState(0);
-  const [selectedNpcId, setSelectedNpcId] = useState(1);
-  const [selectedItemId, setSelectedItemId] = useState(99);
-  const [selectedScriptId, setSelectedScriptId] = useState(0);
-  const [selectedSceneId, setSelectedSceneId] = useState(1);
-
+// 📚 游戏资料。tab、ids（各栏目选中的编号）来自网址，go(tab, id) 用于跳转，见 libraryRoute.js
+export function GameDataApp({ isActive, tab: activeTab, ids, go }) {
   const [npcFilterKeyword, setNpcFilterKeyword] = useState('');
 
-  // 步骤 1：挂载时将跳转和显隐接口注册到 window 上供原生代码调用
-  useEffect(() => {
-    window.openGameDataModal = () => {
-      setIsOpen(true);
-    };
-
-    window.closeGameDataModal = () => {
-      setIsOpen(false);
-    };
-
-    window.switchGameDataTab = (tabName) => {
-      setActiveTab(tabName);
-    };
-
-    window.onGameDataRoleSelect = (roleId) => {
-      setSelectedRoleId(roleId);
-    };
-
-    window.onGameDataNpcSelect = (npcId) => {
-      setSelectedNpcId(npcId);
-    };
-
-    window.onGameDataItemSelect = (itemId) => {
-      setSelectedItemId(itemId);
-    };
-
-    window.onGameDataSceneSelect = (sceneId) => {
-      setSelectedSceneId(sceneId);
-    };
-
-    window.jumpToGameDataScript = (scriptId) => {
-      const parsedId = Math.max(0, Math.min(state.scripts.length - 1, parseInt(scriptId, 10)));
-      setSelectedScriptId(parsedId);
-      setActiveTab('script');
-      setIsOpen(true);
-    };
-
-    window.jumpToGameDataNpc = (npcId) => {
-      setSelectedNpcId(npcId);
-      setNpcFilterKeyword('');
-      setActiveTab('npc');
-      setIsOpen(true);
-    };
-
-    // 原生对“一键反解”等操作的兼容绑定
-    window.searchGameDataScript = () => {
-      const input = document.getElementById('input-gamedata-script-id');
-      if (input) {
-        const val = parseInt(input.value, 10);
-        if (!isNaN(val)) {
-          setSelectedScriptId(Math.max(0, Math.min(state.scripts.length - 1, val)));
-        }
-      }
-    };
-
-    window.searchGameDataNpc = (val) => {
-      setNpcFilterKeyword(val);
-    };
-  }, []);
-
-  if (!isOpen) {
+  if (!isActive) {
     return null;
   }
 
-  // 步骤 2：联动跳转方法集合
-  const jumpToScript = (scriptId) => {
-    window.jumpToGameDataScript(scriptId);
-  };
-
+  const lastScriptId = state.scripts.length - 1;
+  const jumpToScript = (scriptId) => go('script', scriptId);
+  const jumpToItem = (itemId) => go('item', itemId);
   const jumpToNpc = (npcId) => {
-    window.jumpToGameDataNpc(npcId);
-  };
-
-  const jumpToItem = (itemId) => {
-    setSelectedItemId(itemId);
-    setActiveTab('item');
+    setNpcFilterKeyword('');
+    go('npc', npcId);
   };
 
   const tabs = [
@@ -1225,20 +1139,7 @@ export function GameDataApp() {
   ];
 
   return html`
-    <div id="game-data-modal" class="pal-dashboard gamedata-panel" style=${{ display: 'flex', position: 'fixed', zIndex: 99999, left: 0, top: 0, width: '100vw', height: '100vh', background: 'rgba(5,5,8,0.75)', backdropFilter: 'blur(15px)', WebkitBackdropFilter: 'blur(15px)', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-      <div style=${{ background: 'rgba(15,13,8,0.96)', border: '1px solid var(--glow-yellow)', borderRadius: '4px', boxShadow: '0 0 25px rgba(255, 215, 0, 0.15)', width: 'calc(100% - 40px)', height: 'calc(100% - 40px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', fontFamily: "'JetBrains Mono', sans-serif" }}>
-        <!-- 弹窗头部 -->
-        <div style=${{ background: 'rgba(0,0,0,0.6)', padding: '8px 12px', borderBottom: '1px solid var(--border-glass)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style=${{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <div style=${{ width: '5px', height: '5px', background: 'var(--glow-yellow)', borderRadius: '50%', boxShadow: '0 0 6px var(--glow-yellow)' }}></div>
-            <span style=${{ fontSize: '11px', fontWeight: 'bold', color: 'var(--glow-yellow)', letterSpacing: '0.5px', textTransform: 'uppercase' }}>📚 PAL GAME DATA & PROFILES SYSTEM (游戏实时资料与联动调试系统)</span>
-          </div>
-          <button 
-            onClick=${() => setIsOpen(false)} 
-            style=${{ background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.4)', fontSize: '14px', cursor: 'pointer', outline: 'none' }}
-          >✕</button>
-        </div>
-        
+    <div class="pal-dashboard gamedata-panel library-section">
         <!-- 资料大类 Tabs 切换栏 -->
         <div style=${{ background: 'rgba(0,0,0,0.4)', padding: '6px 12px', borderBottom: '1px solid var(--border-glass)', display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' }}>
           ${tabs.map(tab => {
@@ -1247,7 +1148,7 @@ export function GameDataApp() {
               <button 
                 key=${tab.id}
                 class=${`btn-dbg gamedata-tab-btn ${isActive ? 'active' : ''}`}
-                onClick=${() => setActiveTab(tab.id)}
+                onClick=${() => go(tab.id)}
                 style=${{
                   color: isActive ? 'var(--glow-yellow)' : 'rgba(255,255,255,0.6)',
                   borderColor: isActive ? 'var(--glow-yellow)' : 'rgba(255,255,255,0.06)',
@@ -1262,16 +1163,14 @@ export function GameDataApp() {
         
         <!-- 主内容展示区 -->
         <div id="gamedata-main-container" style=${{ flex: 1, display: 'flex', overflow: 'hidden', background: '#040302' }}>
-          ${activeTab === 'role' && html`<div class="role-tab" style=${{ display: 'flex', flex: 1, overflow: 'hidden' }}><${RoleTabComponent} selectedRoleId=${selectedRoleId} setSelectedRoleId=${setSelectedRoleId} jumpToScript=${jumpToScript} /></div>`}
-          ${activeTab === 'npc' && html`<div class="npc-tab" style=${{ display: 'flex', flex: 1, overflow: 'hidden' }}><${NpcTabComponent} selectedNpcId=${selectedNpcId} setSelectedNpcId=${setSelectedNpcId} npcFilterKeyword=${npcFilterKeyword} setNpcFilterKeyword=${setNpcFilterKeyword} jumpToScript=${jumpToScript} /></div>`}
-          ${activeTab === 'item' && html`<div class="item-tab" style=${{ display: 'flex', flex: 1, overflow: 'hidden' }}><${ItemTabComponent} selectedItemId=${selectedItemId} setSelectedItemId=${setSelectedItemId} jumpToScript=${jumpToScript} /></div>`}
-          ${activeTab === 'script' && html`<div class="script-tab" style=${{ display: 'flex', flex: 1, overflow: 'hidden' }}><${ScriptTabComponent} selectedScriptId=${selectedScriptId} setSelectedScriptId=${setSelectedScriptId} /></div>`}
-          ${activeTab === 'scene' && html`<div class="scene-tab" style=${{ display: 'flex', flex: 1, overflow: 'hidden' }}><${SceneTabComponent} selectedSceneId=${selectedSceneId} setSelectedSceneId=${setSelectedSceneId} jumpToScript=${jumpToScript} jumpToNpc=${jumpToNpc} /></div>`}
+          ${activeTab === 'role' && html`<div class="role-tab" style=${{ display: 'flex', flex: 1, overflow: 'hidden' }}><${RoleTabComponent} selectedRoleId=${ids.role ?? 0} setSelectedRoleId=${(id) => go('role', id)} jumpToScript=${jumpToScript} /></div>`}
+          ${activeTab === 'npc' && html`<div class="npc-tab" style=${{ display: 'flex', flex: 1, overflow: 'hidden' }}><${NpcTabComponent} selectedNpcId=${ids.npc ?? 1} setSelectedNpcId=${(id) => go('npc', id)} npcFilterKeyword=${npcFilterKeyword} setNpcFilterKeyword=${setNpcFilterKeyword} jumpToScript=${jumpToScript} /></div>`}
+          ${activeTab === 'item' && html`<div class="item-tab" style=${{ display: 'flex', flex: 1, overflow: 'hidden' }}><${ItemTabComponent} selectedItemId=${ids.item ?? 99} setSelectedItemId=${jumpToItem} jumpToScript=${jumpToScript} /></div>`}
+          ${activeTab === 'script' && html`<div class="script-tab" style=${{ display: 'flex', flex: 1, overflow: 'hidden' }}><${ScriptTabComponent} selectedScriptId=${Math.min(ids.script ?? 0, lastScriptId)} setSelectedScriptId=${jumpToScript} /></div>`}
+          ${activeTab === 'scene' && html`<div class="scene-tab" style=${{ display: 'flex', flex: 1, overflow: 'hidden' }}><${SceneTabComponent} selectedSceneId=${ids.scene ?? 1} setSelectedSceneId=${(id) => go('scene', id)} jumpToScript=${jumpToScript} jumpToNpc=${jumpToNpc} /></div>`}
           ${activeTab === 'shop' && html`<div class="shop-tab" style=${{ display: 'flex', flex: 1, overflow: 'hidden' }}><${ShopTabComponent} jumpToItem=${jumpToItem} /></div>`}
           ${activeTab === 'growth' && html`<div class="growth-tab" style=${{ display: 'flex', flex: 1, overflow: 'hidden' }}><${GrowthTabComponent} jumpToItem=${jumpToItem} /></div>`}
-
         </div>
-      </div>
     </div>
   `;
 }

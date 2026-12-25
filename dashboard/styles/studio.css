@@ -1,0 +1,89 @@
+/* studio.html：左侧游戏画面，右侧调试面板 */
+body {
+  width: 100vw;
+  display: grid;
+  transition: grid-template-columns 0.05s linear;
+}
+
+body.game-viewport-2x { grid-template-columns: 1fr minmax(0px, calc(100vw - 670px)); }
+body.game-viewport-3x { grid-template-columns: 1fr minmax(0px, calc(100vw - 990px)); }
+body.game-viewport-4x { grid-template-columns: 1fr minmax(0px, calc(100vw - 1310px)); }
+
+#game-section {
+  padding: 12px;
+  border-right: 1px solid var(--border-glass);
+}
+
+#viewport-control-bar {
+  width: 640px;
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  padding: 6px 12px;
+  border-radius: 4px;
+}
+
+.viewport-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #ffd000;
+  text-shadow: 0 0 8px rgba(255, 208, 0, 0.15);
+}
+
+.scale-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.btn-scale {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.5);
+  padding: 3px 8px;
+  border-radius: 3px;
+  font-size: 9.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.btn-scale:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.btn-scale.active {
+  background: rgba(0, 255, 157, 0.1);
+  border-color: var(--glow-green);
+  color: var(--glow-green);
+  box-shadow: 0 0 8px rgba(0, 255, 157, 0.15);
+}
+
+#btn-sound-toggle {
+  margin-left: 8px;
+  color: var(--glow-yellow);
+}
+
+#btn-sound-toggle.is-muted {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+#viewport-control-bar,
+#canvas-container {
+  transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1), height 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#tips-bar {
+  margin-top: 10px;
+  gap: 10px;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.01);
+  padding: 4px 10px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.02);
+}

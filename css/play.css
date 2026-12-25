@@ -1,0 +1,34 @@
+/* play.html：画面占满窗口，下方一行提示 */
+#game-section {
+  height: 100%;
+  gap: 10px;
+}
+
+#tips-bar {
+  flex-shrink: 0;
+  gap: 6px 14px;
+  padding: 0 12px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+#tips-bar button,
+#tips-bar a {
+  background: none;
+  border: none;
+  font: inherit;
+  color: rgba(255, 255, 255, 0.65);
+  text-decoration: none;
+  padding: 6px 4px;
+  cursor: pointer;
+}
+
+#tips-bar button:hover,
+#tips-bar a:hover {
+  color: #fff;
+}
+
+/* 触屏设备用不上键盘提示，把地方留给画面 */
+@media (hover: none) and (pointer: coarse) {
+  #tips-bar .key-tip { display: none; }
+}

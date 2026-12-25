@@ -1,30 +1,23 @@
 {
   "modules": {
     "missingIds": [
-      "dashboard/debugActions.js#input-save-slot-id",
-      "dashboard/debugActions.js#label-speed-val",
-      "dashboard/gameData/components.js#input-gamedata-script-id",
-      "dashboard/imageExplorer.js#val-hero-desc",
-      "index.html#lbl-item-ball-id"
+      "studio.html dashboard/debugActions.js#input-save-slot-id",
+      "studio.html dashboard/debugActions.js#label-speed-val"
     ]
   },
   "types": {
-    "dashboard/battleDataUI.js TS2339": 27,
-    "dashboard/dashboardRuntime.js TS2339": 100,
+    "dashboard/dashboardRuntime.js TS2339": 91,
     "dashboard/debugActions.js TS2339": 17,
-    "dashboard/gameData/components.js TS2339": 19,
-    "dashboard/gameData/helpers.js TS2339": 10,
-    "dashboard/gameData/index.js TS2339": 30,
+    "dashboard/gameData/components.js TS2339": 4,
+    "dashboard/gameData/helpers.js TS2339": 9,
     "dashboard/gameData/ui-helper.js TS2339": 3,
-    "dashboard/imageExplorer.js TS2339": 59,
+    "dashboard/imageExplorer.js TS2339": 2,
     "dashboard/mapModal.js TS2339": 15,
     "dashboard/sceneTools.js TS2339": 12,
     "dashboard/scriptLogPanel.js TS2339": 62,
-    "dashboard/stepDebugger.js TS2339": 29,
-    "js/app.js TS2339": 18,
-    "js/app.js TS2740": 1,
+    "dashboard/stepDebugger.js TS2339": 28,
     "js/battle/battle.js TS2339": 21,
-    "js/data/gameData/scripts.js TS2339": 1,
+    "js/data/gameTables.js TS2740": 1,
     "js/engine/command.js TS2339": 12,
     "js/engine/command.js TS2345": 2,
     "js/engine/command.js TS2365": 1,
@@ -36,7 +29,6 @@
     "js/resources/sound.js TS2551": 1,
     "js/ui/draw.js TS2339": 7,
     "js/ui/fade.js TS2345": 1,
-    "js/ui/input.js TS2339": 2,
     "js/ui/talk.js TS2339": 10,
     "js/ui/talk.js TS2554": 1,
     "js/utils/dbopl.js TS2339": 98,

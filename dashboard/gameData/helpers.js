@@ -1,5 +1,6 @@
 import { loadWord } from '../../js/resources/pal.js';
 import { state } from '../../js/engine/state.js';
+import { toSimplified } from '../../js/utils/t2s.js';
 
 const roleNameMap = {};
 
@@ -38,9 +39,7 @@ export function getWordText(wordId) {
       // 提取有效的 Uint8Array 缓冲区段，用于 Big5 文本解码
       const uint8Array = itemWord.buffer.subarray(itemWord.byteOffset, itemWord.byteOffset + itemWord.length);
       const decodedStr = new TextDecoder('big5').decode(uint8Array).trim();
-      const simplifiedFn = window.toSimplifiedFn;
-      // 优先转换成简体中文，若无简繁转换器则直接返回解码字串
-      return simplifiedFn ? simplifiedFn(decodedStr) : decodedStr;
+      return toSimplified(decodedStr);
     } catch (e) {
       console.error('[getWordText] 无法解析词条名称:', e);
     }
@@ -85,6 +84,6 @@ export function getRoleName(roleId) {
 export function makeScriptHyperlinks(text) {
   if (!text) return '';
   return text.replace(/Script\s*#(\d+)/g, (match, id) => {
-    return `<span class="script-data-link" style="color: var(--glow-yellow); text-decoration: underline; cursor: pointer; font-weight: bold;" onclick="jumpToGameDataScript(${id})">${match}</span>`;
+    return `<a href="#game/script/${id}" style="color: var(--glow-yellow); font-weight: bold;">${match}</a>`;
   });
 }
