@@ -40,23 +40,6 @@ export function initDebugActions() {
     showTips('神丹妙药已塞入李逍遥行囊包裹中！');
   }
 
-  async function cheatCustomItem() {
-    const input = document.getElementById('input-cheat-item-id')?.value;
-    if (!input) {
-      alert('请输入有效的物品 ID！');
-      return;
-    }
-
-    if (!window.state) {
-      return;
-    }
-
-    const itemId = parseInt(input, 10);
-    const { obtain } = await import('../js/engine/command.js');
-    obtain(itemId);
-    showTips(`获得道具：#${itemId}`);
-  }
-
   // 步骤 3：统一封装调试存档控制，便于入口页只保留绑定关系。
   async function debugSaveGame(slotId) {
     const resolvedSlotId = slotId || parseInt(document.getElementById('input-save-slot-id')?.value, 10) || 1;
@@ -103,7 +86,6 @@ export function initDebugActions() {
   window.changeGameSpeed = changeGameSpeed;
   window.cheatGold = cheatGold;
   window.cheatItems = cheatItems;
-  window.cheatCustomItem = cheatCustomItem;
   window.debugSaveGame = debugSaveGame;
   window.debugLoadGame = debugLoadGame;
   window.debugSaveGameInstant = debugSaveGameInstant;

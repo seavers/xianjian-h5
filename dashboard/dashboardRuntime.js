@@ -3,7 +3,9 @@
 import { React, ReactDOM, html, drawPixelatedToCanvas } from './gameData/ui-helper.js';
 import { state } from '../js/engine/state.js';
 import { loadSpriteFrame } from '../js/battle/battleData.js';
-import { getWordImg } from './gameData/helpers.js';
+import { game, CommandError } from '../js/debug/index.js';
+import { getWordImg, getWordText } from './gameData/helpers.js';
+import { findSceneCoords } from './sceneTools.js';
 
 const { useState, useEffect, useRef, useMemo } = React;
 
@@ -269,6 +271,7 @@ function DashboardApp({ drawDecodedSprite, getDetailedItemInfo, scriptLogApi }) 
   const [inputCoordY, setInputCoordY] = useState('');
   const [inputCoordHalf, setInputCoordHalf] = useState(0);
   const [hoveredNpc, setHoveredNpc] = useState(null);
+  const [commandFeedback, setCommandFeedback] = useState(null); // { ok, text }
 
   // Refs
   const heroCanvasRef = useRef(null);
@@ -822,28 +825,38 @@ function DashboardApp({ drawDecodedSprite, getDetailedItemInfo, scriptLogApi }) 
     }
   };
 
-  // 调试操作转发
-  const handleTeleport = () => {
-    const select = document.getElementById('select-teleport-scene');
-    const input = document.getElementById('input-teleport-id');
-    const sceneIdVal = parseInt(input.value || (select ? select.value : 0), 10);
-    if (window.teleportCustomScene) {
-      window.teleportCustomScene(sceneIdVal);
+  const sceneIdRange = `1-${game.read((s) => s.scenes.length - 1)}`;
+
+  // 执行调试命令并在控制区显示结果；describe 把命令返回值转成提示文字
+  const runCommand = async (event, name, args, describe) => {
+    // 让按钮失去焦点，否则回到游戏按空格时会再次触发它
+    event.currentTarget.blur();
+    try {
+      setCommandFeedback({ ok: true, text: describe(await game.run(name, args)) });
+    } catch (error) {
+      if (!(error instanceof CommandError)) console.error(`调试命令 ${name} 执行失败`, error);
+      setCommandFeedback({ ok: false, text: error.message });
     }
   };
 
-  const handleCheatItem = () => {
-    const val = parseInt(inputCheatItemId, 10);
-    if (!isNaN(val) && window.cheatCustomItem) {
-      window.cheatCustomItem(val);
-    }
+  // 空输入转为 NaN，由命令统一给出"必须是某范围整数"的提示
+  const toId = (text) => (text === '' ? NaN : Number(text));
+
+  const handleTeleport = (event) => {
+    const sceneId = toId(inputTeleportId || selectedTeleportScene);
+    runCommand(event, 'teleport', { sceneId, position: findSceneCoords(sceneId) },
+      ({ position }) => `已传送到场景 #${sceneId}，坐标 (${position.x}, ${position.y})`);
   };
 
-  const handleSceneSwitch = () => {
-    const val = parseInt(inputSceneSwitchId, 10);
-    if (!isNaN(val) && window.changeCustomScene) {
-      window.changeCustomScene(val);
-    }
+  const handleCheatItem = (event) => {
+    runCommand(event, 'obtainItem', { itemId: toId(inputCheatItemId) },
+      ({ itemId, count }) => `获得 ${getWordText(itemId)} (#${itemId})，现有 ${count} 个`);
+  };
+
+  const handleSceneSwitch = (event) => {
+    runCommand(event, 'switchScene', { sceneId: toId(inputSceneSwitchId) },
+      ({ sceneId, tile }) => `已切换到场景 #${sceneId}`
+        + (tile === 'ok' ? '' : '，但当前坐标不在可站立的位置，可改用"传送"'));
   };
 
   const handleModifyCoords = () => {
@@ -1409,6 +1422,12 @@ function DashboardApp({ drawDecodedSprite, getDetailedItemInfo, scriptLogApi }) 
         <span style=${{ color: 'var(--glow-green)' }}>⚙️ 极客调试控制中心 (Geek Debug Control Panel)</span>
       </div>
       
+      ${commandFeedback && html`
+        <div style=${{ fontSize: '11px', color: commandFeedback.ok ? 'var(--glow-green)' : '#ff8a8a' }}>
+          ${commandFeedback.ok ? '✓' : '✗'} ${commandFeedback.text}
+        </div>
+      `}
+
       <!-- 🔮 传送、物品、满钱、变速齿轮 -->
       <div style=${{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
         <div style=${{ display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1423,7 +1442,7 @@ function DashboardApp({ drawDecodedSprite, getDetailedItemInfo, scriptLogApi }) 
           </select>
           <input 
             type="number" 
-            placeholder="ID" 
+            placeholder=${sceneIdRange} 
             value=${inputTeleportId} 
             onInput=${(e) => setInputTeleportId(e.target.value)} 
             style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', width: '60px', outline: 'none', textAlign: 'center', borderRadius: '2px' }}
@@ -1458,7 +1477,7 @@ function DashboardApp({ drawDecodedSprite, getDetailedItemInfo, scriptLogApi }) 
           <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>🎬 场景切换:</span>
           <input 
             type="number" 
-            placeholder="场景" 
+            placeholder=${sceneIdRange} 
             value=${inputSceneSwitchId} 
             onInput=${(e) => setInputSceneSwitchId(e.target.value)} 
             style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#93c5fd', fontSize: '8.5px', padding: '2px 4px', width: '60px', outline: 'none', textAlign: 'center', borderRadius: '2px' }}

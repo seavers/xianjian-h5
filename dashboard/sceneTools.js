@@ -1,3 +1,10 @@
+let coords = [];
+
+// 查询某场景在坐标配置中的传送位置，没有配置时返回 undefined
+export function findSceneCoords(sceneId) {
+  return coords.find(item => item.sceneId === sceneId);
+}
+
 export function initSceneTools() {
   const DEFAULT_COORDS = [
     { sceneId: 1, x: 49, y: 94, name: '逍遥卧室' },
@@ -7,8 +14,6 @@ export function initSceneTools() {
     { sceneId: 5, x: 30, y: 30, name: '仙灵岛荷花池' },
     { sceneId: 6, x: 20, y: 20, name: '仙灵岛水月宫' }
   ];
-
-  let coords = [];
 
   function showTips(message) {
     console.log(message);
@@ -117,66 +122,7 @@ export function initSceneTools() {
     alert('已成功恢复为默认配置！');
   }
 
-  function onQuickSceneSelect(value) {
-    if (!value) {
-      return;
-    }
-
-    const teleportInput = document.getElementById('input-teleport-id');
-    if (teleportInput) {
-      teleportInput.value = value;
-    }
-  }
-
-  // 步骤 6：根据快捷配置执行场景传送，同时给出调试提示反馈。
-  function teleportCustomScene() {
-    const sceneInput = document.getElementById('input-teleport-id')?.value;
-    if (!sceneInput) {
-      alert('请输入有效的 Scene ID 场景数值！');
-      return;
-    }
-
-    const sceneId = parseInt(sceneInput, 10);
-    if (sceneId <= 0 || sceneId > 200) {
-      alert('场景 ID 超出合法区间 (1-200)！');
-      return;
-    }
-
-    if (!window.state || !window.toggleScene || !window.setRolePos) {
-      console.error('游戏引擎尚未完全初始化，无法执行传送');
-      return;
-    }
-
-    const target = coords.find(item => item.sceneId === sceneId) || { x: 30, y: 30, name: `未知场景 #${sceneId}` };
-    window.setRolePos(target.x, target.y, 0);
-    window.toggleScene(sceneId);
-    showTips(`太乙神行传送！成功降落于 ${target.name} (${target.x}, ${target.y})`);
-  }
-
-  // 步骤 7：直接切换场景编号，用于快速跳转调试。
-  function changeCustomScene() {
-    const sceneInput = document.getElementById('input-scene-switch-id')?.value;
-    if (!sceneInput) {
-      alert('请输入有效的 Scene ID 场景数值！');
-      return;
-    }
-
-    const sceneId = parseInt(sceneInput, 10);
-    if (sceneId <= 0 || sceneId > 200) {
-      alert('场景 ID 超出合法区间 (1-200)！');
-      return;
-    }
-
-    if (!window.state || !window.toggleScene) {
-      console.error('游戏引擎尚未完全初始化，无法进行场景切换');
-      return;
-    }
-
-    window.toggleScene(sceneId);
-    showTips(`场景切换！已成功切换至场景 #${sceneId}`);
-  }
-
-  // 步骤 8：精确修改主角瓦片坐标，方便场景内定位。
+  // 步骤 6：精确修改主角瓦片坐标，方便场景内定位。
   function modifyPlayerCoord() {
     const xInput = document.getElementById('input-coord-x')?.value;
     const yInput = document.getElementById('input-coord-y')?.value;
@@ -205,24 +151,10 @@ export function initSceneTools() {
     showTips(`精确定位！已将主角瓦片坐标修改为 (${x}, ${y})` + (half ? ' (半网格)' : ''));
   }
 
-  function teleportMarket() {
-    if (!window.state || !window.toggleScene || !window.setRolePos) {
-      return;
-    }
-
-    window.setRolePos(36, 58, 0);
-    window.toggleScene(4);
-    showTips('太乙神行瞬移大法！直接飞抵集市！');
-  }
-
-  window.onQuickSceneSelect = onQuickSceneSelect;
   window.toggleCoordsManager = toggleCoordsManager;
   window.saveCoords = saveCoords;
   window.resetCoords = resetCoords;
-  window.teleportCustomScene = teleportCustomScene;
-  window.changeCustomScene = changeCustomScene;
   window.modifyPlayerCoord = modifyPlayerCoord;
-  window.teleportMarket = teleportMarket;
 
   loadCoords();
 }

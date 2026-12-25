@@ -69,6 +69,10 @@ xianjian-h5/
 │   │   ├── pal.js           #    图片 / 字体 / 地图 / 精灵资源解包与缓存
 │   │   ├── music.js         #    OPL 合成 RIX 背景音乐播放（Web Audio API）
 │   │   └── sound.js         #    VOC / WAV 音效播放
+│   ├── debug/              # 🔌 调试接口（功能区与游戏通信的唯一入口，迁移中）
+│   │   ├── index.js         #    对外导出 game，接上真实引擎
+│   │   ├── createGame.js    #    read / run 与各调试命令，统一校验参数和时机
+│   │   └── landing.js       #    传送落点计算
 │   ├── utils/              # 🔧 工具库
 │   │   ├── deyj.js          #    YJ_1 解压缩算法实现
 │   │   ├── view.js          #    字节流读取工具（ByteArray / DataView）
@@ -166,7 +170,7 @@ npm run check    # 结构检查 + 类型检查 + 测试
 
 - `check:modules`：引用的文件是否存在、`js/` 是否反向依赖 `dashboard/`、有无新增循环引用、读取的 DOM id 是否定义过。
 - `check:types`：语法、未定义变量、模块与导出是否存在，以及新增的类型错误。
-- `test`：存档读写测试。标为 `todo` 的是已知缺陷，会显示 ✖ 但不算失败。
+- `test`：存档读写、调试接口与传送落点测试。标为 `todo` 的是已知缺陷，会显示 ✖ 但不算失败。
 
 历史遗留问题记录在 `tools/baseline.json`，只许减少。修掉一部分后，用 `npm run check:modules -- --update` 或 `npm run check:types -- --update` 收紧。
 

@@ -14,28 +14,24 @@
       "js/ui/talk.js"
     ],
     "missingIds": [
-      "dashboard/dashboardRuntime.js#input-teleport-id",
-      "dashboard/debugActions.js#input-cheat-item-id",
       "dashboard/debugActions.js#input-save-slot-id",
       "dashboard/debugActions.js#label-speed-val",
       "dashboard/gameData/components.js#input-gamedata-script-id",
       "dashboard/imageExplorer.js#val-hero-desc",
-      "dashboard/sceneTools.js#input-scene-switch-id",
-      "dashboard/sceneTools.js#input-teleport-id",
       "index.html#lbl-item-ball-id"
     ]
   },
   "types": {
     "dashboard/battleDataUI.js TS2339": 27,
-    "dashboard/dashboardRuntime.js TS2339": 108,
-    "dashboard/debugActions.js TS2339": 20,
+    "dashboard/dashboardRuntime.js TS2339": 100,
+    "dashboard/debugActions.js TS2339": 17,
     "dashboard/gameData/components.js TS2339": 19,
     "dashboard/gameData/helpers.js TS2339": 10,
     "dashboard/gameData/index.js TS2339": 30,
     "dashboard/gameData/ui-helper.js TS2339": 3,
     "dashboard/imageExplorer.js TS2339": 59,
     "dashboard/mapModal.js TS2339": 15,
-    "dashboard/sceneTools.js TS2339": 32,
+    "dashboard/sceneTools.js TS2339": 12,
     "dashboard/scriptLogPanel.js TS2339": 62,
     "dashboard/stepDebugger.js TS2339": 29,
     "js/app.js TS2339": 23,
