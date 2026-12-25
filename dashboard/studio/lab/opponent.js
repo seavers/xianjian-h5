@@ -51,7 +51,7 @@ export function Opponent() {
         <${TeamSearch} onPick=${setOpponent} />
       </div>
       <div class="row">
-        <label class="row-tight"><span class="dim">战场</span>
+        <label class="row-tight battlefield"><span class="dim nowrap">战场</span>
           <select class="input" value=${battlefieldId ?? ''} onChange=${(ev) => { setExperiment({ battlefieldId: ev.target.value === '' ? null : Number(ev.target.value) }); ev.target.blur(); }}>
             <option value="">现在这里（#${current}）</option>
             ${fields.map((field, id) => html`<option key=${id} value=${id}>#${id} ${formatField(field)}</option>`)}

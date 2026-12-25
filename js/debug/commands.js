@@ -97,6 +97,7 @@ export function createCommands(ctx, { pauser, journal, attention, edits, patcher
       isLost = await ctx.startBattle(teamId, isBoss) === BATTLE_LOST;
     } finally {
       off();
+      sandbox.cancelStop?.(); // 点了“不打了”但战斗先自己结束了，别留到下一场
       ctx.setAutoPlay(null);
       patcher.setExtra([]);
       sandbox.current = null;
@@ -317,10 +318,12 @@ export function createCommands(ctx, { pauser, journal, attention, edits, patcher
         ctx.setBattleResult(BATTLE_STOPPED);
         return;
       }
+      sandbox.cancelStop?.();
       const off = ctx.onProbe('actionEnd', () => {
-        off();
-        if (sandbox.current) ctx.setBattleResult(BATTLE_STOPPED);
+        sandbox.cancelStop();
+        ctx.setBattleResult(BATTLE_STOPPED);
       });
+      sandbox.cancelStop = () => { off(); sandbox.cancelStop = null; };
     } },
 
     // ---- 盯住与断点，见 watches.js ----

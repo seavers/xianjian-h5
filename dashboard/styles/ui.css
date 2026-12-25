@@ -143,7 +143,7 @@ textarea.input { width: 100%; font-family: ui-monospace, Menlo, monospace; font-
 .log-line.is-current { background: var(--ui-gold-soft); }
 .log-line.is-on { box-shadow: inset 2px 0 var(--ui-gold); }
 .log-id { flex-shrink: 0; min-width: 52px; font-size: 12px; }
-.log-who { flex-shrink: 0; width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-who { flex-shrink: 0; width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 脚本卡片 */
 .script-lines { border: 1px solid var(--ui-line); border-radius: var(--ui-radius); overflow: hidden; }

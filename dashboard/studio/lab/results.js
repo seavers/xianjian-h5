@@ -76,7 +76,7 @@ function listRows(summaries) {
   const items = [...new Set(summaries.flatMap(({ items: used }) => used.map(({ id }) => id)))];
   const ofRole = (index, format) => ({ members, won }) => { const member = members.find((other) => other.index === index); return member && won > 0 ? format(member) : NONE; };
   return [
-    ['胜率', ({ winRate, winInterval }) => html`<b>${percent(winRate)}</b><div class="dim estimate-note">${percent(winInterval[0])}～${percent(winInterval[1])}</div>`, '下面一行是 95% 可信的范围，场数越多越窄'],
+    ['胜率', ({ winRate, winInterval }) => html`<b>${percent(winRate)}</b><div class="dim estimate-note">${(winInterval[0] * 100).toFixed(1)}～${percent(winInterval[1])}</div>`, '下面一行是 95% 可信的范围，场数越多越窄'],
     ['打赢平均用几回合', ({ turns }) => (turns ? html`${round(turns.average)} <span class="dim">中位 ${turns.median}</span>` : NONE)],
     ['打赢时全队剩余体力', ({ hpRate }) => (hpRate ? html`${percent(hpRate.average, 0)} <span class="dim">最少 ${percent(hpRate.min, 0)}</span>` : NONE)],
     ...roles.map((index) => [`${getRoleName(index)}剩余`, ofRole(index, ({ hp, maxHp, mp, downRate }) => html`体力 ${Math.round(hp)} / ${maxHp}<div class="dim estimate-note">真气 ${Math.round(mp)}${downRate > 0 && `，倒下 ${percent(downRate)}`}</div>`), '只算打赢的场次']),
@@ -104,7 +104,7 @@ function Comparison({ setup, results }) {
   return html`
     <${Section} title="结果" actions=${html`<span class="dim">各打 ${summaries[0].total} 场</span>`}>
       ${describeVerdict(schemes, summaries) && html`<p class="note">${describeVerdict(schemes, summaries)}</p>`}
-      <table class="table">
+      <table class="table scheme-table" style=${{ '--schemes': schemes.length }}>
         <thead><tr><th></th>${schemes.map((scheme) => html`<th key=${scheme.slot}><span class="row-tight"><span class="swatch" style=${{ background: SCHEME_COLORS[scheme.slot] }}></span>${formatScheme(scheme)}</span></th>`)}</tr></thead>
         <tbody>${listRows(summaries).map(([label, format, title], i) => html`<tr key=${i}><td class="dim" title=${title}>${label}</td>${summaries.map((summary, j) => html`<td key=${j}>${format(summary)}</td>`)}</tr>`)}</tbody>
       </table>

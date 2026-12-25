@@ -270,3 +270,18 @@ test('沙盒：可以留下打赢的结果；布置有误时不开战', async ()
   state.roles[0].attackStrength -= 500;
   assert.ok(state.money > 100);
 });
+
+test('沙盒：结算时点“不打了”，不会影响下一场', async () => {
+  const game = createSandboxGame();
+  await game.run('startBattle', { teamId: TEAM, changes: [{ key: 'role 0 attackStrength', value: 999 }], strategies: forAll({ action: 'attack' }) });
+  await until(() => field.phase === 'end' || getSandbox(game) === null);
+  await game.run('stopBattle');
+  await until(() => { confirmPanel(); return getSandbox(game) === null; });
+
+  const results = [];
+  const off = game.on('battleDecided', ({ result }) => results.push(result));
+  await game.run('startBattle', { teamId: TEAM, changes: [{ key: 'role 0 maxHp', value: 999 }, { key: 'role 0 hp', value: 999 }], strategies: forAll({ action: 'attack' }) });
+  await until(() => { confirmPanel(); return getSandbox(game) === null; });
+  off();
+  assert.deepEqual(results, [3]); // 3 为打赢
+});

@@ -43,7 +43,8 @@ function readFighters(battle) {
 
 const readScreen = () => game.read((state, live) => {
   if (live.battle) return { mode: 'battle', objects: readFighters(live.battle) };
-  if (state.currentMode !== 'game' || state.currentFbpId !== -1) return { mode: 'none', objects: [] };
+  const isCovered = state.currentFbpId !== -1 || state.uiMode === 'menu'; // 整屏图片或菜单、商店盖住了场景
+  if (state.currentMode !== 'game' || isCovered) return { mode: 'none', objects: [] };
   return { mode: 'scene', objects: readObjects(state) };
 });
 
