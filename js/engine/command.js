@@ -91,6 +91,7 @@ export function setRoleGroup(r1, r2, r3) {
   }
   
   state.party = newParty;
+  state.roles.forEach((role) => { role.poisons = []; }); // 与原版一致，换队伍时解除所有人的毒
   console.log(`[0x75 setRoleGroup] 更新队伍成员列表，当前队伍角色 Index:`, state.party.map(r => r.index));
 }
 
@@ -1813,6 +1814,7 @@ export function applyPoisonToEnemy(toAll, poisonId, _3, ctx) {
     const resistance = state.items[enemy.objId]?.gold || 0;
     if (enemy.hp <= 0 || enemy.poisons.includes(poisonId) || Math.floor(Math.random() * 10) < resistance) continue;
     enemy.poisons.push(poisonId);
+    delete enemy.poisonScripts?.[poisonId]; // 重新中毒时从头发作
     console.log(`[0x28 applyPoisonToEnemy] 敌人 (Index: ${enemy.index}) 中毒, 毒素ID: ${poisonId}`);
   }
 }
@@ -1842,6 +1844,7 @@ export function applyPoisonToPlayer(toAll, poisonId) {
         }
         if (!role.poisons.includes(poisonId)) {
           role.poisons.push(poisonId);
+          delete role.poisonScripts?.[poisonId]; // 重新中毒时从头发作
           console.log(`[0x29 applyPoisonToPlayer] 角色 ${role.name} 中毒成功 (随机数: ${rand} > 抗性: ${resistance})`);
         }
       } else {
@@ -2052,14 +2055,7 @@ export async function loadLastSavedGame(_1, _2, _3, ctx) {
     });
   });
 
-  // 3. 恢复背景音乐（由 0x43 setMusic 写入 state.wNumMusic）
-  const musicNum = state.wNumMusic || 0;
-  if (musicNum > 0) {
-    console.log(`[0x4E loadLastSavedGame] 读档成功，恢复背景音乐 ID: ${musicNum}`);
-    ctx.audio.playMusic(musicNum, true, 1.0);
-  }
-
-  // 4. 先画好存档里的场景再淡入，否则会闪出读档前的画面
+  // 3. 先画好存档里的场景再淡入，否则会闪出读档前的画面
   ctx.screen.update(true);
   await ctx.screen.fadeIn();
   

@@ -51,13 +51,13 @@ export function findLearnableMagics(role, roleIndex, table) {
   return learned;
 }
 
-// 战后休整：回复损失的一半体力与真气，解除临时状态与 3 级以下的毒；装备赋予的永久状态（大于 999）保留
-export function restAfterBattle(role) {
+// 战后休整：回复损失的一半体力与真气，解除临时状态与 3 级及以下的毒；装备赋予的永久状态（大于 999）保留
+export function restAfterBattle(role, items) {
   const rested = {
     hp: role.hp + Math.floor((role.maxHp - role.hp) / 2),
     mp: role.mp + Math.floor((role.maxMp - role.mp) / 2)
   };
   if (role.status) rested.status = Object.fromEntries(Object.entries(role.status).filter(([, rounds]) => rounds > 999));
-  if (role.poisons) rested.poisons = role.poisons.filter((poison) => (poison.level || 0) > 3);
+  if (role.poisons) rested.poisons = role.poisons.filter((poisonId) => (items[poisonId]?.roleId || 0) > 3);
   return rested;
 }

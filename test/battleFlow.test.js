@@ -5,7 +5,7 @@ import './helpers/battleEnv.js';
 
 const { state } = await import('../js/engine/state.js');
 const { Script } = await import('../js/engine/script.js');
-const { scriptCodes } = await import('../js/engine/command.js');
+const { scriptCodes, setRoleGroup } = await import('../js/engine/command.js');
 const battle = await import('../js/battle/battle.js');
 const { field } = await import('../js/battle/field.js');
 const { loadEnemies, loadEnemySlots } = await import('../js/battle/battleData.js');
@@ -166,6 +166,24 @@ test('敌人中毒每回合掉血，三尸蛊毒逐回合加重', async () => {
   assert.deepEqual(enemies[1].poisons, [], '发作完毕后毒性解除');
   await battle.setBattleResult(0);
   await result;
+});
+
+test('我方中三尸蛊毒同样逐回合发作，换队伍时解除', async () => {
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  roleOf(0).poisons = [555];
+  const history = [];
+  for (let turn = 0; turn < 6; turn++) {
+    await playTurn({ type: 'defend' });
+    history.push(roleOf(0).hp);
+  }
+  assert.deepEqual(history, [500, 500, 499, 497, 494, 294], '前两回合潜伏，最后一次最重');
+  assert.deepEqual(roleOf(0).poisons, [], '发作完毕后毒性解除');
+  await finish(result);
+
+  roleOf(0).poisons = [551];
+  setRoleGroup(1, 0, 0);
+  assert.deepEqual(roleOf(0).poisons, []);
 });
 
 test('战斗中只有消耗品会用掉', async () => {

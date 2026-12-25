@@ -1,8 +1,26 @@
 import { state } from '../engine/state.js';
-import { getCurrentMusicNum, playMusic } from '../resources/music.js';
+import { playMusic } from '../resources/music.js';
 import { Lang } from '../utils/lang.js';
 import { intToShort } from '../utils/number.js';
 import { ByteArray } from '../utils/view.js';
+
+// 主角固定画在屏幕的这个位置；原版存档只记屏幕左上角的地图坐标，队员记的是屏幕内坐标
+const LEADER_SCREEN_X = 160;
+const LEADER_SCREEN_Y = 112;
+
+// 存档布局标记，写在原版未用的 rgwReserved2[1]。
+// 早期存档没有标记，把主角的地图坐标直接写在屏幕坐标的位置，见 isEarlyLayout
+const LAYOUT_ORIGINAL = 1;
+
+const PARTY_SLOTS = 5;
+const POISON_OFFSET = 1408; // rgPoisonStatus[16][5]，每项为毒的编号与下次发作的脚本
+const POISON_SLOTS = 16;
+const EQUIPMENT_POISON_LEVEL = 99; // 寿葫芦的回复效果借用了中毒机制，由装备决定，不算中毒
+
+const DEFAULT_BATTLE_MUSIC = 37; // 早期存档没有记下战斗音乐，用最常见的一首补上
+
+// 各朝向（0 下、1 左、2 上、3 右）身后一步的位移，队员依此排在主角后面
+const BEHIND = [[16, -8], [16, 8], [-16, 8], [-16, -8]];
 
 // 模块级变量，用于暂存最近一次成功加载或保存的存档 ArrayBuffer 底板
 let lastLoadedBuffer = null;
@@ -259,6 +277,26 @@ export function loadArchive(slotId, callback) {
   });
 }
 
+// 主角最近走过的 5 个位置，由近到远；走得不够多时沿身后补齐
+function getTrail(x, y, dir) {
+  const [current, ...passed] = state.roleHistory;
+  const trail = current?.x === x && current?.y === y ? passed.slice(0, PARTY_SLOTS) : [];
+  const [stepX, stepY] = BEHIND[dir] || BEHIND[0];
+  while (trail.length < PARTY_SLOTS) {
+    const last = trail[trail.length - 1] || { x, y };
+    trail.push({ x: last.x + stepX, y: last.y + stepY, dir });
+  }
+  return trail;
+}
+
+// 位置前后相连才是真正走出来的轨迹，否则返回空，由画面按默认队形重新排列
+function toRoleHistory(leader, trail) {
+  const history = [leader, ...trail.map((step) => ({ ...step, frame: 0, layer: leader.layer }))];
+  const isConnected = history.every(({ x, y }, i) =>
+    i === 0 || (Math.abs(x - history[i - 1].x) <= 32 && Math.abs(y - history[i - 1].y) <= 16));
+  return isConnected ? history : [];
+}
+
 /**
  * 存档逻辑：按照标准的 DOS 存档格式序列化，并以二进制形式存入 indexedDB
  */
@@ -271,15 +309,18 @@ export function saveArchive(slotId, callback) {
   // 步骤 2：写入头部 40 字节元数据
   view.setUint16(0, 1, true); // wSavedTimes
   const leader = state.party[0] || state.roles[0];
-  view.setUint16(2, leader ? leader.x : 0, true); // wViewportX
-  view.setUint16(4, leader ? leader.y : 0, true); // wViewportY
-  const members = [...state.party, ...state.followers];
-  view.setUint16(6, members.length > 0 ? members.length - 1 : 0, true); // nPartyMember，跟随者排在最后，也计算在内
+  const leaderX = state.mx * 32 + state.mhalf * 16;
+  const leaderY = state.my * 16 + state.mhalf * 8;
+  const viewportX = leaderX - LEADER_SCREEN_X;
+  const viewportY = leaderY - LEADER_SCREEN_Y;
+  view.setInt16(2, viewportX, true); // wViewportX
+  view.setInt16(4, viewportY, true); // wViewportY
+  view.setUint16(6, Math.max(0, state.party.length - 1), true); // nPartyMember，实为最大下标，不含跟随者
   view.setUint16(8, state.sceneId, true); // wNumScene
   view.setUint16(10, state.fNightPalette ? 0x180 : 0, true); // wPaletteOffset
   view.setUint16(12, leader ? leader.dir : 0, true); // wPartyDirection
-  view.setUint16(14, getCurrentMusicNum() > 0 ? getCurrentMusicNum() : 0, true); // wNumMusic
-  view.setUint16(16, 0, true); // wNumBattleMusic
+  view.setUint16(14, state.wNumMusic || 0, true); // wNumMusic
+  view.setUint16(16, state.wNumBattleMusic || 0, true); // wNumBattleMusic
   view.setUint16(18, state.battlefieldId || 0, true); // wNumBattleField
   view.setUint16(20, state.screenWave, true); // wScreenWave
   view.setUint16(22, 2, true); // wBattleSpeed
@@ -289,28 +330,43 @@ export function saveArchive(slotId, callback) {
   view.setUint16(30, state.chasespeedChangeCycles || 0, true); // wChasespeedChangeCycles
   view.setUint16(32, state.followers.length, true); // nFollower
   view.setUint16(34, state.paletteId || 0, true); // rgwReserved2[0]
-  view.setUint16(36, 0, true); // rgwReserved2[1]
+  view.setUint16(36, LAYOUT_ORIGINAL, true); // rgwReserved2[1]
   view.setUint16(38, 0, true); // rgwReserved2[2]
 
   // 步骤 3：写入金钱数据 (offset 40)
   view.setUint32(40, state.money || 0, true);
 
-  // 步骤 3.5：写入队伍成员信息 rgParty (offset 44)
-  for (let i = 0; i < 5; i++) {
-    const role = members[i];
+  // 步骤 3.5：写入队伍 rgParty (offset 44) 与行走轨迹 rgTrail (offset 94)
+  // 跟随者紧接在队员后面，编号处写的是形象；空位排在轨迹上，形象由 PlayerRoles 决定，wImageOffset 不使用
+  const trail = getTrail(leaderX, leaderY, leader?.dir || 0);
+  const slots = [
+    ...state.party.map((role, i) => ({ ...role, id: role.index, ...(i === 0 && { x: leaderX, y: leaderY }) })),
+    ...state.followers.map((follower) => ({ ...follower, id: follower.tileId }))
+  ];
+  for (let i = 0; i < PARTY_SLOTS; i++) {
+    const { id, x, y, frame } = slots[i] || { id: 0, x: trail[i].x, y: trail[i].y, frame: 0 };
     const offsetParty = 44 + i * 10;
-    if (role) {
-      view.setUint16(offsetParty + 0, role.index, true); // wPlayerRole (0-based)
-      view.setInt16(offsetParty + 2, role.x, true); // x (signed)
-      view.setInt16(offsetParty + 4, role.y, true); // y (signed)
-      view.setUint16(offsetParty + 6, role.frame, true); // wFrame
-      view.setUint16(offsetParty + 8, role.tileId || 0, true); // wImageOffset
-    } else {
-      view.setUint16(offsetParty + 0, 0, true);
-      view.setInt16(offsetParty + 2, 0, true);
-      view.setInt16(offsetParty + 4, 0, true);
-      view.setUint16(offsetParty + 6, 0, true);
-      view.setUint16(offsetParty + 8, 0, true);
+    view.setUint16(offsetParty + 0, id, true); // wPlayerRole
+    view.setInt16(offsetParty + 2, Math.round(x - viewportX), true); // x
+    view.setInt16(offsetParty + 4, Math.round(y - viewportY), true); // y
+    view.setUint16(offsetParty + 6, frame || 0, true); // wFrame
+    view.setUint16(offsetParty + 8, 0, true); // wImageOffset
+
+    const offsetTrail = 94 + i * 6;
+    view.setUint16(offsetTrail + 0, trail[i].x, true);
+    view.setUint16(offsetTrail + 2, trail[i].y, true);
+    view.setUint16(offsetTrail + 4, trail[i].dir || 0, true);
+  }
+
+  // 步骤 3.6：写入中毒状态 rgPoisonStatus，按队伍中的位置存放
+  for (let i = 0; i < PARTY_SLOTS; i++) {
+    const role = state.party[i];
+    for (let j = 0; j < POISON_SLOTS; j++) {
+      const poisonId = role?.poisons?.[j] || 0;
+      const scriptId = role?.poisonScripts?.[poisonId] ?? state.items[poisonId]?.useScr ?? 0;
+      const offsetPoison = POISON_OFFSET + (j * PARTY_SLOTS + i) * 4;
+      view.setUint16(offsetPoison + 0, poisonId, true);
+      view.setUint16(offsetPoison + 2, poisonId ? scriptId : 0, true);
     }
   }
 
@@ -344,7 +400,7 @@ export function saveArchive(slotId, callback) {
       // 角色基础身份信息（offset +0 ~ +60）
       view.setUint16(508 + 0 + i * 2, role.avatar || 0, true);
       view.setUint16(508 + 12 + i * 2, role.spriteNumInBattle || 0, true);
-      view.setUint16(508 + 24 + i * 2, role.spriteNum || 0, true);
+      view.setUint16(508 + 24 + i * 2, role.tileId || 0, true); // rgwSpriteNum
       view.setUint16(508 + 36 + i * 2, role.nameId || 0, true);
       view.setUint16(508 + 48 + i * 2, role.attackAll || 0, true);
       // offset +60: rgwUnknown1，保留底板数据不覆盖
@@ -501,16 +557,27 @@ export function saveArchive(slotId, callback) {
   });
 }
 
+// 早期存档没有布局标记，屏幕坐标与第一名队员的坐标都写成主角的地图坐标，战斗音乐固定为 0。
+// 原版存档里第一名队员的坐标是屏幕内坐标，不会同时符合这几项
+function isEarlyLayout(byteArray) {
+  return byteArray.getShort(36) !== LAYOUT_ORIGINAL
+    && byteArray.getShort(0) === 1 && byteArray.getShort(16) === 0
+    && byteArray.getShort(2) === byteArray.getShort(46) && byteArray.getShort(4) === byteArray.getShort(48);
+}
+
 /**
  * 存档流式二进制反序列化解包函数
  */
 function parseSaveData(byteArray) {
   const view = byteArray.toDataView();
+  const isEarly = isEarlyLayout(byteArray);
 
   // 1. 读取头部 40 字节元数据
   const wSavedTimes = view.nextShort();
-  const wViewportX = view.nextShort();
-  const wViewportY = view.nextShort();
+  const viewportX = intToShort(view.nextShort());
+  const viewportY = intToShort(view.nextShort());
+  const leaderX = viewportX + (isEarly ? 0 : LEADER_SCREEN_X);
+  const leaderY = viewportY + (isEarly ? 0 : LEADER_SCREEN_Y);
   const nPartyMember = view.nextShort();
   const wNumScene = view.nextShort();
   const wPaletteOffset = view.nextShort();
@@ -529,33 +596,32 @@ function parseSaveData(byteArray) {
   const rgwReserved2_1 = view.nextShort(); // rgwReserved2[1]
   const rgwReserved2_2 = view.nextShort(); // rgwReserved2[2]
 
-  // 2. 读取资金，并读取 rgParty，跳过 rgTrail, Exp, PlayerRoles, rgPoisonStatus
+  // 2. 读取资金与 rgParty
   const dwCash = view.nextInt();
   
   const savedParty = [];
   const savedFollowers = [];
-  const partySize = nPartyMember + 1; // nPartyMember 实际为 wMaxPartyMemberIndex，所以全队人数为 +1
+  const earlyTileIds = {}; // 早期存档把队员的形象写在 wImageOffset
+  // nPartyMember 实际为最大下标，所以人数要加 1；早期存档把跟随者也计算在内
+  const partySize = nPartyMember + 1 - (isEarly ? nFollower : 0);
   for (let i = 0; i < 5; i++) {
     const wPlayerRole = view.nextShort();
-    let rx = view.nextShort();
-    rx = rx >= 32768 ? rx - 65536 : rx;
-    let ry = view.nextShort();
-    ry = ry >= 32768 ? ry - 65536 : ry;
+    const rx = intToShort(view.nextShort()) + (isEarly ? 0 : viewportX);
+    const ry = intToShort(view.nextShort()) + (isEarly ? 0 : viewportY);
     const wFrame = view.nextShort();
-    const wImageOffset = view.nextShort(); // 对应 tileId
+    const wImageOffset = view.nextShort();
     
-    if (i < partySize) {
-      const isFollower = i >= (partySize - nFollower);
-      if (isFollower) {
+    if (i < partySize + nFollower) {
+      if (i >= partySize) {
         savedFollowers.push({
           type: 'role',
           x: rx,
           y: ry,
           layer: wLayer * 8,
-          tileId: wImageOffset || wPlayerRole + 1, // 早期存档没有记下形象，只有编号减一
+          // 跟随者的编号就是形象；早期存档写在 wImageOffset，更早的只有编号减一
+          tileId: isEarly ? wImageOffset || wPlayerRole + 1 : wPlayerRole,
           frame: wFrame,
           dir: wPartyDirection,
-          index: wPlayerRole,
           count: 0
         });
       } else {
@@ -571,7 +637,7 @@ function parseSaveData(byteArray) {
         role.x = rx;
         role.y = ry;
         role.layer = wLayer * 8;
-        role.tileId = wImageOffset;
+        if (isEarly) earlyTileIds[wPlayerRole] = wImageOffset;
         role.frame = wFrame;
         role.dir = wPartyDirection;
         savedParty.push(role);
@@ -579,7 +645,10 @@ function parseSaveData(byteArray) {
     }
   }
   
-  view.skipByte(30); // rgTrail (5 * 6B)
+  const savedTrail = [];
+  for (let i = 0; i < PARTY_SLOTS; i++) {
+    savedTrail.push({ x: view.nextShort(), y: view.nextShort(), dir: view.nextShort() });
+  }
 
   // 步骤 1：解析 ALLEXPERIENCE (384B)，包含 8 组各 6 个角色的经验信息
   const expData = {
@@ -674,7 +743,7 @@ function parseSaveData(byteArray) {
     }
     role.avatar = rgwAvatar[i];
     role.spriteNumInBattle = rgwSpriteNumInBattle[i];
-    role.spriteNum = rgwSpriteNum[i];
+    role.tileId = earlyTileIds[i] || rgwSpriteNum[i];
     role.nameId = rgwName[i];
     role.attackAll = rgwAttackAll[i];
     role.level = rgwLevel[i];
@@ -723,7 +792,10 @@ function parseSaveData(byteArray) {
     role.dyingSound = rgwDyingSound[i];
   }
 
-  view.skipByte(320); // rgPoisonStatus (320B)
+  const savedPoisons = []; // [毒的格子][队伍中的位置]
+  for (let j = 0; j < POISON_SLOTS; j++) {
+    savedPoisons.push(Array.from({ length: PARTY_SLOTS }, () => ({ id: view.nextShort(), scriptId: view.nextShort() })));
+  }
 
   // 3. 读取背包道具 rgInventory (256 * 6B)
   const ownItems = [];
@@ -821,24 +893,35 @@ function parseSaveData(byteArray) {
   state.ownItems = ownItems;
   state.party = savedParty;
   state.followers = savedFollowers;
-  state.mapX = wViewportX;
-  state.mapY = wViewportY;
-  state.mx = Math.floor(wViewportX / 32);
-  state.my = Math.floor(wViewportY / 16);
-  state.mhalf = Math.round((wViewportX - state.mx * 32) / 16);
+  state.mapX = leaderX;
+  state.mapY = leaderY;
+  state.mx = Math.floor(leaderX / 32);
+  state.my = Math.floor(leaderY / 16);
+  state.mhalf = Math.round((leaderX - state.mx * 32) / 16);
   state.sceneId = wNumScene;
   state.battlefieldId = wNumBattleField;
   state.chaseRange = wChaseRange;
   state.collectValue = wCollectValue;
   state.chasespeedChangeCycles = wChasespeedChangeCycles;
   Object.assign(state, { screenWave: wScreenWave, waveProgression: 0, shakeTime: 0 });
-  state.roleHistory = []; // 清空移动历史以便起步重新计算
+  state.roleHistory = isEarly ? [] : toRoleHistory(
+    { x: leaderX, y: leaderY, dir: wPartyDirection, frame: savedParty[0].frame, layer: wLayer * 8 }, savedTrail);
+
+  // 状态不进存档，读档前的要清掉，中毒则换成存档里的
+  for (const role of state.roles) Object.assign(role, { status: {}, poisons: [], poisonScripts: {} });
+  savedParty.forEach((role, i) => {
+    for (const { [i]: { id, scriptId } } of savedPoisons) {
+      if (id === 0 || role.poisons.includes(id) || state.items[id]?.roleId >= EQUIPMENT_POISON_LEVEL) continue;
+      role.poisons.push(id);
+      if (scriptId > 0) role.poisonScripts[id] = scriptId;
+    }
+  });
   state.fNightPalette = (wPaletteOffset !== 0);
   state.paletteId = rgwReserved2_0;
 
-  if (wNumMusic > 0) {
-    playMusic(wNumMusic, true, 1.0);
-  }
+  state.wNumMusic = wNumMusic;
+  state.wNumBattleMusic = isEarly ? DEFAULT_BATTLE_MUSIC : wNumBattleMusic;
+  playMusic(wNumMusic, true, 1.0); // 编号为 0 时停止播放
 
   const scene = state.scenes[wNumScene];
   if (scene) {

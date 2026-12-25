@@ -48,7 +48,7 @@ export function deyj(src) {
   const n = ((huffmanTreeLen & 0xf) ? (huffmanTreeLen >> 4) + 1 : (huffmanTreeLen >> 4)) << 1; 
   data.skipByte(n);
 
-  let buf = [];
+  const buf = [];
 
   let LZSSRepeatTable = null;
   let LZSSOffsetCodeLengthTable = null;
@@ -68,11 +68,10 @@ export function deyj(src) {
     CodeCountTable = block.nextByteArray(2);
 
     if (bCompressedLength === 0) {
-      const temp = data.nextView();
-      temp.skipByte(4);
-      buf = [];
+      // 未压缩的数据块：只有 4 字节块头，后面就是原始内容，接在已解出的内容之后
+      data.skipByte(4);
       for (let j = 0; j < bUncompressedLength; j++) {
-        buf.push(temp.nextByte());
+        buf.push(data.nextByte());
       }
       continue;
     }

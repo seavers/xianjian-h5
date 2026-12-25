@@ -74,7 +74,7 @@ export function settleVictory({ players, enemies }, data, rng) {
       role.magics.push(magicId);
       learned.push({ nameId: role.nameId, magicId });
     }
-    Object.assign(role, restAfterBattle(role));
+    Object.assign(role, restAfterBattle(role, data.items));
   }
   return { exp, cash, levelUps, growths, learned };
 }

@@ -71,6 +71,10 @@ export const state = {
   // 金钱
   money: 0,
 
+  // 场景音乐与战斗音乐的编号（0x43、0x45），0 表示没有
+  wNumMusic: 0,
+  wNumBattleMusic: 0,
+
   // 当前战斗背景 ID
   battlefieldId: 0,
 

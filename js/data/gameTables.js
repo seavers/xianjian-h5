@@ -227,7 +227,7 @@ function initPlayerRoles() {
     }
     role.avatar = rgwAvatar[i];
     role.spriteNumInBattle = rgwSpriteNumInBattle[i];
-    role.spriteNum = rgwSpriteNum[i];
+    role.tileId = rgwSpriteNum[i];
     role.nameId = rgwName[i];
     role.attackAll = rgwAttackAll[i];
     role.level = rgwLevel[i];

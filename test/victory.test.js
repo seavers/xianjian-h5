@@ -61,3 +61,12 @@ test('休整：回复损失的一半，解除临时状态，保留装备赋予�
   settle(1);
   assert.deepEqual([data.roles[0].hp, data.roles[0].mp, data.roles[0].status], [75, 30, { 8: 0xFFFF }]);
 });
+
+test('休整只解除 3 级及以下的毒', () => {
+  data.items[551] = { roleId: 0 };
+  data.items[556] = { roleId: 3 };
+  data.items[563] = { roleId: 99 };
+  data.roles[0].poisons = [551, 563, 556];
+  settle(1);
+  assert.deepEqual(data.roles[0].poisons, [563]);
+});

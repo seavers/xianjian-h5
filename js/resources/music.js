@@ -239,11 +239,6 @@ export function stopMusic(fadeTime = 0) {
   }
 }
 
-// 获取当前正在播放的背景音乐编号
-export function getCurrentMusicNum() {
-  return currentMusicNum;
-}
-
 // 联动更新当前的 GainNode 音量，在页面点击声音开关时被触发
 export function updateVolume() {
   if (gainNode && audioCtx) {

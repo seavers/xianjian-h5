@@ -1104,10 +1104,16 @@ async function runEnemyTurnStartScript(enemy) {
 
 // 出手前结算双方的中毒：伤害由毒的脚本决定
 async function runPoisons() {
-  const run = async (poisonId, scriptId, target, type) => {
-    if (!(scriptId > 0)) return scriptId;
-    console.log(`[Poison] 结算毒素 ID ${poisonId}, 脚本 ID ${scriptId}`);
-    return Script.runTriggerScript(scriptId, target, type);
+  // 毒的我方脚本在 useScr，敌方脚本在 dropScr；三尸蛊等每回合执行一段，下回合从停下的地方继续
+  const runAll = async (target, type) => {
+    const progress = target.poisonScripts ??= {};
+    for (const poisonId of [...target.poisons]) {
+      const scriptId = progress[poisonId] ?? state.items[poisonId]?.[type === 'role' ? 'useScr' : 'dropScr'];
+      if (!(scriptId > 0)) continue;
+      console.log(`[Poison] 结算毒素 ID ${poisonId}, 脚本 ID ${scriptId}`);
+      progress[poisonId] = await Script.runTriggerScript(scriptId, target, type);
+      if (!target.poisons.includes(poisonId)) delete progress[poisonId];
+    }
   };
   const showLoss = async (actor) => { // 伤害数字已由毒的脚本显示
     if (actor.hp <= 0) playSoundIfAny(actor.deathSound);
@@ -1119,7 +1125,7 @@ async function runPoisons() {
     const role = state.roles[player.index];
     if (player.hp <= 0 || !role?.poisons?.length) continue;
     const hpBefore = player.hp;
-    for (const poisonId of [...role.poisons]) await run(poisonId, state.items[poisonId]?.useScr, role, 'role');
+    await runAll(role, 'role');
     player.hp = role.hp;
     if (player.hp === hpBefore) continue;
     await showLoss(player);
@@ -1128,12 +1134,7 @@ async function runPoisons() {
   for (const enemy of enemies) {
     if (enemy.hp <= 0 || !enemy.poisons?.length) continue;
     const hpBefore = enemy.hp;
-    // 毒的敌方脚本在 dropScr；三尸蛊等每回合执行一段，下回合从停下的地方继续
-    const progress = enemy.poisonScripts ??= {};
-    for (const poisonId of [...enemy.poisons]) {
-      progress[poisonId] = await run(poisonId, progress[poisonId] ?? state.items[poisonId]?.dropScr, enemy, 'enemy');
-      if (!enemy.poisons.includes(poisonId)) delete progress[poisonId];
-    }
+    await runAll(enemy, 'enemy');
     if (enemy.hp !== hpBefore) await showLoss(enemy);
   }
 }
