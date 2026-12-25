@@ -51,7 +51,7 @@ export function createGame(ctx) {
   });
   const edits = new Map(); // 对这一局的修改：键 → { key, from, to }，from 是第一次修改之前的值
   const patcher = createPatcher(ctx.onProbe);
-  const sandbox = { current: null }; // 正在打的沙盒战斗：{ teamId, isAuto }
+  const sandbox = { current: null }; // 正在打的沙盒战斗：{ teamId, isAuto, willReturn }，没有时为 null
   const commands = createCommands(ctx, { pauser, journal, attention, edits, patcher, sandbox });
 
   function recordEdits({ kind, name }, changes) {

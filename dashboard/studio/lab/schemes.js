@@ -131,7 +131,9 @@ function Scheme({ scheme, teamId, isOnly, canCopy, reason }) {
 
 export function Schemes({ reason }) {
   const { teamId, schemes } = useExperiment();
+  const isInGame = useGame((state) => state.currentMode !== 'startup');
   useGame((_state, live) => live.getValue('party') + live.getEdits().map(({ key, to }) => key + to).join()); // 现值变了，方案里显示的也要变
+  if (!isInGame) return html`<${Section} title="方案"><p class="dim">进入游戏后，在当时的队伍上定方案</p></${Section}>`;
   return html`
     <${Section} title="方案" count=${schemes.length}>
       <div class="schemes">${schemes.map((scheme) => html`
