@@ -6,6 +6,7 @@ import { toggleScene, setRolePos } from '../engine/command.js';
 import { update } from '../ui/draw.js';
 import { loadArchive, saveArchive } from './archive.js';
 import { fadeOut } from '../ui/fade.js';
+import { screens } from '../ui/screenStack.js';
 import {
   COLOR_YELLOW,
   COLOR_GRAY,
@@ -17,94 +18,22 @@ import {
   COLOR_CYAN
 } from '../ui/colors.js';
 
+// 创建一个菜单界面：按 ESC 直接关闭所有菜单，其余按键交给 onInput
+function createMenu(draw, onInput) {
+  return {
+    draw,
+    onInput: (input) => (input === 'ESC' ? screens.closeAll() : onInput(input))
+  };
+}
+
+// 创建以列表面板为主体的菜单，取消时关闭自己
+function createPanelMenu(panel, draw = () => panel.draw()) {
+  const menu = createMenu(draw, (input) => panel.onInput(input));
+  panel.oncancel(() => screens.close(menu));
+  return menu;
+}
+
 export const ESC = {
-  ShowStatus: false,
-  showRole: false,
-  showItem: false,
-  showMenu: false,
-
-  // 菜单管理栈，包含当前所有激活的菜单层级
-  menuStack: [],
-
-  pushMenu(name, panel, renderFn, onInputFn) {
-    this.menuStack.push({ name, panel, render: renderFn, onInput: onInputFn });
-    this.renderAll();
-  },
-
-  popMenu() {
-    this.menuStack.pop();
-    if (this.menuStack.length === 0) {
-      this.clearMenus();
-    } else {
-      this.renderAll();
-    }
-  },
-
-  clearMenus() {
-    this.menuStack = [];
-    this.hideMenuCanvas();
-    state.uiMode = 'operate'; // 恢复为游戏正常探索行走状态
-    if (state.currentMode === 'battle' && window.Battle && typeof window.Battle.draw === 'function') {
-      window.Battle.draw();
-    }
-  },
-
-  renderAll() {
-    const startupCtx = state.contexts.startup;
-    if (!startupCtx) return;
-    
-    // 步骤 1：清空当前启动/系统菜单画布以准备重绘
-    startupCtx.clearRect(0, 0, startupCtx.canvas.width, startupCtx.canvas.height);
-
-    // 步骤 2：自底向上依次渲染菜单栈中的全部活跃菜单界面
-    for (let i = 0; i < this.menuStack.length; i++) {
-      const menu = this.menuStack[i];
-      if (menu.render) {
-        menu.render();
-      }
-    }
-  },
-
-  // 接收分发自 input.js 的标准化键盘/触屏输入
-  onInput(input) {
-    // 步骤 1：若按下 ESC，根据设计直接关闭所有菜单退回游戏，不需要逐级 pop
-    if (input === 'ESC') {
-      // 特殊情况：如果当前位于装备比对界面，则仅 popMenu 回退至装备列表，而不是直接关闭所有菜单
-      if (this.menuStack.length > 0 && this.menuStack[this.menuStack.length - 1].name === 'equipComparison') {
-        this.popMenu();
-        return;
-      }
-      this.clearMenus();
-      return;
-    }
-
-    if (this.menuStack.length === 0) return;
-
-    // 步骤 2：转发给栈顶活跃菜单的对应输入接口
-    const activeMenu = this.menuStack[this.menuStack.length - 1];
-    if (activeMenu.onInput) {
-      activeMenu.onInput(input);
-    } else if (activeMenu.panel) {
-      activeMenu.panel.onInput(input);
-    }
-  },
-
-  // 展现 ESC 菜单画布，不使用任何挂起 Promise
-  showMenuCanvas() {
-    const startupCanvas = document.getElementById('startup');
-    if (startupCanvas) {
-      startupCanvas.style.display = 'block';
-    }
-  },
-
-  // 隐藏 ESC 菜单画布
-  hideMenuCanvas() {
-    const startupCanvas = document.getElementById('startup');
-    if (startupCanvas) {
-      startupCanvas.style.display = 'none';
-    }
-  },
-
   onStatus() {
     const fbp = loadFbp(0);
     let currentPartyIndex = 0;
@@ -214,63 +143,58 @@ export const ESC = {
 
     const onInputFn = (input) => {
       // 步骤 8：状态界面按 E/S/空格/ESC 退回，按左右/上下方向键切换查看的队员
-      if (input === 'e' || input === 's' || input === 'blank' || input === 'ESC') {
-        ESC.popMenu();
+      if (input === 'e' || input === 's' || input === 'blank') {
+        screens.close(menu);
       } else if (input === 'left' || input === 'up') {
         currentPartyIndex = (currentPartyIndex - 1 + state.party.length) % state.party.length;
-        ESC.renderAll();
       } else if (input === 'right' || input === 'down') {
         currentPartyIndex = (currentPartyIndex + 1) % state.party.length;
-        ESC.renderAll();
       }
     };
 
-    ESC.showMenuCanvas();
-    state.uiMode = 'esc';
-    ESC.pushMenu('status', null, renderFn, onInputFn);
+    const menu = createMenu(renderFn, onInputFn);
+    screens.open(menu);
   },
 
+  // 标题页：界面栈的栈底，只有进入游戏才会关闭
   onStartup() {
-    state.currentMode = 'startup';
-    state.uiMode = 'operate';
-    ESC.showMenuCanvas();
-
-    const startupCtx = state.contexts.startup;
-    if (!startupCtx) return;
-
-    const fbpId = 0x3C;
-    const fbp = loadFbp(fbpId);
-
-    const startupPanel = PanelFactory.createList([7, 8])
-      .canClose(false);
+    const fbp = loadFbp(0x3C);
+    const startupPanel = PanelFactory.createList([7, 8]); // 新的故事、旧的回忆
     startupPanel.x = 124;
     startupPanel.y = 96;
 
-    const renderFn = () => {
-      if (fbp) {
-        startupCtx.drawImage(fbp, 0, 0);
-      }
-      startupPanel.draw();
+    const enterGame = () => {
+      screens.close(title);
+      state.currentMode = 'game';
     };
 
-    startupPanel.onchange(() => {
-      startNewStory();
-    });
+    const title = {
+      permanent: true,
+      tapInput: 'blank',
 
-    ESC.pushMenu('startup', startupPanel, renderFn);
+      draw() {
+        state.contexts.startup.drawImage(fbp, 0, 0);
+        startupPanel.draw();
+      },
 
-    document.addEventListener('touchend', function touchHandler(ev) {
-      ev.preventDefault();
-      startNewStory();
-      document.removeEventListener('touchend', touchHandler);
-    });
+      async onInput(input) {
+        if (input !== 'blank') {
+          startupPanel.onInput(input);
+        } else if (startupPanel.value === 0) {
+          await fadeOut();
+          enterGame();
+          toggleScene(1);
+        } else {
+          ESC.onLoadGameMenu(enterGame);
+        }
+      }
+    };
+
+    state.currentMode = 'startup';
+    screens.open(title);
   },
 
   onMenu() {
-    ESC.showMenuCanvas();
-    state.uiMode = 'esc';
-    ESC.menuStack = [];
-
     const mainPanel = PanelFactory.createList([3, 4, 5, 6]);
     mainPanel.x = 2;
     mainPanel.y = 36;
@@ -297,21 +221,15 @@ export const ESC = {
           ESC.onSystem();
           break;
       }
-    }).oncancel(() => {
-      ESC.clearMenus();
     });
 
-    ESC.pushMenu('main', mainPanel, renderFn);
+    screens.open(createPanelMenu(mainPanel, renderFn));
   },
 
   onItem() {
     const itemPanel = PanelFactory.createList([22, 23]);
     itemPanel.x = 28;
     itemPanel.y = 60;
-
-    const renderFn = () => {
-      itemPanel.draw();
-    };
 
     itemPanel.onchange((value) => {
       switch (value) {
@@ -322,11 +240,9 @@ export const ESC = {
           ESC.onUseItem();
           break;
       }
-    }).oncancel(() => {
-      ESC.popMenu();
     });
 
-    ESC.pushMenu('item', itemPanel, renderFn);
+    screens.open(createPanelMenu(itemPanel));
   },
 
   onUseItem() {
@@ -491,8 +407,8 @@ export const ESC = {
       }
 
       const n = uniqueItems.length;
-      if (input === 'ESC' || input === 'e') {
-        ESC.popMenu();
+      if (input === 'e') {
+        screens.close(menu);
         return;
       }
 
@@ -511,25 +427,21 @@ export const ESC = {
         if (selectedIndex % 3 > 0) {
           selectedIndex--;
           updateScroll();
-          ESC.renderAll();
         }
       } else if (input === 'right') {
         if (selectedIndex % 3 < 2 && selectedIndex + 1 < n) {
           selectedIndex++;
           updateScroll();
-          ESC.renderAll();
         }
       } else if (input === 'up') {
         if (selectedIndex - 3 >= 0) {
           selectedIndex -= 3;
           updateScroll();
-          ESC.renderAll();
         }
       } else if (input === 'down') {
         if (selectedIndex + 3 < n) {
           selectedIndex += 3;
           updateScroll();
-          ESC.renderAll();
         }
       } else if (input === 'blank') {
         // 步骤 11：按下确定键 (空格)，根据模式执行使用或者跳转至装备对比页面
@@ -563,8 +475,7 @@ export const ESC = {
             // }
 
             Script.startItemScript(itemToUse);
-            ESC.clearMenus();
-            ESC.renderAll();
+            screens.closeAll();
           } else {
             ESC.openItemUseMenu(currItemId);
           }
@@ -584,7 +495,8 @@ export const ESC = {
       }
     };
 
-    ESC.pushMenu(mode + 'Item', null, renderFn, onInputFn);
+    const menu = createMenu(renderFn, onInputFn);
+    screens.open(menu);
   },
 
   openEquipComparison(itemId) {
@@ -694,7 +606,7 @@ export const ESC = {
       if (!state.party || state.party.length === 0) return;
       const partyLen = state.party.length;
       if (input === 'ESC' || input === 'e') {
-        ESC.popMenu();
+        screens.close(menu);
         return;
       }
 
@@ -710,10 +622,8 @@ export const ESC = {
       // 步骤 9：按上下方向键切换不同的对比队员
       if (input === 'up') {
         roleIndexInParty = (roleIndexInParty - 1 + partyLen) % partyLen;
-        ESC.renderAll();
       } else if (input === 'down') {
         roleIndexInParty = (roleIndexInParty + 1) % partyLen;
-        ESC.renderAll();
       } else if (input === 'blank') {
         // 步骤 10：空格键触发穿戴/卸下对比装备，增减对应五维属性
         const curItem = state.items[itemId];
@@ -770,11 +680,11 @@ export const ESC = {
             itemId = oldItemId;
           }
         }
-        ESC.renderAll();
       }
     };
 
-    ESC.pushMenu('equipComparison', null, renderFn, onInputFn);
+    const menu = { draw: renderFn, onInput: onInputFn }; // ESC 只退回装备列表，不关闭全部菜单
+    screens.open(menu);
   },
 
   onMagic() {
@@ -790,20 +700,14 @@ export const ESC = {
     casterPanel.y = 60;
     casterPanel.width = 3;
 
-    const renderFn = () => {
-      casterPanel.draw();
-    };
-
     casterPanel.onchange((value) => {
       const idx = state.party.findIndex(p => state.roles[p.index].nameId === value);
       if (idx !== -1) {
         ESC.openMagicSelector(idx);
       }
-    }).oncancel(() => {
-      ESC.popMenu();
     });
 
-    ESC.pushMenu('magicCaster', casterPanel, renderFn);
+    screens.open(createPanelMenu(casterPanel));
   },
 
   openMagicSelector(casterPartyIndex) {
@@ -1082,8 +986,8 @@ export const ESC = {
 
       if (uiState === 'select_magic') {
         const n = magicsList.length;
-        if (input === 'ESC' || input === 'e') {
-          ESC.popMenu();
+        if (input === 'e') {
+          screens.close(menu);
           return;
         }
 
@@ -1093,25 +997,21 @@ export const ESC = {
           if (selectedMagicIndex % 3 > 0) {
             selectedMagicIndex--;
             updateScroll();
-            ESC.renderAll();
           }
         } else if (input === 'right') {
           if (selectedMagicIndex % 3 < 2 && selectedMagicIndex + 1 < n) {
             selectedMagicIndex++;
             updateScroll();
-            ESC.renderAll();
           }
         } else if (input === 'up') {
           if (selectedMagicIndex - 3 >= 0) {
             selectedMagicIndex -= 3;
             updateScroll();
-            ESC.renderAll();
           }
         } else if (input === 'down') {
           if (selectedMagicIndex + 3 < n) {
             selectedMagicIndex += 3;
             updateScroll();
-            ESC.renderAll();
           }
         } else if (input === 'blank') {
           const curMagic = magicsList[selectedMagicIndex];
@@ -1121,27 +1021,22 @@ export const ESC = {
           const isTargetAll = (curMagic.item.flags & 16) !== 0;
           if (isTargetAll) {
             await castMagic(curMagic, null);
-            ESC.renderAll();
           } else {
             uiState = 'select_target';
             targetPartyIndex = casterPartyIndex;
-            ESC.renderAll();
           }
         }
       } else if (uiState === 'select_target') {
-        if (input === 'ESC' || input === 'e') {
+        if (input === 'e') {
           uiState = 'select_magic';
-          ESC.renderAll();
           return;
         }
 
         const partyLen = state.party.length;
         if (input === 'left' || input === 'up') {
           targetPartyIndex = (targetPartyIndex - 1 + partyLen) % partyLen;
-          ESC.renderAll();
         } else if (input === 'right' || input === 'down') {
           targetPartyIndex = (targetPartyIndex + 1) % partyLen;
-          ESC.renderAll();
         } else if (input === 'blank') {
           const curMagic = magicsList[selectedMagicIndex];
           if (!curMagic) return;
@@ -1154,7 +1049,6 @@ export const ESC = {
           if (latestCasterRole.mp < curMagic.magic.wCostMP) {
             uiState = 'select_magic';
           }
-          ESC.renderAll();
         }
       }
     };
@@ -1198,7 +1092,8 @@ export const ESC = {
       }
     };
 
-    ESC.pushMenu('magicSelector', null, renderFn, onInputFn);
+    const menu = createMenu(renderFn, onInputFn);
+    screens.open(menu);
   },
 
   openItemUseMenu(itemId) {
@@ -1280,17 +1175,15 @@ export const ESC = {
       if (!state.party || state.party.length === 0) return;
       const partyLen = state.party.length;
 
-      if (input === 'ESC' || input === 'e') {
-        ESC.popMenu();
+      if (input === 'e') {
+        screens.close(menu);
         return;
       }
 
       if (input === 'up' || input === 'left') {
         selectedPlayerIndex = (selectedPlayerIndex - 1 + partyLen) % partyLen;
-        ESC.renderAll();
       } else if (input === 'down' || input === 'right') {
         selectedPlayerIndex = (selectedPlayerIndex + 1) % partyLen;
-        ESC.renderAll();
       } else if (input === 'blank') {
         const item = state.items[itemId];
         if (!item) return;
@@ -1313,14 +1206,14 @@ export const ESC = {
           // 重新检查道具在背包中是否耗尽
           const remainingCount = (state.ownItems || []).filter(id => id === itemId).length;
           if (remainingCount === 0) {
-            ESC.popMenu(); // 道具耗尽，退回道具列表
+            screens.close(menu); // 道具耗尽，退回道具列表
           }
         }
-        ESC.renderAll();
       }
     };
 
-    ESC.pushMenu('itemUse', null, renderFn, onInputFn);
+    const menu = createMenu(renderFn, onInputFn);
+    screens.open(menu);
   },
 
   onSystem() {
@@ -1328,10 +1221,6 @@ export const ESC = {
     systemPanel.x = 28;
     systemPanel.y = 72;
     systemPanel.width = 4;
-
-    const renderFn = () => {
-      systemPanel.draw();
-    };
 
     systemPanel.onchange((value) => {
       switch (value) {
@@ -1343,32 +1232,26 @@ export const ESC = {
           break;
         case 13:
           console.log('系统设置 - 音乐选项选中');
-          ESC.clearMenus();
+          screens.closeAll();
           break;
         case 14:
           console.log('系统设置 - 音效选项选中');
-          ESC.clearMenus();
+          screens.closeAll();
           break;
         case 15:
           console.log('系统设置 - 结束游戏选项选中');
-          ESC.clearMenus();
+          screens.closeAll();
           break;
       }
-    }).oncancel(() => {
-      ESC.popMenu();
     });
 
-    ESC.pushMenu('system', systemPanel, renderFn);
+    screens.open(createPanelMenu(systemPanel));
   },
 
   onSaveGameMenu() {
     const savePanel = PanelFactory.createList([43, 44, 45, 46, 47]);
     savePanel.x = 54;
     savePanel.y = 90;
-
-    const renderFn = () => {
-      savePanel.draw();
-    };
 
     savePanel.onchange((value) => {
       let slotId = 1;
@@ -1379,22 +1262,17 @@ export const ESC = {
       else if (value === 47 || value === 0x47) slotId = 5;
 
       saveArchive(slotId);
-      ESC.clearMenus();
-    }).oncancel(() => {
-      ESC.popMenu();
+      screens.closeAll();
     });
 
-    ESC.pushMenu('saveGame', savePanel, renderFn);
+    screens.open(createPanelMenu(savePanel));
   },
 
-  onLoadGameMenu() {
+  // 读档成功后调用 onLoaded，默认关闭全部菜单回到游戏
+  onLoadGameMenu(onLoaded = () => screens.closeAll()) {
     const loadPanel = PanelFactory.createList([43, 44, 45, 46, 47]);
     loadPanel.x = 54;
     loadPanel.y = 90;
-
-    const renderFn = () => {
-      loadPanel.draw();
-    };
 
     loadPanel.onchange((value) => {
       let slotId = 1;
@@ -1406,37 +1284,14 @@ export const ESC = {
 
       loadArchive(slotId, () => {
         setRolePos(state.mx, state.my, state.mhalf);
-        update();
-        ESC.clearMenus();
+        update(true);
+        onLoaded();
       });
-    }).oncancel(() => {
-      ESC.popMenu();
     });
 
-    ESC.pushMenu('loadGame', loadPanel, renderFn);
+    screens.open(createPanelMenu(loadPanel));
   }
 };
-
-async function startNewStory() {
-  ESC.menuStack = []; // 清空菜单栈，防止在淡出过渡期间重复按键触发
-  
-  // 1. 淡出屏幕
-  await fadeOut();
-
-  // 2. 隐藏startup层
-  const el = document.getElementById('startup');
-  el.style.display = 'none';
-
-  // 3. 启动新的故事
-  await newStory();
-}
-
-function newStory() {
-  state.currentMode = 'game'; // 激活常规游戏行走模式
-  state.uiMode = 'operate';
-  toggleScene(1);
-  state.isPaused = false;
-}
 
 // 步骤 1.1：静态解析装备脚本以识别其穿戴对应的槽部位 (0-5)
 function getItemEquipPart(itemId) {

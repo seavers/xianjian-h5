@@ -1,7 +1,13 @@
 import { state } from '../engine/state.js';
-import { loadPic, loadWord } from '../resources/pal.js';
+import { loadPal, loadPic, loadWord } from '../resources/pal.js';
 
 export const UI = {
+  // 选中项的闪烁高亮色：依次循环调色板 249-254 号颜色
+  getBlinkColor() {
+    const palette = loadPal(state.paletteId);
+    return palette[0xF9 + Math.floor((Date.now() / 100) % 6)] & 0x00FFFFFF;
+  },
+
   drawLabel(x, y, size) {
     this.drawSingleLineBox(x, y, size);
   },
@@ -209,7 +215,6 @@ export class Panel {
     this.style = style; // 如使用的是 10 号 style, 则左上角pic的picId = 10
     this.value = 0;
     this.scrollRow = 0;
-    this.closable = true;
     this.width = null;
     this.height = null;
     this.listeners = [];
@@ -217,11 +222,6 @@ export class Panel {
 
   skin(style) {
     this.style = style;
-    return this;
-  }
-
-  canClose(bool) {
-    this.closable = bool;
     return this;
   }
 
@@ -298,7 +298,6 @@ export class Panel {
   }
 
   cancel() {
-    if (!this.closable) return;
     if (this.cancelListener) {
       this.cancelListener();
     }

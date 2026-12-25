@@ -87,7 +87,7 @@ test('标题页、战斗、剧情、菜单、转场期间拒绝执行', async ()
   const cases = [
     [{ currentMode: 'startup' }, /请先进入游戏/],
     [{ currentMode: 'battle' }, /请先结束战斗/],
-    [{ uiMode: 'esc' }, /请先关闭/],
+    [{ uiMode: 'menu' }, /请先关闭/],
     [{ isPaused: true }, /正在切换场景/],
     [{ needToFadeIn: true }, /正在切换场景/]
   ];

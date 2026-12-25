@@ -3,10 +3,6 @@ import { ready, file_caches, loadMkf, load } from './resources/loader.js';
 import { loadSss, loadDat, fromCache, caches } from './resources/pal.js';
 import { setRolePos, setRoleTile, setTeamDir, setRoleGroup, toggleScene, calcMap } from './engine/command.js';
 import { ESC } from './esc/esc.js';
-import { Shop } from './ui/shop.js';
-import { Confirm } from './ui/confirm.js';
-import { SelectRole } from './ui/selectRole.js';
-import { UseItemMenu } from './ui/useItemMenu.js';
 import { Hex } from './utils/hex.js';
 import { Talk } from './ui/talk.js';
 import { Script } from './engine/script.js';
@@ -384,13 +380,8 @@ ready(() => {
   window.toggleScene = toggleScene;
   window.setRolePos = setRolePos;
   window.Battle = Battle;
-  window.Shop = Shop;
-  window.Confirm = Confirm;
-  window.SelectRole = SelectRole;
-  window.UseItemMenu = UseItemMenu;
 
   if (!DEBUG) {
-    state.currentMode = 'startup';
     ESC.onStartup();
   } else {
     state.currentMode = 'game';

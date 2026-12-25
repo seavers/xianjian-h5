@@ -5,6 +5,7 @@ import { canWalk, update } from './draw.js';
 import { ESC } from '../esc/esc.js';
 
 import { Talk } from './talk.js';
+import { screens } from './screenStack.js';
 
 // 保留空函数以维持兼容性，防止其它模块导入失败
 export function registerBlank(callback) {}
@@ -39,85 +40,26 @@ function convertKeyToInput(keyCode) {
   }
 }
 
-// 绑定键盘按下事件
+// 按当前交互状态，把键盘按键交给对应的模块
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (ev) => {
     const input = convertKeyToInput(ev.keyCode);
     if (!input) return;
 
-    const mode = state.currentMode;
-    const uiMode = state.uiMode;
-
-    // 步骤 0：根据 uiMode 优先进行交互子模块分发
-    if (uiMode === 'talk') {
-      ev.preventDefault();
-      Talk.onInput(input);
-      return;
-    }
-
-    if (uiMode === 'esc') {
-      ev.preventDefault();
-      ESC.onInput(input);
-      return;
-    }
-
-    if (uiMode === 'shop') {
-      ev.preventDefault();
-      if (window.Shop && window.Shop.onInput) {
-        window.Shop.onInput(input);
-      }
-      return;
-    }
-
-    if (uiMode === 'confirm') {
-      ev.preventDefault();
-      if (window.Confirm && window.Confirm.onInput) {
-        window.Confirm.onInput(input);
-      }
-      return;
-    }
-
-    if (uiMode === 'selectRole') {
-      ev.preventDefault();
-      if (window.SelectRole && window.SelectRole.onInput) {
-        window.SelectRole.onInput(input);
-      }
-      return;
-    }
-
-    if (uiMode === 'useItemMenu') {
-      ev.preventDefault();
-      if (window.UseItemMenu && window.UseItemMenu.onInput) {
-        window.UseItemMenu.onInput(input);
-      }
-      return;
-    }
-
-    if (uiMode === 'block') {
-      // 步骤 0.5：在阻断状态（例如动作结算、前置脚本执行等交互未就绪阶段）直接拦截全部输入
-      ev.preventDefault();
-      return;
-    }
-
-    // 步骤 1：在常规可操作状态（operate）下根据宏观运行模式分发
-    if (mode === 'startup') {
-      ev.preventDefault();
-      ESC.onInput(input);
-      return;
-    }
-
-    if (mode === 'battle') {
-      ev.preventDefault();
-      if (window.Battle && window.Battle.onInput) {
-        window.Battle.onInput(input);
-      }
-      return;
-    }
-
-    // 步骤 2：主地图探索游戏状态
-    if (mode === 'game') {
+    if (state.uiMode === 'operate' && state.currentMode === 'game') {
       handleGameInput(input, ev);
+      return;
     }
+
+    ev.preventDefault();
+    if (state.uiMode === 'talk') {
+      Talk.onInput(input);
+    } else if (state.uiMode === 'menu') {
+      screens.onInput(input);
+    } else if (state.uiMode === 'operate' && state.currentMode === 'battle') {
+      window.Battle.onInput(input);
+    }
+    // 其余情况（'block'：动作结算、前置脚本执行等交互未就绪阶段）拦截全部输入
   });
 }
 
@@ -173,7 +115,6 @@ function handleGameInput(input, ev) {
     case 'q': {
       ev.preventDefault();
       console.log('系统设置 - 结束游戏选项选中');
-      ESC.clearMenus();
       break;
     }
     case 'blank': {
@@ -212,16 +153,9 @@ if (typeof document !== 'undefined') {
   document.addEventListener('touchend', (ev) => {
     ev.preventDefault();
 
-    const mode = state.currentMode;
-    const uiMode = state.uiMode;
-
     // 步骤 1：在剧情对话模式期间，点击屏幕任意区域交由 Talk 模块处理
-    if (uiMode === 'talk') {
+    if (state.uiMode === 'talk') {
       Talk.onInput('blank');
-      return;
-    }
-
-    if (uiMode === 'block') {
       return;
     }
 
@@ -243,31 +177,11 @@ if (typeof document !== 'undefined') {
     if (!input) return;
 
     // 步骤 3：分发触屏输入
-    if (uiMode === 'esc') {
-      ESC.onInput(input);
-    } else if (uiMode === 'shop') {
-      if (window.Shop && window.Shop.onInput) {
-        window.Shop.onInput(input);
-      }
-    } else if (uiMode === 'confirm') {
-      if (window.Confirm && window.Confirm.onInput) {
-        window.Confirm.onInput(input);
-      }
-    } else if (uiMode === 'selectRole') {
-      if (window.SelectRole && window.SelectRole.onInput) {
-        window.SelectRole.onInput(input);
-      }
-    } else if (uiMode === 'useItemMenu') {
-      if (window.UseItemMenu && window.UseItemMenu.onInput) {
-        window.UseItemMenu.onInput(input);
-      }
-    } else if (mode === 'battle') {
-      if (window.Battle && window.Battle.onInput) {
-        window.Battle.onInput(input);
-      }
-    } else if (mode === 'startup') {
-      ESC.onInput(input);
-    } else if (mode === 'game') {
+    if (state.uiMode === 'menu') {
+      screens.onTap(input);
+    } else if (state.uiMode === 'operate' && state.currentMode === 'battle') {
+      window.Battle.onInput(input);
+    } else if (state.uiMode === 'operate' && state.currentMode === 'game') {
       handleGameInput(input, ev);
     }
   });

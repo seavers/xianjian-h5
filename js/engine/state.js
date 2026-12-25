@@ -14,7 +14,7 @@ export const state = {
   
   // 集中式状态分发：游戏当前的运行交互模式
   currentMode: 'startup',
-  // 交互子状态：'block' | 'operate' | 'talk' | 'esc' | 'shop' | 'confirm'
+  // 交互子状态：'operate' 正常操作 | 'talk' 对话 | 'menu' 有界面打开（见 ui/screenStack.js） | 'block' 不接收输入
   uiMode: 'operate',
   
   sceneId: -1,

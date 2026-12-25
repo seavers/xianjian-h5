@@ -2,71 +2,32 @@ import { state } from '../engine/state.js';
 import { loadPic, loadBall, loadWord } from '../resources/pal.js';
 import { UI } from './panel.js';
 import { update } from './draw.js';
-import {
-  COLOR_YELLOW,
-  COLOR_GRAY,
-  COLOR_LIGHT_RED,
-  COLOR_DARK_RED
-} from './colors.js';
-
-let previousUiMode = 'operate';
+import { screens } from './screenStack.js';
+import { COLOR_YELLOW, COLOR_GRAY } from './colors.js';
 
 export const UseItemMenu = {
   selectedIndex: 0,
   scrollRow: 0,
-  resolve: null,
-  timer: null,
+  filterBit: 1,
 
-  async open(filterBit = 1) {
+  // 选择一件道具，得到其 itemId；取消得到 -1。filterBit 为道具用途标志（1 使用，4 投掷）
+  open(filterBit = 1) {
     this.filterBit = filterBit;
     this.selectedIndex = 0;
     this.scrollRow = 0;
 
-    // 步骤 1：同步重绘底图以生成静态底图，防止画面变黑
-    update(true);
-
-    // 步骤 2：切换当前交互状态至 'useItemMenu' 并将交互 Canvas 层显示出来
-    previousUiMode = state.uiMode;
-    state.uiMode = 'useItemMenu';
-    const startupCanvas = document.getElementById('startup');
-    if (startupCanvas) {
-      startupCanvas.style.display = 'block';
-    }
-
-    // 步骤 3：开启 80ms 自动闪烁绘制定时器
-    this.startDrawLoop();
-
-    // 步骤 4：返回 Promise 以阻塞脚本引擎的主逻辑
-    return new Promise((resolve) => {
-      this.resolve = resolve;
-    });
-  },
-
-  startDrawLoop() {
-    if (this.timer) {
-      clearInterval(this.timer);
-    }
-    this.draw();
-    this.timer = setInterval(() => {
-      this.draw();
-    }, 80);
-  },
-
-  stopDrawLoop() {
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
+    // 先把场景画到最新，菜单期间场景不再刷新；战斗画面由战斗系统自行绘制
+    if (state.currentMode !== 'battle') update(true);
+    return screens.open(this);
   },
 
   getUsableItems() {
     const itemCounts = {};
     const uniqueItems = [];
     const ownItems = state.ownItems || [];
-    const filter = this.filterBit !== undefined ? this.filterBit : 1;
     for (const id of ownItems) {
       const item = state.items[id];
-      if (item && (item.flags & filter) !== 0) {
+      if (item && (item.flags & this.filterBit) !== 0) {
         if (itemCounts[id] === undefined) {
           itemCounts[id] = 0;
           uniqueItems.push(id);
@@ -81,17 +42,11 @@ export const UseItemMenu = {
     const startupCtx = state.contexts.startup;
     if (!startupCtx) return;
 
-    // 步骤 1：同步重绘底层场景和人物精灵
-    update(true);
-
-    // 步骤 2：清空当前交互 Canvas 层的画面
-    startupCtx.clearRect(0, 0, startupCtx.canvas.width, startupCtx.canvas.height);
-
-    // 步骤 3：获取可用道具列表
+    // 步骤 1：获取可用道具列表
     const { uniqueItems, itemCounts } = this.getUsableItems();
     const n = uniqueItems.length;
 
-    // 步骤 4：防范选择索引越界
+    // 步骤 2：防范选择索引越界
     if (this.selectedIndex >= n) {
       this.selectedIndex = Math.max(0, n - 1);
     }
@@ -99,10 +54,10 @@ export const UseItemMenu = {
       this.selectedIndex = 0;
     }
 
-    // 步骤 5：绘制大面板红色背景，使用 10 号 Skin（320x136 像素）
+    // 步骤 3：绘制大面板红色背景，使用 10 号 Skin（320x136 像素）
     UI.drawScrollBox(0, 0, 18, 7);
 
-    // 步骤 6：在 3 列网格中绘制物品名称及数量
+    // 步骤 4：在 3 列网格中绘制物品名称及数量
     for (let i = 0; i < n; i++) {
       const itemId = uniqueItems[i];
       const row = Math.floor(i / 3);
@@ -136,7 +91,7 @@ export const UseItemMenu = {
       }
     }
 
-    // 步骤 7：在最左下角绘制小图标底框和球体大图标
+    // 步骤 5：在最左下角绘制小图标底框和球体大图标
     if (n > 0 && this.selectedIndex < n) {
       const currItemId = uniqueItems[this.selectedIndex];
       const boxImg = loadPic(71);
@@ -152,7 +107,7 @@ export const UseItemMenu = {
         }
       }
 
-      // 步骤 8：绘制描述文字
+      // 步骤 6：绘制描述文字
       const descBytes = state.desc[currItemId];
       if (descBytes) {
         let dx = 75;
@@ -206,7 +161,7 @@ export const UseItemMenu = {
     const n = uniqueItems.length;
 
     if (input === 'ESC' || input === 'e') {
-      this.close(-1);
+      screens.close(this, -1);
       return;
     }
 
@@ -223,41 +178,25 @@ export const UseItemMenu = {
       if (this.selectedIndex % 3 > 0) {
         this.selectedIndex--;
         this.updateScroll();
-        this.draw();
       }
     } else if (input === 'right') {
       if (this.selectedIndex % 3 < 2 && this.selectedIndex + 1 < n) {
         this.selectedIndex++;
         this.updateScroll();
-        this.draw();
       }
     } else if (input === 'up') {
       if (this.selectedIndex - 3 >= 0) {
         this.selectedIndex -= 3;
         this.updateScroll();
-        this.draw();
       }
     } else if (input === 'down') {
       if (this.selectedIndex + 3 < n) {
         this.selectedIndex += 3;
         this.updateScroll();
-        this.draw();
       }
     } else if (input === 'blank') {
       // 确认选择，返回选中的 itemId
-      this.close(uniqueItems[this.selectedIndex]);
-    }
-  },
-
-  close(result) {
-    this.stopDrawLoop();
-    state.uiMode = previousUiMode;
-    const startupCanvas = document.getElementById('startup');
-    if (startupCanvas) {
-      startupCanvas.style.display = 'none';
-    }
-    if (this.resolve) {
-      this.resolve(result);
+      screens.close(this, uniqueItems[this.selectedIndex]);
     }
   }
 };

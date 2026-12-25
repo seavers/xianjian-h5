@@ -1,8 +1,6 @@
 import { state } from './state.js';
 import { Shop } from '../ui/shop.js';
 import { Confirm } from '../ui/confirm.js';
-import { SelectRole } from '../ui/selectRole.js';
-import { UseItemMenu } from '../ui/useItemMenu.js';
 import { CIRCLE_SCRIPT, GOTO_SCRIPT, REPLACE_ENTRY, RESET_SCRIPT, Script } from './script.js';
 import { Npc } from './anim.js';
 import { loadMgoCount, loadMap, loadFbp } from '../resources/pal.js';
@@ -1731,6 +1729,7 @@ export function replaceEntry() {
 
 export async function confirmMenu(failScriptId) {
   const result = await Confirm.open();
+  Talk.resetTalk(); // 清空确认框下方保留的对话
   if (!result) {
     return failScriptId;
   }

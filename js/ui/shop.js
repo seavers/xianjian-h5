@@ -1,8 +1,13 @@
 import { state } from '../engine/state.js';
-import { loadPal, loadBall, loadPic } from '../resources/pal.js';
+import { loadBall, loadPic } from '../resources/pal.js';
 import { loadMkf } from '../resources/loader.js';
 import { UI } from './panel.js';
 import { update } from './draw.js';
+import { Confirm } from './confirm.js';
+import { screens } from './screenStack.js';
+
+// 卖出时确认按钮的位置
+const SELL_CONFIRM_LAYOUT = { no: { box: 120, word: 136 }, yes: { box: 200, word: 211 } };
 
 export const Shop = {
   storeId: 0,
@@ -10,21 +15,11 @@ export const Shop = {
   sellableItems: [],
   selectedIndex: 0,
   scrollIndex: 0, // 滚动视口起始索引
-  confirming: false,
-  confirmValue: 0, // 0: 否, 1: 是
-  resolve: null,
-  timer: null,
+  confirming: false, // 确认框打开期间，列表不显示选中项
   isSelling: false, // 标识当前是否在卖出模式下
 
+  // 打开买入菜单，玩家退出后 Promise 完成
   async open(storeId) {
-    this.isSelling = false;
-    this.storeId = storeId;
-    this.selectedIndex = 0;
-    this.scrollIndex = 0;
-    this.confirming = false;
-    this.confirmValue = 0;
-
-    // 步骤 1：若未加载商店数据，则从 data.mkf #0 中载入
     this.ensureStoresLoaded();
 
     this.storeItems = state.stores[storeId] || [];
@@ -33,49 +28,21 @@ export const Shop = {
       return;
     }
 
-    // 步骤 2：在呼出商店前强制进行一次同步的整体重绘，以生成静态底图
-    update(true);
-
-    // 步骤 3：切换交互状态至 'shop'，并显示 startup 交互 Canvas 层
-    state.uiMode = 'shop';
-    const startupCanvas = document.getElementById('startup');
-    if (startupCanvas) {
-      startupCanvas.style.display = 'block';
-    }
-
-    // 步骤 4：开启 80ms 自动闪烁高亮绘制定时器，以便平滑闪烁选中项
-    this.startDrawLoop();
-
-    // 步骤 5：以 Promise 形式挂起运行，直到按 ESC 退出
-    return new Promise((resolve) => {
-      this.resolve = resolve;
-    });
+    this.storeId = storeId;
+    await this.show(false);
   },
 
+  // 打开卖出菜单，玩家退出后 Promise 完成
   async openSellMenu() {
-    this.isSelling = true;
+    await this.show(true);
+  },
+
+  show(isSelling) {
+    this.isSelling = isSelling;
     this.selectedIndex = 0;
     this.scrollIndex = 0;
-    this.confirming = false;
-    this.confirmValue = 0;
-
-    // 步骤 1：在呼出卖出菜单前强制进行一次同步的整体重绘，以生成静态底图
-    update(true);
-
-    // 步骤 2：切换交互状态至 'shop'，并显示 startup 交互 Canvas 层
-    state.uiMode = 'shop';
-    const startupCanvas = document.getElementById('startup');
-    if (startupCanvas) {
-      startupCanvas.style.display = 'block';
-    }
-
-    // 步骤 3：开启 80ms 自动闪烁高亮绘制定时器
-    this.startDrawLoop();
-
-    // 步骤 4：以 Promise 形式挂起运行，直到按 ESC 退出
-    return new Promise((resolve) => {
-      this.resolve = resolve;
-    });
+    update(true); // 先把场景画到最新，菜单期间场景不再刷新
+    return screens.open(this);
   },
 
   ensureStoresLoaded() {
@@ -101,30 +68,8 @@ export const Shop = {
     }
   },
 
-  startDrawLoop() {
-    if (this.timer) {
-      clearInterval(this.timer);
-    }
-    this.draw();
-    this.timer = setInterval(() => {
-      this.draw();
-    }, 80);
-  },
-
-  stopDrawLoop() {
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
-    }
-  },
-
   draw() {
     const startupCtx = state.contexts.startup;
-    if (!startupCtx) return;
-
-    // 步骤 1：清空当前交互层 Canvas 以准备重绘
-    startupCtx.clearRect(0, 0, startupCtx.canvas.width, startupCtx.canvas.height);
-
     if (this.isSelling) {
       this.drawSellMenu(startupCtx);
     } else {
@@ -133,16 +78,13 @@ export const Shop = {
   },
 
   drawBuyMenu(startupCtx) {
-    // 步骤 2：绘制右侧可供挑选的商品大卷轴框 (x: 122, y: 8, width: 9, height: 9)
+    // 步骤 1：绘制右侧可供挑选的商品大卷轴框 (x: 122, y: 8, width: 9, height: 9)
     UI.drawScrollBox(122, 8, 9, 9);
 
-    const palette = loadPal(state.paletteId);
-    const time = Date.now();
-    const colorIndex = 0xF9 + Math.floor((time / 100) % 6); // 249-254 颜色依次循环
-    const highlightColor = palette[colorIndex] & 0x00FFFFFF;
+    const highlightColor = UI.getBlinkColor();
     const normalColor = 0xD4D0C0;
 
-    // 步骤 3：逐行渲染当前商店商品名称和价格 (限制最大可见为 9，且防止溢出大红框)
+    // 步骤 2：逐行渲染当前商店商品名称和价格 (限制最大可见为 9，且防止溢出大红框)
     for (let i = 0; i < 9; i++) {
       const itemIdx = this.scrollIndex + i;
       if (itemIdx >= this.storeItems.length) break;
@@ -161,7 +103,7 @@ export const Shop = {
       UI.drawNum(itemConfig.gold, 268, 27 + i * 18, 'yellow');
     }
 
-    // 步骤 4：绘制左上方选中商品的挂画大底框及其球形大图标 (x: 40, y: 8)
+    // 步骤 3：绘制左上方选中商品的挂画大底框及其球形大图标 (x: 40, y: 8)
     const boxImg = loadPic(71);
     if (boxImg) {
       startupCtx.drawImage(boxImg, 40, 8);
@@ -176,7 +118,7 @@ export const Shop = {
       }
     }
 
-    // 步骤 5：计算并绘制左侧“现有”及数量框 (现有短语 ID: 35)
+    // 步骤 4：计算并绘制左侧“现有”及数量框 (现有短语 ID: 35)
     UI.drawLabel(20, 100, 5);
     UI.drawWord(35, 28, 109, 0x000000);
 
@@ -194,24 +136,11 @@ export const Shop = {
     // 数字偏下 4 像素（109 + 4 = 113）以与文字在卷轴小框内垂直居中对齐
     UI.drawNum(count, 102, 113, 'yellow');
 
-    // 步骤 6：绘制左侧“金钱”及金额框 (金钱短语 ID: 21)
+    // 步骤 5：绘制左侧“金钱”及金额框 (金钱短语 ID: 21)
     UI.drawLabel(20, 141, 5);
     UI.drawWord(21, 28, 150, 0x000000);
     // 数字偏下 4 像素（150 + 4 = 154）以与文字在卷轴小框内垂直居中对齐
     UI.drawNum(state.money, 102, 154, 'yellow');
-
-    // 步骤 7：若处于确认弹窗状态下，渲染“否/是”选择小框 (否 ID: 19, 是 ID: 20)
-    if (this.confirming) {
-      const yesNoColor = (val) => (this.confirmValue === val) ? highlightColor : 0x000000;
-
-      // 绘制“否”按钮
-      UI.drawLabel(130, 100, 2);
-      UI.drawWord(19, 146, 109, yesNoColor(0));
-
-      // 绘制“是”按钮
-      UI.drawLabel(205, 100, 2);
-      UI.drawWord(20, 221, 109, yesNoColor(1));
-    }
   },
 
   drawSellMenu(startupCtx) {
@@ -246,10 +175,7 @@ export const Shop = {
     // 步骤 2：在顶部绘制三列可售卖道具的大红框背景 (0, 0, width: 18, height: 7, style: 10)
     UI.drawScrollBox(0, 0, 18, 7);
 
-    const palette = loadPal(state.paletteId);
-    const time = Date.now();
-    const colorIndex = 0xF9 + Math.floor((time / 100) % 6);
-    const highlightColor = palette[colorIndex] & 0x00FFFFFF;
+    const highlightColor = UI.getBlinkColor();
     const normalColor = 0xD4D0C0;
 
     // 步骤 3：逐个绘制当前可视行的行囊道具名称与持有数量
@@ -321,19 +247,6 @@ export const Shop = {
       UI.drawWord(21, 108, 159, 0x000000);
       UI.drawNum(state.money, 188, 163, 'yellow');
     }
-
-    // 步骤 6：如果处于弹窗确认状态，绘制“否/是”选择小框 (x: 120 / 200, y: 100)
-    if (this.confirming) {
-      const yesNoColor = (val) => (this.confirmValue === val) ? highlightColor : 0x000000;
-
-      // 绘制“否”按钮
-      UI.drawLabel(120, 100, 2);
-      UI.drawWord(19, 136, 109, yesNoColor(0));
-
-      // 绘制“是”按钮
-      UI.drawLabel(200, 100, 2);
-      UI.drawWord(20, 211, 109, yesNoColor(1));
-    }
   },
 
   adjustScroll() {
@@ -358,181 +271,70 @@ export const Shop = {
   },
 
   onInput(input) {
-    if (this.isSelling) {
-      this.onSellInput(input);
-    } else {
-      this.onBuyInput(input);
-    }
-  },
-
-  onBuyInput(input) {
-    if (this.confirming) {
-      // 步骤 1.1：处理确认弹窗选择时的按键
-      switch (input) {
-        case 'left':
-        case 'right': {
-          this.confirmValue = (this.confirmValue === 0) ? 1 : 0;
-          this.draw();
-          break;
-        }
-        case 'ESC':
-        case 'e': {
-          this.confirming = false;
-          this.draw();
-          break;
-        }
-        case 'blank': {
-          if (this.confirmValue === 1) {
-            // 选择是：扣除金钱并添加至行囊
-            const itemId = this.storeItems[this.selectedIndex];
-            const itemConfig = state.items[itemId];
-            if (itemConfig && state.money >= itemConfig.gold) {
-              state.money -= itemConfig.gold;
-              state.ownItems.push(itemId);
-            }
-          }
-          this.confirming = false;
-          this.draw();
-          break;
-        }
-      }
-    } else {
-      // 步骤 1.2：处理浏览商品列表时的按键
-      switch (input) {
-        case 'up': {
-          this.selectedIndex = (this.selectedIndex - 1 + this.storeItems.length) % this.storeItems.length;
-          this.adjustScroll();
-          this.draw();
-          break;
-        }
-        case 'down': {
-          this.selectedIndex = (this.selectedIndex + 1) % this.storeItems.length;
-          this.adjustScroll();
-          this.draw();
-          break;
-        }
-        case 'blank': {
-          const itemId = this.storeItems[this.selectedIndex];
-          const itemConfig = state.items[itemId];
-          // 仅在持有金钱足够买入时，才弹出确认框
-          if (itemConfig && state.money >= itemConfig.gold) {
-            this.confirming = true;
-            this.confirmValue = 0; // 默认选中否以防误操作
-            this.draw();
-          }
-          break;
-        }
-        case 'ESC':
-        case 'e': {
-          // 退出商店，还原模式与脚本步进
-          this.close();
-          break;
-        }
-      }
-    }
-  },
-
-  onSellInput(input) {
-    const list = this.sellableItems || [];
-    if (list.length === 0) {
-      if (input === 'ESC' || input === 'e') {
-        this.close();
-      }
+    if (input === 'ESC' || input === 'e') {
+      screens.close(this);
       return;
     }
+    return this.isSelling ? this.onSellInput(input) : this.onBuyInput(input);
+  },
 
-    if (this.confirming) {
-      switch (input) {
-        case 'left':
-        case 'right': {
-          this.confirmValue = (this.confirmValue === 0) ? 1 : 0;
-          this.draw();
-          break;
+  async confirm(layout) {
+    this.confirming = true;
+    const isConfirmed = await Confirm.open(layout);
+    this.confirming = false;
+    return isConfirmed;
+  },
+
+  async onBuyInput(input) {
+    const itemCount = this.storeItems.length;
+    switch (input) {
+      case 'up':
+        this.selectedIndex = (this.selectedIndex - 1 + itemCount) % itemCount;
+        this.adjustScroll();
+        break;
+      case 'down':
+        this.selectedIndex = (this.selectedIndex + 1) % itemCount;
+        this.adjustScroll();
+        break;
+      case 'blank': {
+        const itemId = this.storeItems[this.selectedIndex];
+        const price = state.items[itemId].gold;
+        // 仅在金钱足够时，才弹出确认框
+        if (state.money >= price && await this.confirm()) {
+          state.money -= price;
+          state.ownItems.push(itemId);
         }
-        case 'ESC':
-        case 'e': {
-          this.confirming = false;
-          this.draw();
-          break;
-        }
-        case 'blank': {
-          if (this.confirmValue === 1) {
-            // 选择是：减去行囊内此道具一件，并将金额增加原价的一半
-            const itemId = list[this.selectedIndex];
-            const itemConfig = state.items[itemId];
-            if (itemConfig) {
-              const idx = state.ownItems.indexOf(itemId);
-              if (idx !== -1) {
-                state.ownItems.splice(idx, 1);
-                state.money += Math.floor(itemConfig.gold / 2);
-              }
-            }
-          }
-          this.confirming = false;
-          this.draw();
-          break;
-        }
-      }
-    } else {
-      switch (input) {
-        case 'up': {
-          if (this.selectedIndex >= 3) {
-            this.selectedIndex -= 3;
-            this.draw();
-          }
-          break;
-        }
-        case 'down': {
-          if (this.selectedIndex + 3 < list.length) {
-            this.selectedIndex += 3;
-            this.draw();
-          }
-          break;
-        }
-        case 'left': {
-          if (this.selectedIndex > 0) {
-            this.selectedIndex--;
-            this.draw();
-          }
-          break;
-        }
-        case 'right': {
-          if (this.selectedIndex + 1 < list.length) {
-            this.selectedIndex++;
-            this.draw();
-          }
-          break;
-        }
-        case 'blank': {
-          // 可售商品按确认，弹出确认框，默认选中否
-          this.confirming = true;
-          this.confirmValue = 0;
-          this.draw();
-          break;
-        }
-        case 'ESC':
-        case 'e': {
-          this.close();
-          break;
-        }
+        break;
       }
     }
   },
 
-  close() {
-    this.stopDrawLoop();
+  async onSellInput(input) {
+    const itemCount = this.sellableItems.length;
+    if (itemCount === 0) return;
 
-    const startupCanvas = document.getElementById('startup');
-    if (startupCanvas) {
-      startupCanvas.style.display = 'none';
-    }
-
-    state.uiMode = 'operate';
-    this.isSelling = false;
-
-    if (this.resolve) {
-      this.resolve();
-      this.resolve = null;
+    switch (input) {
+      case 'up':
+        if (this.selectedIndex >= 3) this.selectedIndex -= 3;
+        break;
+      case 'down':
+        if (this.selectedIndex + 3 < itemCount) this.selectedIndex += 3;
+        break;
+      case 'left':
+        if (this.selectedIndex > 0) this.selectedIndex--;
+        break;
+      case 'right':
+        if (this.selectedIndex + 1 < itemCount) this.selectedIndex++;
+        break;
+      case 'blank': {
+        const itemId = this.sellableItems[this.selectedIndex];
+        if (await this.confirm(SELL_CONFIRM_LAYOUT)) {
+          // 减去行囊内此道具一件，并得到原价的一半
+          state.ownItems.splice(state.ownItems.indexOf(itemId), 1);
+          state.money += Math.floor(state.items[itemId].gold / 2);
+        }
+        break;
+      }
     }
   }
 };
