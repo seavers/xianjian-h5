@@ -2272,24 +2272,9 @@ export function quitGame() {
   return { endFlag: true };
 }
 
-export function jumpRandomly(branchesCount, param2, param3, ctx) {
-  // 步骤 1：根据当前是 auto 自动脚本还是常规阻塞脚本，获取当前正执行的脚本 ID
-  let currentScriptId = 0;
-  if (ctx.type === 'auto') {
-    currentScriptId = this.autoScr;
-  } else if (ctx.engine.activeThread) {
-    currentScriptId = ctx.engine.activeThread.scriptId;
-  }
-
-  // 步骤 2：生成随机的跳转分支偏移量 [0, branchesCount - 1]
-  const count = branchesCount > 0 ? branchesCount : 1;
-  const offset = Math.floor(Math.random() * count);
-  const targetScriptId = currentScriptId + 1 + offset;
-
-  console.log(`[0xA2 jumpRandomly] 分支数: ${branchesCount}, 当前指令 ID: ${currentScriptId}, 随机偏移量: ${offset}, 跳转至: ${targetScriptId}`);
-
-  // 步骤 3：返回计算后的目标跳转脚本 ID
-  return targetScriptId;
+// 从紧接着的 branchesCount 条指令里随机选一条，从那里往下执行
+export function jumpRandomly(branchesCount, _2, _3, ctx) {
+  return ctx.scriptId + 1 + Math.floor(Math.random() * Math.max(1, branchesCount));
 }
 
 export function drainHpFromEnemy(amount, _2, _3, ctx) {

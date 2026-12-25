@@ -28,8 +28,9 @@ export const Script = {
   },
 
   // 指令执行时的上下文，type 为脚本来源（scene / trig / auto / item 等）
-  createContext(type) {
-    return { ...Script.services, engine: Script, type };
+  // scriptId 为正在执行的指令；战斗里的脚本不在主线程上，不能从 activeThread 取
+  createContext(type, scriptId) {
+    return { ...Script.services, engine: Script, type, scriptId };
   },
 
   startScene(scene) {
@@ -303,7 +304,7 @@ export const Script = {
       }
 
       let ret = -1;
-      let result = await code.func.call(obj, script.param1, script.param2, script.param3, Script.createContext(type));
+      let result = await code.func.call(obj, script.param1, script.param2, script.param3, Script.createContext(type, scriptEntry));
       emit('instructionEnd', info);
       if (typeof result === 'object') {
         ret = result.nextScriptId;
@@ -368,7 +369,7 @@ export const Script = {
     }
 
     let ret = -1;
-    let result = await code.func.call(obj, script.param1, script.param2, script.param3, Script.createContext(type));
+    let result = await code.func.call(obj, script.param1, script.param2, script.param3, Script.createContext(type, scriptEntry));
     emit('instructionEnd', info);
     if (typeof result === 'object') {
       ret = result.nextScriptId;

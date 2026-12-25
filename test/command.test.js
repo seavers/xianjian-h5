@@ -211,3 +211,20 @@ test('地图上使用群体道具：成功才扣除，非消耗品不扣', async
   assert.equal(state.money, 102);
   assert.deepEqual(state.ownItems, [1, 2, 3], '第 3 件在没有传送脚本的场景使用，失败不扣');
 });
+
+test('0xA2 从指令自身往下随机跳，与主线程停在哪里无关（战斗中的敌人脚本不在主线程上）', async () => {
+  const { random } = Math;
+  Math.random = () => 0.99;
+  try {
+    state.scripts = Array.from({ length: 60 }, () => END);
+    state.scripts[50] = { code: 0xA2, param1: 3 };
+    state.scripts[53] = { code: 0x01 };
+    for (const activeThread of [null, { scriptId: 7 }]) {
+      Script.activeThread = activeThread;
+      assert.equal(await Script.runTriggerScript(50, { index: 0 }, 'enemy'), 54);
+    }
+  } finally {
+    Math.random = random;
+    Script.activeThread = null;
+  }
+});
