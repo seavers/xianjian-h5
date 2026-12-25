@@ -3,6 +3,7 @@
 // 每个行动都分三步：先由 js/rules/battleRules.js 算出结果，再由 battleAnim.js 播放动作，
 // 在命中的那一刻用 applyHits 让结果生效。规则不碰画面，动画不改数值，两边可以分别修改。
 // 法术要等施法脚本与特效结束后才计算，因为脚本可能改变敌人的状态。
+import { consumeItem, removeOwnItem } from '../engine/inventory.js';
 import { state } from '../engine/state.js';
 import { Script } from '../engine/script.js';
 import { ESC } from '../esc/esc.js';
@@ -22,7 +23,7 @@ import { deyj } from '../utils/deyj.js';
 import { intToShort } from '../utils/number.js';
 import { sleep } from '../utils/timer.js';
 import {
-  currentMagicEffect, playApproach, playConfusedLunge, playCoopReady, playEnemiesEscape, playEnemyChant, playEnemyLunge,
+  blowEnemies, currentMagicEffect, playApproach, playConfusedLunge, playCoopReady, playEnemiesEscape, playEnemyChant, playEnemyLunge,
   playEscapeFailure, playGuard, playMagicEffect, playPartyEscape, playRecoil, playSlash, playSoundIfAny, playSweep, playUseItem,
   restorePlayerFrame, showPlayerPreMagicAnim
 } from './battleAnim.js';
@@ -33,7 +34,7 @@ import { settleVictory } from './victory.js';
 import { confirmPanel, showVictory } from './victoryView.js';
 
 // 剧情指令经 ctx.battle 使用的其余功能
-export { addDamagePopup, draw, enemies, playMagicEffect, players, restorePlayerFrame, showPlayerPreMagicAnim };
+export { addDamagePopup, blowEnemies, draw, enemies, playMagicEffect, players, restorePlayerFrame, showPlayerPreMagicAnim };
 export { showStealResult } from './victoryView.js';
 
 // 站位坐标配置 (1人, 2人, 3人)
@@ -54,7 +55,8 @@ const DEFAULT_ROLE_SOUNDS = [
 ];
 
 // 战斗结果编号，与剧情脚本约定一致
-const RESULT = { lost: 1, won: 3, undecided: 1000, escaped: 0xFFFF };
+// terminated 为剧情中止或敌人逃走，不结算经验，剧情照常继续；escaped 只表示我方逃跑
+const RESULT = { terminated: 0, lost: 1, won: 3, undecided: 1000, escaped: 0xFFFF };
 let battleResult = RESULT.undecided;
 
 // ---- 角色与法术数据 ----
@@ -108,8 +110,10 @@ function clearTempEffects() {
   state.roles.forEach(role => { delete role.tempEffects; });
 }
 
-export async function start(id) {
+// fleeScriptId 为 0 表示首领战，不能逃跑（见 0x07 指令）；调试时可以不传
+export async function start(id, failScriptId, fleeScriptId) {
   field.battleId = id;
+  field.isBoss = fleeScriptId === 0;
   battleResult = RESULT.undecided;
 
   // 步骤 1.1：判断前序场景是否已被 0x50 淡出。若是，则无需再次淡出；若否，则先播放淡出动画
@@ -330,35 +334,6 @@ function advanceToNextPlayer() {
   field.selectedAction = 0;
 }
 
-// “酒神”与“乾坤一掷”不参与自动选择最强法术
-function isBacchusOrMoneyThrow(magicId) {
-  const word = state.words[magicId];
-  if (!word) return false;
-
-  const len = word.length / 2;
-  const arr = [];
-  for (let i = 0; i < len; i++) {
-    arr.push(word.getShort(i * 2));
-  }
-
-  // 校验简体及繁体“酒神”的字库字符编码
-  if (len === 2) {
-    if ((arr[0] === 0xBEC0 && arr[1] === 0xC9F1) || (arr[0] === 0xB1DB && arr[1] === 0xAFEB)) {
-      return true;
-    }
-  }
-
-  // 校验简体“乾坤一掷”与繁体“乾坤一擲”的字库字符编码
-  if (len === 4) {
-    if ((arr[0] === 0xC7AC && arr[1] === 0xC0A7 && arr[2] === 0xD2BB && arr[3] === 0xD6C1) ||
-        (arr[0] === 0xB7E2 && arr[1] === 0xB5CA && arr[2] === 0xA440 && arr[3] === 0xC6B0)) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
 function openItemMenuForActivePlayer(filterBit) {
   UseItemMenu.open(filterBit).then(itemId => {
     if (itemId === -1) {
@@ -566,23 +541,22 @@ export function onInput(input) {
         return;
       }
 
-      // 使用最强法术（除“酒神”和“乾坤一掷”外）
+      // 使用最强法术。真气消耗为 1 的是“酒神”“乾坤一掷”等有额外代价的法术，不自动选用
       let bestMagicId = -1;
         let maxDamage = -1;
         let bestMagic = null;
         
         if (activePlayer.magics && activePlayer.magics.length > 0) {
           activePlayer.magics.forEach(magicId => {
-            if (isBacchusOrMoneyThrow(magicId)) return;
             const itemObj = state.items[magicId];
             if (!itemObj) return;
             const magicNumber = itemObj.roleId;
             const magic = state.magics[magicNumber];
-            if (!magic) return;
+            if (!magic || magic.wCostMP === 1) return;
             
             const isToEnemy = isAttackMagic(magic);
             if (isToEnemy) {
-              const damage = magic.wBaseDamage || 0;
+              const damage = intToShort(magic.wBaseDamage || 0);
               if (damage > maxDamage) {
                 maxDamage = damage;
                 bestMagicId = magicId;
@@ -1153,16 +1127,12 @@ async function runEnemyTurnStartScript(enemy) {
 
 // 出手前结算双方的中毒：伤害由毒的脚本决定
 async function runPoisons() {
-  const run = async (poisons, scriptKey, target, type) => {
-    for (const poisonId of poisons) {
-      const scriptId = state.items[poisonId]?.[scriptKey];
-      if (!(scriptId > 0)) continue;
-      console.log(`[Poison] 结算毒素 ID ${poisonId}, 脚本 ID ${scriptId}`);
-      await Script.runTriggerScript(scriptId, target, type);
-    }
+  const run = async (poisonId, scriptId, target, type) => {
+    if (!(scriptId > 0)) return scriptId;
+    console.log(`[Poison] 结算毒素 ID ${poisonId}, 脚本 ID ${scriptId}`);
+    return Script.runTriggerScript(scriptId, target, type);
   };
-  const showLoss = async (actor, hpBefore) => {
-    if (actor.hp < hpBefore) addDamagePopup(actor, hpBefore - actor.hp, players.includes(actor));
+  const showLoss = async (actor) => { // 伤害数字已由毒的脚本显示
     if (actor.hp <= 0) playSoundIfAny(actor.deathSound);
     draw();
     await sleep(400);
@@ -1172,17 +1142,22 @@ async function runPoisons() {
     const role = state.roles[player.index];
     if (player.hp <= 0 || !role?.poisons?.length) continue;
     const hpBefore = player.hp;
-    await run(role.poisons, 'useScr', role, 'role');
+    for (const poisonId of [...role.poisons]) await run(poisonId, state.items[poisonId]?.useScr, role, 'role');
     player.hp = role.hp;
     if (player.hp === hpBefore) continue;
-    await showLoss(player, hpBefore);
+    await showLoss(player);
     await runInjuryScripts(player, hpBefore);
   }
   for (const enemy of enemies) {
     if (enemy.hp <= 0 || !enemy.poisons?.length) continue;
     const hpBefore = enemy.hp;
-    await run(enemy.poisons, 'equScr', enemy, 'enemy');
-    if (enemy.hp !== hpBefore) await showLoss(enemy, hpBefore);
+    // 毒的敌方脚本在 dropScr；三尸蛊等每回合执行一段，下回合从停下的地方继续
+    const progress = enemy.poisonScripts ??= {};
+    for (const poisonId of [...enemy.poisons]) {
+      progress[poisonId] = await run(poisonId, progress[poisonId] ?? state.items[poisonId]?.dropScr, enemy, 'enemy');
+      if (!enemy.poisons.includes(poisonId)) delete progress[poisonId];
+    }
+    if (enemy.hp !== hpBefore) await showLoss(enemy);
   }
 }
 
@@ -1302,9 +1277,8 @@ async function runConfusedAttack(index) {
 }
 
 async function runFlee(player) {
-  const isBoss = state.currentBattle?.isBoss || state.isBossBattle || false;
-  if (isBoss) playSound(31);
-  if (rollFlee(player.fleeRate, enemies, isBoss, Math.random)) {
+  if (field.isBoss) playSound(31);
+  if (rollFlee(player.fleeRate, enemies, field.isBoss, Math.random)) {
     await escape();
   } else {
     countTraining(player, 'rgFleeExp', 2);
@@ -1315,19 +1289,16 @@ async function runFlee(player) {
 // 全队逃离战斗
 export async function escape() {
   await playPartyEscape();
-  endBattle(RESULT.escaped);
+  await setBattleResult(RESULT.escaped);
 }
 
-function removeOwnItem(itemId) {
-  const index = (state.ownItems || []).indexOf(itemId);
-  if (index !== -1) state.ownItems.splice(index, 1);
-}
+export const isBossBattle = () => field.isBoss;
 
 // 使用道具：效果由道具脚本作用于角色数据，之后同步回战斗成员
 async function runUseItem(player, { itemId, target }) {
   const item = state.items[itemId];
   if (!item) return;
-  removeOwnItem(itemId);
+  consumeItem(itemId);
   await playUseItem(player);
   if (item.useScr) await Script.runTriggerScript(item.useScr, state.roles[players[target].index], 'item');
 
@@ -1352,11 +1323,12 @@ async function runThrowItem(player, { itemId, target }) {
   await sleep(400);
 }
 
-// 运行施法脚本，返回施法是否成功
-async function runCastScript(player, { useScr }) {
+// 仙术有两段脚本：equScr 在动画之前对施法者执行，检查并付出代价；useScr 在动画之后对目标执行，产生效果
+// 返回施法是否成功，例如“酒神”没有酒时失败
+async function runCastScript(player, { equScr }) {
   state.scriptSuccess = true;
-  if (useScr > 0) await Script.runTriggerScript(useScr, state.roles[player.index], 'magic');
-  return state.scriptSuccess !== false;
+  if (equScr > 0) await Script.runTriggerScript(equScr, state.roles[player.index], 'magic');
+  return state.scriptSuccess !== false && field.running; // “金蝉脱壳”成功时战斗已经结束
 }
 
 async function runPlayerMagic(index, { magicId, target }) {
@@ -1384,7 +1356,7 @@ async function castOnEnemies(player, magic, targetIndex) {
   if (targetIndex === -1 || !await runCastScript(player, item)) return;
 
   await playMagicEffect(magic, player, enemies[targetIndex]);
-  if (item.equScr > 0) await Script.runTriggerScript(item.equScr, enemies[targetIndex], 'magic');
+  if (item.useScr > 0) await Script.runTriggerScript(item.useScr, enemies[targetIndex], 'magic');
 
   // 飞龙探云手等辅助仙术没有基础伤害，效果全在脚本里
   if (intToShort(magic.wBaseDamage) > 0) {
@@ -1414,7 +1386,7 @@ async function castOnPlayers(player, magic, target) {
   if (targetIndex === -1 || !await runCastScript(player, item)) return;
 
   await playMagicEffect(magic, player, players[targetIndex]);
-  if (item.equScr > 0) await Script.runTriggerScript(item.equScr, state.roles[players[targetIndex].index], 'magic');
+  if (item.useScr > 0) await Script.runTriggerScript(item.useScr, state.roles[players[targetIndex].index], 'magic');
 
   const canHeal = (index) => players[index].hp > 0 || isRevival;
   const targetIndexes = isGroup ? getAliveIndexes(players) : [targetIndex].filter(canHeal);
@@ -1450,8 +1422,7 @@ async function runCoop(player, { target }) {
   state.activeTargetIdx = targetIndex;
   if (targetIndex !== -1) {
     await playMagicEffect(magic, player, enemies[targetIndex]);
-    const targetIndexes = magic.wType === 3 ? getAliveIndexes(enemies) : getMagicTargets(magic, targetIndex);
-    await hitEnemiesWithMagic(magic, targetIndexes, calcCoopStrength(contributors), { withLevel: true });
+    await hitEnemiesWithMagic(magic, getMagicTargets(magic, targetIndex), calcCoopStrength(contributors), { withLevel: true });
   }
   recover();
   draw();
@@ -1551,7 +1522,7 @@ export async function enemyEscapeAnim() {
     if (enemy.hp > 0) Object.assign(enemy, { hp: 0, escaped: true });
   });
   await sleep(500);
-  await setBattleResult(RESULT.escaped);
+  await setBattleResult(RESULT.terminated);
 }
 
 // 模拟施法：不消耗真气，也不运行施法脚本（还原自 sdlpal 的 PAL_BattleSimulateMagic）

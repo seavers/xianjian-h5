@@ -142,3 +142,69 @@ test('读档指令：淡出后才读档，读完再淡入', async () => {
   assert.deepEqual(names(), ['screen.fadeOut', 'loadArchive', 'screen.fadeIn', 'screen.update']);
   assert.deepEqual([state.mapX, state.mapY], [160, 96]);
 });
+
+test('体力指令不能救活倒下的角色，没有效果时脚本算失败', async () => {
+  const [hero, fallen] = state.party = state.roles = [0, 1].map((index) => ({ type: 'role', index, hp: index ? 0 : 50, maxHp: 100, mp: 5, maxMp: 10 }));
+  state.scriptSuccess = true;
+  await run([row(0x1B, 0, 75), END], { obj: fallen });
+  await run([row(0x1D, 0, 75), END], { obj: fallen });
+  assert.deepEqual([fallen.hp, fallen.mp, state.scriptSuccess], [0, 5, false]);
+
+  await run([row(0x1B, 1, 75), END]);
+  assert.deepEqual([hero.hp, fallen.hp, state.scriptSuccess], [100, 0, true]);
+  await run([row(0x1B, 1, 75), END]);
+  assert.equal(state.scriptSuccess, false, '全员满血，道具不应消耗');
+});
+
+test('卸下装备：角色编号从 0 开始', async () => {
+  state.roles = [0, 1, 2].map((index) => ({ type: 'role', index, equipments: { 0: 100 + index, 5: 200 + index } }));
+  await run([row(0x23, 1, 6), row(0x23, 2, 0), END]);
+  assert.deepEqual(state.roles.map((role) => role.equipments), [{ 0: 100, 5: 200 }, { 0: 101, 5: 0 }, { 0: 0, 5: 0 }]);
+  assert.deepEqual(state.ownItems, [201, 102, 202]);
+});
+
+const monster = (extra) => ({ type: 'npc', id: 1, index: 0, x: 400, y: 160, layer: 0, state: 2, nouse: 0, autoScr: 0, mgoId: 9, frame: 2, frameWalkCount: 3, ...extra });
+async function tick(times = 1) {
+  Object.assign(state, { currentMode: 'game', uiMode: 'operate', mapX: 320, mapY: 160, mapId: 1 });
+  for (let i = 0; i < times; i++) await Script.tick();
+}
+
+test('打败的怪物隐藏一段时间，离开画面后才重新出现', async () => {
+  const npc = monster();
+  Object.assign(state, { eventObjects: [null, npc], startEventId: 0, endEventId: 1 });
+  await run([row(0x52, 3), END], { obj: npc });
+  assert.deepEqual([npc.state, npc.nouse], [-2, 3]);
+  await tick(5);
+  assert.deepEqual([npc.state, npc.nouse], [-2, 0], '仍在画面内，继续隐藏');
+  npc.x = 800;
+  await tick();
+  assert.deepEqual([npc.state, npc.frame], [2, 0]);
+});
+
+test('驱魔香使怪物停止追赶，到时间后恢复', async () => {
+  const npc = monster({ autoScr: 1 });
+  Object.assign(state, { eventObjects: [null, npc], startEventId: 0, endEventId: 1 });
+  services.screen.canWalk = () => 0;
+  await run([row(0x62, 3), row(0x4C, 8, 4, 1), row(0x02), END]);
+  assert.equal(state.chaseRange, 0);
+  await scriptCodes[0x4C].func.call(npc, 8, 4, 1, { ...services });
+  assert.deepEqual([npc.x, npc.y], [400, 160]);
+  npc.autoScr = 0;
+  await tick(3);
+  assert.equal(state.chaseRange, 1);
+  await scriptCodes[0x4C].func.call(npc, 8, 4, 1, { ...services });
+  assert.notEqual(npc.x, 400);
+});
+
+test('地图上使用群体道具：成功才扣除，非消耗品不扣', async () => {
+  const [CONSUMING, REUSABLE] = [1 | 8 | 16, 1 | 16];
+  state.items = [null, { useScr: 0, flags: CONSUMING }, { useScr: 0, flags: REUSABLE }, { useScr: 2, flags: CONSUMING }];
+  state.scripts = [row(0x1E, 1), END, row(0x38, 4), END, END];
+  state.ownItems = [1, 1, 2, 3];
+  for (const itemId of [1, 2, 3]) {
+    Script.startItemScript(itemId);
+    await tick();
+  }
+  assert.equal(state.money, 102);
+  assert.deepEqual(state.ownItems, [1, 2, 3], '第 3 件在没有传送脚本的场景使用，失败不扣');
+});

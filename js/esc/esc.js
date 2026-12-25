@@ -1,3 +1,4 @@
+import { consumeItem } from '../engine/inventory.js';
 import { state } from '../engine/state.js';
 import { loadFbp, loadPic, loadRgm, loadBall, loadWord } from '../resources/pal.js';
 import { UI, PanelFactory } from '../ui/panel.js';
@@ -465,19 +466,8 @@ export const ESC = {
           const itemToUse = state.items[currItemId];
           const isTargetAll = (itemToUse.flags & 16) !== 0;
           if (isTargetAll) {
-            state.scriptSuccess = true;
-
-            // 这里不能使用 runTriggerScript，因为需要先关闭物品列表对话框
-            // const nextUseScr = await Script.runTriggerScript(itemToUse.useScr, state.party[0], 'item');
-            // if (state.scriptSuccess !== false) {
-            //   if (nextUseScr !== undefined) itemToUse.useScr = nextUseScr;
-            //   const idx = state.ownItems.indexOf(currItemId);
-            //   if (idx > -1) {
-            //     state.ownItems.splice(idx, 1);
-            //   }
-            // }
-
-            Script.startItemScript(itemToUse);
+            // 脚本要等物品列表关闭后才能执行，因此交给主循环，成功后由它扣除道具
+            Script.startItemScript(currItemId);
             screens.closeAll();
           } else {
             ESC.openItemUseMenu(currItemId);
@@ -1146,10 +1136,7 @@ export const ESC = {
         if (state.scriptSuccess !== false) {
           if (nextUseScr !== undefined) item.useScr = nextUseScr;
 
-          const idx = state.ownItems.indexOf(itemId);
-          if (idx > -1) {
-            state.ownItems.splice(idx, 1);
-          }
+          consumeItem(itemId);
 
           // 重新检查道具在背包中是否耗尽
           const remainingCount = (state.ownItems || []).filter(id => id === itemId).length;

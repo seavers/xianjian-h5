@@ -135,6 +135,7 @@ export function placeItemUsedAsObject(targetObjectId, stateVal, failScriptId, ct
 
   if (targetObjectId <= state.startEventId || targetObjectId > state.endEventId) {
     console.log(`[0x84 placeItemUsedAsObject] 目标事件物体 ID ${targetObjectId} 不在当前场景内，跳转至脚本: ${failScriptId}`);
+    state.scriptSuccess = false;
     return failScriptId;
   }
 
@@ -153,6 +154,7 @@ export function placeItemUsedAsObject(targetObjectId, stateVal, failScriptId, ct
 
   if (ctx.screen.canWalk(txTile, tyTile, thalf) !== 0) {
     console.log(`[0x84 placeItemUsedAsObject] 主角前方 (瓦片: ${txTile}, ${tyTile}, half: ${thalf}) 存在障碍物，不能放置，跳转至脚本: ${failScriptId}`);
+    state.scriptSuccess = false;
     return failScriptId;
   }
 
@@ -546,7 +548,8 @@ export function faceNpcTrig(objId, dist, targetScriptId) {
   dy += (dir === 1 || dir === 2) ? 8 : -8;
 
   // 2. 根据 45 度等轴侧投影距离公式判定主角是否面朝并接近该 NPC
-  const success = Math.abs(dx) + Math.abs(dy * 2) < dist * 32 + 16;
+  const isInScene = objId > state.startEventId && objId <= state.endEventId && o.state > 0;
+  const success = isInScene && Math.abs(dx) + Math.abs(dy * 2) < dist * 32 + 16;
 
   // 3. 若面朝条件成立则重置 NPC 的交互触发脚本并启动它；若不满足则跳转至分支脚本地址
   if (success) {
@@ -554,7 +557,7 @@ export function faceNpcTrig(objId, dist, targetScriptId) {
       startEventTrig(o);
     }
   } else {
-    // 这里的scriptId - 1 是因为主循环的下一步，是scriptId + 1 然后继续
+    state.scriptSuccess = false; // 用错地方的道具不消耗
     return targetScriptId;
   }
 }
@@ -686,23 +689,21 @@ export async function removeMagic(magicId, roleId) {
 }
 
 
-export function setMagicBaseDamageByMp(magicId, multiplier) {
-  const roleIndex = getRoleIndex(this);
-  const role = state.roles[roleIndex];
-  
-  if (role) {
-    if (role.mp === undefined) role.mp = 100;
-    const factor = multiplier === 0 ? 8 : multiplier;
-    const baseDamage = role.mp * factor;
-    
-    if (!role.magicBaseDamages) {
-      role.magicBaseDamages = {};
-    }
-    role.magicBaseDamages[magicId] = baseDamage;
-    role.mp = 0;
-    
-    console.log(`[0x57 setMagicBaseDamageByMp] 仙术 ID: ${magicId}, 当前 MP: ${baseDamage / factor}, 乘数: ${factor}, 计算基础伤害: ${baseDamage}, 随后扣除角色 MP 至 0`);
-  }
+// 酒神：把剩余真气全部换成仙术的基础伤害
+export function setMagicBaseDamageByMp(magicId, multiplier, _3, ctx) {
+  const role = state.roles[getRoleIndex(this)];
+  if (!role) return;
+  const baseDamage = (role.mp ?? 100) * (multiplier || 8);
+  setMagicBaseDamage(magicId, baseDamage);
+  role.mp = 0;
+  const player = state.currentMode === 'battle' && ctx.battle.players.find(p => p.index === role.index);
+  if (player) player.mp = 0;
+  console.log(`[0x57 setMagicBaseDamageByMp] 仙术 ID: ${magicId}, 基础伤害: ${baseDamage}, 真气归零`);
+}
+
+function setMagicBaseDamage(magicId, baseDamage) {
+  const magic = state.magics[state.items[magicId]?.roleId];
+  if (magic) magic.wBaseDamage = baseDamage;
 }
 
 export function jumpIfItemAmountLessThan(itemId, amount, failScriptId) {
@@ -747,51 +748,35 @@ export function speedUpEnemyChase(cycles) {
   console.log(`[0x63 speedUpEnemyChase] 敌方加速追击主角, 持续周期: ${cycles}`);
 }
 
-export async function changeHpMp(toAll, value, _3, ctx) {
-  // 步骤 1：利用 intToShort 将传入的无符号短整型 value 转换为 16 位有符号属性改变值
-  const changeValue = intToShort(value);
+// 增减角色的体力与真气，返回是否有变化。倒下的角色不受影响，只能用 0x22 复活
+function addHpMp(role, hpChange, mpChange, ctx) {
+  if (!role) return false;
+  role.hp ??= 100;
+  role.mp ??= 100;
+  if (role.hp <= 0) return false;
 
-  // 步骤 2：分析影响范围，若 toAll 为真则批量修改全队，否则仅修改当前绑定的角色（默认为 roles[0]）
-  const targetRoles = toAll ? state.party : [state.roles[getRoleIndex(this)] || state.party[0]];
+  const { hp: oldHp, mp: oldMp } = role;
+  const clamp = (value, max) => Math.max(0, Math.min(value, max));
+  if (hpChange !== 0) role.hp = clamp(oldHp + hpChange, role.maxHp ?? 100);
+  if (mpChange !== 0) role.mp = clamp(oldMp + mpChange, role.maxMp ?? 100);
 
-  // 步骤 3：遍历目标角色列表，惰性初始化其 HP 与 MP 属性，并进行数值增减
-  for (let i = 0; i < targetRoles.length; i++) {
-    const role = targetRoles[i];
-    if (role) {
-      if (role.hp === undefined) {
-        role.hp = 100; // 默认满生命值设定为 100
-      }
-      if (role.mp === undefined) {
-        role.mp = 100; // 默认满法力值设定为 100
-      }
-
-      const oldHp = role.hp;
-      role.hp += changeValue;
-      role.mp += changeValue;
-
-      if (role.hp > (role.maxHp || 100)) role.hp = role.maxHp || 100;
-      if (role.hp < 0) role.hp = 0;
-      if (role.mp > (role.maxMp || 100)) role.mp = role.maxMp || 100;
-      if (role.mp < 0) role.mp = 0;
-
-      // 在战斗模式下，同步更新战斗实体的生命与魔法值，并弹出飘字
-      if (state.currentMode === 'battle') {
-        const player = ctx.battle.players.find(p => p.index === role.index);
-        if (player) {
-          player.hp = role.hp;
-          player.mp = role.mp;
-          const diff = role.hp - oldHp;
-          if (diff !== 0) {
-            ctx.battle.addDamagePopup(player, Math.abs(diff), diff > 0);
-          }
-        }
-      }
-    }
+  // 战斗中同步给战斗成员，并显示体力变化
+  const player = state.currentMode === 'battle' && ctx.battle.players.find(p => p.index === role.index);
+  if (player) {
+    Object.assign(player, { hp: role.hp, mp: role.mp });
+    const diff = role.hp - oldHp;
+    if (diff !== 0) ctx.battle.addDamagePopup(player, Math.abs(diff), diff > 0);
   }
+  return role.hp !== oldHp || role.mp !== oldMp;
+}
 
-  // 步骤 4：输出详细的 HP 与 MP 属性改变调试日志
-  const scope = toAll ? '全队伙伴' : '主角个人';
-  console.log(`[0x1D changeHpMp] 剧情改变角色属性 (${scope}), HP/MP 变动量: ${changeValue}`);
+const getTargetRole = (obj) => state.roles[getRoleIndex(obj)] || state.party[0];
+
+export function changeHpMp(toAll, value, _3, ctx) {
+  const change = intToShort(value);
+  if (toAll) state.party.forEach((role) => addHpMp(role, change, change, ctx));
+  else if (!addHpMp(getTargetRole(this), change, change, ctx)) state.scriptSuccess = false;
+  console.log(`[0x1D changeHpMp] 范围: ${toAll ? '全队' : '个人'}, HP/MP 变动量: ${change}`);
 }
 
 export function setSceneEnterScr(sceneId, enterScriptId, teleportScriptId) {
@@ -1175,7 +1160,8 @@ export function monsterChasePlayer(maxDistance, speed, floating, ctx) {
   const prevy = obj.y;
 
   // 步骤 2：在非驱魔香状态下，若玩家正常处于追逐范围内，则使怪物面朝玩家并尝试向玩家移动
-  if ((state.chaseRange || 1) !== 0) {
+  const { chaseRange } = state;
+  if (chaseRange !== 0) {
     const leader = state.party[0] || state.roles[0];
     if (!leader) return;
 
@@ -1214,8 +1200,7 @@ export function monsterChasePlayer(maxDistance, speed, floating, ctx) {
     const alignedX = px * 32 + l * 16;
     const alignedY = py * 16 + l * 8;
 
-    const currentChaseRange = state.chaseRange || 1;
-    if (Math.abs(x) + Math.abs(y) * 2 < maxDistance * 32 * currentChaseRange) {
+    if (Math.abs(x) + Math.abs(y) * 2 < maxDistance * 32 * chaseRange) {
       if (x < 0) {
         obj.dir = y < 0 ? 1 : 0;
       } else {
@@ -1780,57 +1765,21 @@ export function setPlayerStat(statId, value, roleId) {
   }
 }
 
+// 对谁都没有效果时脚本算作失败，道具不会被消耗
 export function changeHp(toAll, value, _3, ctx) {
-  const changeValue = intToShort(value);
-  const targetRoles = toAll ? state.party : [state.roles[getRoleIndex(this)] || state.party[0]];
-  for (let i = 0; i < targetRoles.length; i++) {
-    const role = targetRoles[i];
-    if (role) {
-      if (role.hp === undefined) role.hp = 100;
-      if (role.maxHp === undefined) role.maxHp = 100;
-      const oldHp = role.hp;
-      role.hp += changeValue;
-      if (role.hp > role.maxHp) role.hp = role.maxHp;
-      if (role.hp < 0) role.hp = 0;
-
-      // 战斗模式下同步生命值并展示加血飘字
-      if (state.currentMode === 'battle') {
-        const player = ctx.battle.players.find(p => p.index === role.index);
-        if (player) {
-          player.hp = role.hp;
-          const diff = role.hp - oldHp;
-          if (diff !== 0) {
-            ctx.battle.addDamagePopup(player, Math.abs(diff), diff > 0);
-          }
-        }
-      }
-    }
-  }
-  console.log(`[0x1B changeHp] 范围: ${toAll ? '全队' : '主角'}, HP 变动量: ${changeValue}`);
+  const change = intToShort(value);
+  const roles = toAll ? state.party : [getTargetRole(this)];
+  const hasEffect = roles.map((role) => addHpMp(role, change, 0, ctx)).includes(true);
+  if (!hasEffect) state.scriptSuccess = false;
+  else if (toAll) state.scriptSuccess = true;
+  console.log(`[0x1B changeHp] 范围: ${toAll ? '全队' : '个人'}, HP 变动量: ${change}`);
 }
 
 export function changeMp(toAll, value, _3, ctx) {
-  const changeValue = intToShort(value);
-  const targetRoles = toAll ? state.party : [state.roles[getRoleIndex(this)] || state.party[0]];
-  for (let i = 0; i < targetRoles.length; i++) {
-    const role = targetRoles[i];
-    if (role) {
-      if (role.mp === undefined) role.mp = 100;
-      if (role.maxMp === undefined) role.maxMp = 100;
-      role.mp += changeValue;
-      if (role.mp > role.maxMp) role.mp = role.maxMp;
-      if (role.mp < 0) role.mp = 0;
-
-      // 战斗模式下同步魔法值
-      if (state.currentMode === 'battle') {
-        const player = ctx.battle.players.find(p => p.index === role.index);
-        if (player) {
-          player.mp = role.mp;
-        }
-      }
-    }
-  }
-  console.log(`[0x1C changeMp] 范围: ${toAll ? '全队' : '主角'}, MP 变动量: ${changeValue}`);
+  const change = intToShort(value);
+  if (toAll) state.party.forEach((role) => addHpMp(role, 0, change, ctx));
+  else if (!addHpMp(getTargetRole(this), 0, change, ctx)) state.scriptSuccess = false;
+  console.log(`[0x1C changeMp] 范围: ${toAll ? '全队' : '个人'}, MP 变动量: ${change}`);
 }
 
 export function revivePlayer(toAll, hpPercent, _3, ctx) {
@@ -1866,8 +1815,8 @@ export function revivePlayer(toAll, hpPercent, _3, ctx) {
   console.log(`[0x22 revivePlayer] 范围: ${toAll ? '全队' : '主角'}, 恢复HP百分比: ${hpPercent * 10}%, 复活成功: ${success}`);
 }
 
-export function removeEquipment(roleId, partId) {
-  const roleIndex = roleId === 0 ? 0 : roleId - 1;
+// roleIndex 从 0 开始（0 李逍遥、1 赵灵儿、2 林月如）；partId 从 1 开始，0 表示全部
+export function removeEquipment(roleIndex, partId) {
   const role = state.roles[roleIndex];
   if (role && role.equipments) {
     if (partId === 0) {
@@ -2034,6 +1983,7 @@ export function teleportOut(failScriptId, _2, _3, ctx) {
     ctx.engine.start(scene.exitScriptId, state.party[0] || state.roles[0], 'trig');
   } else {
     if (failScriptId) {
+      state.scriptSuccess = false;
       return failScriptId;
     }
   }
@@ -2041,16 +1991,12 @@ export function teleportOut(failScriptId, _2, _3, ctx) {
 }
 
 export function playerEscape(failScriptId, _2, _3, ctx) {
-  const isBoss = state.currentBattle?.isBoss || state.isBossBattle;
-  if (isBoss) {
-    console.log(`[0x3A playerEscape] 属于 BOSS 战，不能逃跑，跳转至失败脚本: ${failScriptId}`);
-    if (failScriptId) {
-      return failScriptId;
-    }
-  } else {
-    console.log(`[0x3A playerEscape] 执行主角战斗逃跑`);
-    ctx.battle.escape();
+  if (ctx.battle.isBossBattle()) {
+    console.log(`[0x3A playerEscape] 首领战不能逃跑，跳转至脚本: ${failScriptId}`);
+    return failScriptId || undefined;
   }
+  console.log(`[0x3A playerEscape] 全队逃离战斗`);
+  return ctx.battle.escape();
 }
 
 export function jumpIfEquipmentNotEquipped(itemId, amount, targetScriptId) {
@@ -2078,22 +2024,13 @@ export function jumpIfEquipmentNotEquipped(itemId, amount, targetScriptId) {
   console.log(`[0x86 jumpIfEquipmentNotEquipped] 装备 ID: ${itemId} 穿戴数量为 ${count}，已满足要求的数量 ${amount}，不跳转`);
 }
 
+// 乾坤一掷：花掉至多 5000 文，换成仙术的基础伤害
 export function moneySetMagicDamage(magicId) {
-  const cost = state.money > 5000 ? 5000 : state.money;
+  const cost = Math.min(state.money, 5000);
   state.money -= cost;
-
   const baseDamage = Math.floor(cost * 2 / 5);
-  
-  state.magicBaseDamages = state.magicBaseDamages || {};
-  state.magicBaseDamages[magicId] = baseDamage;
-
-  const role = state.roles[getRoleIndex(this)];
-  if (role) {
-    role.magicBaseDamages = role.magicBaseDamages || {};
-    role.magicBaseDamages[magicId] = baseDamage;
-  }
-
-  console.log(`[0x88 moneySetMagicDamage] 乾坤一掷！扣除金钱: ${cost} 文，设定法术 ID ${magicId} 的基础伤害为: ${baseDamage}`);
+  setMagicBaseDamage(magicId, baseDamage);
+  console.log(`[0x88 moneySetMagicDamage] 扣除金钱: ${cost} 文，仙术 ID ${magicId} 的基础伤害: ${baseDamage}`);
 }
 
 export function enableAutoBattle() {
@@ -2331,18 +2268,9 @@ export async function stealFromEnemy(stealRate, _2, _3, ctx) {
   }
 }
 
+// 只影响画面：接下来的法术动画把敌人往后吹，播完回到原位，不造成伤害
 export function blowAwayEnemy(value, _2, _3, ctx) {
-  // 步骤 1：寻找当前战斗中第一个存活的敌人并标记吹飞状态以使其离场
-  if (ctx.battle.enemies.length > 0) {
-    const enemy = ctx.battle.enemies.find(e => e && e.hp > 0);
-    if (enemy) {
-      enemy.hp = 0;
-      enemy.escaped = true;
-      console.log(`[0x6B blowAwayEnemy] 战斗中吹飞驱散敌人 (ID: ${enemy.id})，设定吹飞值: ${value}`);
-    }
-  } else {
-    console.log(`[0x6B blowAwayEnemy] 尝试吹飞敌人，设定吹飞值: ${value}，但当前没有敌人`);
-  }
+  ctx.battle.blowEnemies(intToShort(value));
 }
 
 export function jumpIfPlayerHasStatus(roleId, statusId, targetScriptId) {

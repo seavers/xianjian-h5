@@ -1,6 +1,14 @@
+import { consumeItem } from './inventory.js';
 import { state } from './state.js';
 import { CIRCLE_SCRIPT, REPLACE_ENTRY, RESET_SCRIPT } from './scriptSignals.js';
 import { Hex } from '../utils/hex.js';
+
+// 以画面左上角为准；下方多留 120 像素，避免高个子的怪物露出头来
+function isOutOfView({ x, y }) {
+  const left = state.mapX - 160;
+  const top = state.mapY - 112;
+  return x < left || x > left + 320 || y < top || y > top + 320;
+}
 
 export const Script = {
 
@@ -29,8 +37,10 @@ export const Script = {
     Script.start(obj.trigScr, obj, 'trig');
   },
 
-  startItemScript(obj) {
-    Script.start(obj.useScr, obj, 'item');
+  // 在地图上使用对全体生效的道具；脚本成功后才扣除，见 executeScript
+  startItemScript(itemId) {
+    const item = state.items[itemId];
+    Script.nextThreads.push({ scriptId: item.useScr, obj: item, type: 'item', itemId });
   },
 
   // 启动并注册脚本线程状态
@@ -66,15 +76,25 @@ export const Script = {
     await Script.checkAndExecuteScript();
 
     // 步骤 4.5：更新所有事件物体的 sVanishTime (即 nouse)
+    // 0x52 隐藏的怪物 state 为负；倒计时结束后，要等它离开画面才重新出现
     for (let i = state.startEventId + 1; i <= state.endEventId; i++) {
       const o = state.eventObjects[i];
-      if (o && o.nouse !== 0) {
+      if (!o) continue;
+      if (o.nouse !== 0) {
         o.nouse += (o.nouse < 0 ? 1 : -1);
+      } else if (o.state < 0 && isOutOfView(o)) {
+        o.state = -o.state;
+        o.frame = 0;
       }
     }
 
     // 步骤 6：步进 auto NPC 漫游并统一重绘刷新
     await this.stepAutoAndUpdate();
+
+    // 驱魔香、十里香到时间后失效
+    if (state.chasespeedChangeCycles > 0 && --state.chasespeedChangeCycles === 0) {
+      state.chaseRange = 1;
+    }
 
     if(window.onSceneUpdate) {
       window.onSceneUpdate();
@@ -117,11 +137,15 @@ export const Script = {
     // 步骤 5：步进当前活跃的非 auto 类主线程（进入场景脚本、交互触发脚本等）
     const t = Script.activeThread = thread;
     if (t) {
+      if (t.type === 'item') state.scriptSuccess = true;
       const nextId = await this.runTriggerScript(t.scriptId, t.obj, t.type);
       if (t.type === 'scene') {
         t.obj.enterScriptId = nextId;
       } else if (t.type === 'trig') {
         t.obj.trigScr = nextId;
+      } else if (t.type === 'item') {
+        t.obj.useScr = nextId;
+        if (state.scriptSuccess !== false) consumeItem(t.itemId);
       }
 
       // 如果当前主线程执行完毕（未被 subScript 子脚本切换或退栈），将其置空以安全出栈
@@ -430,7 +454,7 @@ export const Script = {
       const o = state.eventObjects[i];
       
       // 这里不能添加条件 o.mgoId === 0 ，比如赵灵儿出场NPC212的脚本，是用来控制NPC211的，在主脚本9879处
-      if (!o || o.state === 0 || o.type !== 'npc' || o.nouse !== 0) continue;
+      if (!o || o.state <= 0 || o.type !== 'npc' || o.nouse !== 0) continue;
 
       // autoScr 必须大于 0，不需要执行停止指令，同时又不是0xFF，比如NPC#135就是个0xFF
       if (o.autoScr && o.autoScr > 0 && o.autoScr < 65535) {

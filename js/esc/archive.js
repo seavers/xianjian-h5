@@ -1,6 +1,7 @@
 import { state } from '../engine/state.js';
 import { getCurrentMusicNum, playMusic } from '../resources/music.js';
 import { Lang } from '../utils/lang.js';
+import { intToShort } from '../utils/number.js';
 import { ByteArray } from '../utils/view.js';
 
 // 模块级变量，用于暂存最近一次成功加载或保存的存档 ArrayBuffer 底板
@@ -283,7 +284,7 @@ export function saveArchive(slotId, callback) {
   view.setUint16(22, 2, true); // wBattleSpeed
   view.setUint16(24, 0, true); // wCollectValue
   view.setUint16(26, leader ? Math.floor(leader.layer / 8) : 0, true); // wLayer
-  view.setUint16(28, state.chaseRange || 1, true); // wChaseRange
+  view.setUint16(28, state.chaseRange ?? 1, true); // wChaseRange
   view.setUint16(30, state.chasespeedChangeCycles || 0, true); // wChasespeedChangeCycles
   view.setUint16(32, state.nFollower || 0, true); // nFollower
   view.setUint16(34, state.paletteId || 0, true); // rgwReserved2[0]
@@ -777,13 +778,13 @@ function parseSaveData(byteArray) {
   const remainingBytes = byteArray.length - view.index;
   const nEventObject = Math.floor(remainingBytes / 32);
   for (let i = 0; i < nEventObject; i++) {
-    const sVanishTime = view.nextShort();
+    const sVanishTime = intToShort(view.nextShort());
     const x = view.nextShort();
     const y = view.nextShort();
     const sLayer = view.nextShort();
     const wTriggerScript = view.nextShort();
     const wAutoScript = view.nextShort();
-    const sState = view.nextShort();
+    const sState = intToShort(view.nextShort()); // 负数表示暂时隐藏
     const wTriggerMode = view.nextShort();
     const wSpriteNum = view.nextShort();
     const nSpriteFrames = view.nextShort();

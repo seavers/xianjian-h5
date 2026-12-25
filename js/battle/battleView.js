@@ -107,6 +107,7 @@ export function draw() {
   if (!backCtx || !mainCtx || !battleCtx) {
     return;
   }
+  if (!field.running) return; // 逃跑后动作还在收尾，不能把战场画回大地图上
 
   // 1. 清屏并绘制战场背景
   backCtx.clearRect(0, 0, 320, 200);

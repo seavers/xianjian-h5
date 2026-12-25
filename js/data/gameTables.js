@@ -3,6 +3,7 @@ import { loadMagics } from '../battle/battleData.js';
 import { state } from '../engine/state.js';
 import { load, loadMkf } from '../resources/loader.js';
 import { loadDat, loadSss } from '../resources/pal.js';
+import { intToShort } from '../utils/number.js';
 
 export function loadGameTables() {
   initEventObject();
@@ -27,13 +28,13 @@ function initEventObject() {
     const obj = {
       type: 'npc',
       id: i + 1, // base 1
-      nouse: view.nextShort(),
+      nouse: intToShort(view.nextShort()),
       x: view.nextShort(),
       y: view.nextShort(),
       layer: view.nextShort(),
       trigScr: view.nextShort(),
       autoScr: view.nextShort(),
-      state: view.nextShort(),
+      state: intToShort(view.nextShort()), // 负数表示暂时隐藏
       trigMode: view.nextShort(),
       mgoId: view.nextShort(),
       frameWalkCount: view.nextShort(),

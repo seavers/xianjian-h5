@@ -284,13 +284,25 @@ function getEffectAnchors(magic, actor, target) {
   return [target];
 }
 
-export async function playMagicEffect(magic, actor, target) {
+// 0x6B：下一个法术播放期间把敌人往后吹
+export function blowEnemies(strength) {
+  field.enemyBlow = strength;
+}
+
+export async function playMagicEffect(castMagic, actor, target) {
   if (!field.running) return;
+  const blow = field.enemyBlow;
+  field.enemyBlow = 0;
+
+  // 召唤类的 wEffect 是另一个仙术的编号，画面由那个仙术提供
+  const magic = castMagic.wType === 9 ? state.magics[castMagic.wEffect] : castMagic;
+  if (!magic) return;
   const spriteData = loadEffectSprite(magic.wEffect);
   const totalFrames = spriteData ? spriteData.getShort(0) : 0;
   if (totalFrames <= 0) return;
 
   const anchors = getEffectAnchors(magic, actor, target);
+  const origins = enemies.map(({ x, y }) => ({ x, y }));
   const stepCount = totalFrames * (magic.wEffectTimes || 1);
   const frameTime = (magic.wSpeed + 5) * 10 || 100;
   const canvasStyle = state.contexts.main.canvas.style;
@@ -304,11 +316,15 @@ export async function playMagicEffect(magic, actor, target) {
       actor.currentFrame = actor.maxIdleFrames + actor.wMagicFrames + attackStep;
     }
     if (frameIndex === magic.wFireDelay) playSoundIfAny(magic.wSound);
+    if (blow !== 0) {
+      const push = Math.round(Math.random() * blow);
+      enemies.forEach((enemy) => Object.assign(enemy, { x: enemy.x + push, y: enemy.y + Math.trunc(push / 2) }));
+    }
 
     setActiveEffects(anchors.map(({ x, y }) => ({
       spriteData, frameIndex, x: x + (magic.wXOffset || 0), y: y + (magic.wYOffset || 0)
     })));
-    currentMagicEffect = { actorName: actor.name, wordId: magic.id || 0, frameIndex, totalFrames };
+    currentMagicEffect = { actorName: actor.name, wordId: castMagic.id || 0, frameIndex, totalFrames };
 
     if (magic.wShake > 0) {
       const [shakeX, shakeY] = [Math.random(), Math.random()].map((r) => (r - 0.5) * magic.wShake * 2);
@@ -318,6 +334,7 @@ export async function playMagicEffect(magic, actor, target) {
   }
 
   if (magic.wShake > 0) canvasStyle.transform = 'none';
+  if (blow !== 0) enemies.forEach((enemy, i) => Object.assign(enemy, origins[i]));
   setActiveEffects([]);
   currentMagicEffect = null;
   draw();

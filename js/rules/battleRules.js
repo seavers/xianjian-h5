@@ -76,7 +76,7 @@ export function retarget(actors, index) {
 
 export const isAttackMagic = (magic) => [0, 1, 2, 3, 9].includes(magic.wType);
 export const isGroupMagic = (magic) => [1, 2, 3, 5, 9].includes(magic.wType); // 选择时不需要指定目标
-export const hitsEveryone = (magic) => [1, 2, 6].includes(magic.wType);       // 结算时伤害对方全体
+export const hitsEveryone = (magic) => [1, 2, 3, 6, 9].includes(magic.wType); // 结算时伤害对方全体
 
 // 仙术或道具能否复活队友：其使用脚本中含有 0x22 复活指令
 export function canRevive(itemId, { items, scripts }) {
