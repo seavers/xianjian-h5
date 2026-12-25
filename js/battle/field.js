@@ -1,0 +1,23 @@
+// 战场状态：体力等数值与菜单由战斗流程（battle.js）修改；动画只改站位和姿势，绘制只读取
+// 双方成员数组始终是同一个对象，进入新战斗时清空重填
+export const players = [];
+export const enemies = [];
+
+export const field = {
+  running: false,
+  battleId: 0,
+  turn: 0,
+  phase: 'select',           // 'select' 选择指令 | 'action' 行动 | 'end' 结算
+  showCommandUI: false,      // 是否显示左下角的指令菜单与右下角的角色状态栏
+
+  // 指令菜单
+  menuState: 'main',         // 'main' | 'magic' | 'more' | 'more_item' | 各种选择目标的状态
+  activePlayerIndex: 0,      // 正在选择指令的角色
+  selectedAction: 0,         // 0 攻击，1 法术，2 合击，3 更多
+  selectedMoreIndex: 0,
+  selectedMoreItemIndex: 0,  // 0 使用，1 投掷
+  selectedMagicIndex: 0,
+  magicScrollRow: 0,
+  targetEnemyIndex: 0,
+  targetPlayerIndex: 0
+};

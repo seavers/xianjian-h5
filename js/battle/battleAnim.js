@@ -1,0 +1,324 @@
+// 战斗动画：位移、姿势、音效与特效。只播放已经算好的结果，不计算也不改变体力等数值
+//
+// 受击动画分两半：playRecoil 播放后退并返回“弹回原位”的函数，中间由战斗流程让伤害生效。
+import { loadMkf } from '../resources/loader.js';
+import { playSound } from '../resources/sound.js';
+import { state } from '../engine/state.js';
+import { UI } from '../ui/panel.js';
+import { deyj } from '../utils/deyj.js';
+import { sleep } from '../utils/timer.js';
+import { draw, drawWordToCtx, setActiveEffects } from './battleView.js';
+import { enemies, field, players } from './field.js';
+
+// 我方姿势在战斗图包中的帧号
+const POSE = { normal: 0, weak: 1, dead: 2, guard: 3, item: 4, chant: 5, cast: 6, raise: 7, ready: 8, strike: 9 };
+
+export let currentMagicEffect = null; // 正在播放的仙术，供面板的战斗监测显示
+
+export function playSoundIfAny(soundId) {
+  if (soundId > 0) playSound(soundId);
+}
+
+async function drawAndWait(ms) {
+  draw();
+  await sleep(ms);
+}
+
+// 恢复站位与姿势：死亡、虚弱、防御、正常。防御中的角色不移动位置
+export function restorePlayerFrame(player) {
+  if (player.origX !== undefined && player.origY !== undefined && !player.isDefending) {
+    player.x = player.origX;
+    player.y = player.origY;
+  }
+
+  if (player.hp <= 0) player.currentFrame = POSE.dead;
+  else if (player.hp < player.maxHp * 0.2) player.currentFrame = POSE.weak;
+  else if (player.isDefending) player.currentFrame = POSE.guard;
+  else player.currentFrame = POSE.normal;
+}
+
+// 受击后退，返回弹回原位的函数。敌人向左上退，我方向右下退并摆出防御姿势
+export async function playRecoil(actors) {
+  const origins = actors.map((actor) => ({ actor, x: actor.x, y: actor.y }));
+  const direction = (actor) => players.includes(actor) ? 1 : -1;
+  actors.forEach((actor) => { if (players.includes(actor)) actor.currentFrame = POSE.guard; });
+
+  for (const [dx, dy, ms] of [[8, 4, 80], [2, 1, 150]]) {
+    actors.forEach((actor) => {
+      actor.x += dx * direction(actor);
+      actor.y += dy * direction(actor);
+    });
+    await drawAndWait(ms);
+  }
+  return () => origins.forEach(({ actor, x, y }) => Object.assign(actor, { x, y }));
+}
+
+// ---- 我方动作 ----
+
+// 群攻武器：原地挥击
+export async function playSweep(player) {
+  player.currentFrame = POSE.raise;
+  await drawAndWait(150);
+  player.currentFrame = POSE.strike;
+  playSoundIfAny(player.weaponSound);
+  draw();
+}
+
+// 单体攻击：先跳到敌人身前，再出手
+export async function playApproach(player, enemy) {
+  Object.assign(player, { x: enemy.x + 35, y: enemy.y + 10, currentFrame: POSE.ready });
+  await drawAndWait(150);
+}
+
+export function playSlash(player, enemy) {
+  Object.assign(player, { x: enemy.x + 28, y: enemy.y + 8, currentFrame: POSE.strike });
+  playSoundIfAny(player.weaponSound);
+}
+
+// 混乱：原地乱跳两下，再冲到队友面前
+export async function playConfusedLunge(player, target) {
+  for (let i = 0; i < 2; i++) {
+    player.currentFrame = POSE.ready;
+    await drawAndWait(150);
+    player.currentFrame = POSE.normal;
+    await drawAndWait(150);
+  }
+  Object.assign(player, { x: target.x - 30, y: target.y - 10, currentFrame: POSE.strike });
+  draw();
+  playSoundIfAny(player.weaponSound);
+  await sleep(150);
+}
+
+export async function playUseItem(player) {
+  player.currentFrame = POSE.item;
+  await drawAndWait(200);
+}
+
+export async function playGuard(player) {
+  player.currentFrame = POSE.guard;
+  await drawAndWait(200);
+}
+
+// 合击的参与者一起前倾，返回各自归位的函数
+export async function playCoopReady(contributors) {
+  const origins = contributors.map((player) => ({ player, x: player.x, y: player.y }));
+  contributors.forEach((player) => {
+    player.x -= 20;
+    player.y -= 10;
+    player.currentFrame = POSE.item;
+  });
+  await drawAndWait(150);
+  return () => origins.forEach(({ player, x, y }) => {
+    Object.assign(player, { x, y });
+    restorePlayerFrame(player);
+  });
+}
+
+// 施法前摇：前倾、全队发光、出手（还原自 sdlpal 的 0x92 指令）
+export async function showPlayerPreMagicAnim(playerIndex) {
+  const player = players[playerIndex];
+  if (!field.running || !player) return;
+
+  for (const [dx, dy] of [[-4, -2], [-3, -1], [-2, -1], [-1, 0]]) {
+    player.x += dx;
+    player.y += dy;
+    await drawAndWait(80);
+  }
+  await sleep(160);
+
+  player.currentFrame = POSE.chant;
+  playSoundIfAny(player.magicSound);
+  draw();
+  for (let i = 0; i < 5; i++) {
+    players.forEach((p) => {
+      if (p.hp > 0) p.filter = `brightness(${1.0 + i * 0.25}) saturate(${1.0 + i * 0.15})`;
+    });
+    await drawAndWait(80);
+  }
+
+  players.forEach((p) => { delete p.filter; });
+  player.currentFrame = POSE.cast;
+  await drawAndWait(80);
+}
+
+// 全队跑出画面
+export async function playPartyEscape() {
+  playSound(45);
+  const steps = [players.length > 1 ? [4, 6] : [4, 4], [4, 4], [6, 3]];
+  for (let step = 0; step < 16; step++) {
+    players.forEach((player, i) => {
+      if (player.hp <= 0) return;
+      const [dx, dy] = steps[i] || [4, 4];
+      player.currentFrame = POSE.normal;
+      player.x += dx;
+      player.y += dy;
+    });
+    await drawAndWait(80);
+  }
+  players.forEach((player) => Object.assign(player, { x: 9999, y: 9999 }));
+  await drawAndWait(500);
+}
+
+// 逃跑失败：跑出几步又停下，提示“逃跑失败”
+export async function playEscapeFailure(player) {
+  const { x, y } = player;
+  player.currentFrame = POSE.normal;
+  for (let step = 0; step < 3; step++) {
+    player.x += 4;
+    player.y += 2;
+    await drawAndWait(80);
+  }
+  player.currentFrame = POSE.weak;
+  draw();
+
+  const talkCtx = state.contexts.talk;
+  if (talkCtx) {
+    UI.drawSingleLineBox(110, 80, 5, talkCtx);
+    drawWordToCtx(talkCtx, 31, 118, 90);
+  }
+  await sleep(1000);
+  talkCtx?.clearRect(0, 0, 320, 200);
+
+  Object.assign(player, { x, y });
+  restorePlayerFrame(player);
+  draw();
+}
+
+// ---- 敌方动作 ----
+
+// 依次播放敌人的动作帧，每帧时长由敌人配置决定
+async function playEnemyFrames(enemy, first, count) {
+  for (let i = 0; i < count; i++) {
+    enemy.currentFrame = first + i;
+    await drawAndWait(Math.max(1, enemy.wActWaitFrames) * 80);
+  }
+}
+
+// 记下敌人的站位并暂停待机动画，返回复位函数
+function beginEnemyAction(enemy) {
+  const { x, y } = enemy;
+  enemy.isActing = true;
+  return () => Object.assign(enemy, { x, y, isActing: false, currentFrame: 0 });
+}
+
+// 扑向目标并出手，返回复位函数。目标是混乱时的同伴则没有前摇
+export async function playEnemyLunge(enemy, target) {
+  const isAlly = enemies.includes(target);
+  const windupFrames = isAlly ? 0 : enemy.wMagicFrames;
+  const reset = beginEnemyAction(enemy);
+
+  playSoundIfAny(enemy.attackSound);
+  await playEnemyFrames(enemy, enemy.maxIdleFrames, windupFrames);
+  for (let i = 0; i < 3 - windupFrames; i++) {
+    enemy.x -= 2;
+    enemy.y -= 1;
+    await drawAndWait(80);
+  }
+  playSoundIfAny(enemy.wActionSound);
+  await sleep(80);
+
+  const side = isAlly ? 1 : -1;
+  enemy.x = target.x + 30 * side;
+  enemy.y = target.y + 10 * side;
+  if (enemy.wAttackFrames === 0) {
+    enemy.currentFrame = enemy.maxIdleFrames - 1;
+    await drawAndWait(160);
+  } else {
+    await playEnemyFrames(enemy, enemy.maxIdleFrames + windupFrames - 1, enemy.wAttackFrames + 1);
+  }
+  return reset;
+}
+
+// 敌人施法的前摇动作，返回复位函数
+export async function playEnemyChant(enemy, magic) {
+  const reset = beginEnemyAction(enemy);
+  for (const [dx, dy] of [[12, 6], [4, 2]]) {
+    enemy.x += dx;
+    enemy.y += dy;
+    await drawAndWait(80);
+  }
+
+  playSoundIfAny(enemy.wMagicSound);
+  if (enemy.wMagicFrames > 0) await playEnemyFrames(enemy, enemy.maxIdleFrames, enemy.wMagicFrames);
+  else await sleep(80);
+
+  if (magic.wFireDelay === 0) {
+    await playEnemyFrames(enemy, enemy.maxIdleFrames + enemy.wMagicFrames - 1, enemy.wAttackFrames + 1);
+  }
+  return reset;
+}
+
+// 存活的敌人向左滑出画面
+export async function playEnemiesEscape() {
+  playSound(45);
+  let isMoving = true;
+  while (isMoving) {
+    isMoving = false;
+    for (const enemy of enemies) {
+      if (enemy.hp <= 0 || enemy.escaped) continue;
+      enemy.x -= 5;
+      if (enemy.x + (enemy.width || 80) / 2 > 0) isMoving = true;
+    }
+    await drawAndWait(10);
+  }
+}
+
+// ---- 法术特效 ----
+
+function loadEffectSprite(effectId) {
+  try {
+    const data = loadMkf('fire.mkf', effectId);
+    return data ? deyj(data) : null;
+  } catch (e) {
+    console.error(`[playMagicEffect] 加载 fire.mkf 特效包 #${effectId} 失败:`, e);
+    return null;
+  }
+}
+
+// 特效底边中点的位置：整队、战场、全体法术位置固定，其余跟随目标
+function getEffectAnchors(magic, actor, target) {
+  if (magic.wType === 1) return [{ x: 70, y: 140 }, { x: 100, y: 110 }, { x: 160, y: 100 }];
+  if (magic.wType === 2) return [{ x: 120, y: 100 }];
+  if (magic.wType === 3) return [{ x: 160, y: 200 }];
+  if (magic.wType === 6) return (enemies.includes(actor) ? players : enemies).filter((a) => a.hp > 0);
+  return [target];
+}
+
+export async function playMagicEffect(magic, actor, target) {
+  if (!field.running) return;
+  const spriteData = loadEffectSprite(magic.wEffect);
+  const totalFrames = spriteData ? spriteData.getShort(0) : 0;
+  if (totalFrames <= 0) return;
+
+  const anchors = getEffectAnchors(magic, actor, target);
+  const stepCount = totalFrames * (magic.wEffectTimes || 1);
+  const frameTime = (magic.wSpeed + 5) * 10 || 100;
+  const canvasStyle = state.contexts.main.canvas.style;
+
+  for (let step = 0; step < stepCount && field.running; step++) {
+    const frameIndex = step % totalFrames;
+
+    // 敌人蓄力结束后，边放特效边播放自己的攻击动作
+    const attackStep = step - magic.wFireDelay;
+    if (enemies.includes(actor) && magic.wFireDelay > 0 && attackStep >= 0 && attackStep < actor.wAttackFrames) {
+      actor.currentFrame = actor.maxIdleFrames + actor.wMagicFrames + attackStep;
+    }
+    if (frameIndex === magic.wFireDelay) playSoundIfAny(magic.wSound);
+
+    setActiveEffects(anchors.map(({ x, y }) => ({
+      spriteData, frameIndex, x: x + (magic.wXOffset || 0), y: y + (magic.wYOffset || 0)
+    })));
+    currentMagicEffect = { actorName: actor.name, wordId: magic.id || 0, frameIndex, totalFrames };
+
+    if (magic.wShake > 0) {
+      const [shakeX, shakeY] = [Math.random(), Math.random()].map((r) => (r - 0.5) * magic.wShake * 2);
+      canvasStyle.transform = `translate(${shakeX}px, ${shakeY}px)`;
+    }
+    await drawAndWait(frameTime);
+  }
+
+  if (magic.wShake > 0) canvasStyle.transform = 'none';
+  setActiveEffects([]);
+  currentMagicEffect = null;
+  draw();
+}

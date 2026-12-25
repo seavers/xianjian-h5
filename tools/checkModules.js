@@ -3,7 +3,8 @@
 //   2. 游戏区 js/ 不允许依赖功能区 dashboard/
 //   3. 不允许循环引用
 //   4. 规则、指令与脚本引擎不允许依赖界面，需要的功能经 ctx 传入
-//   5. getElementById 读取的 id 必须在某处定义过
+//   5. 战斗的“算”与“演”分开：规则不直接取随机数、不碰浏览器；动画与绘制不调用规则、不修改体力
+//   6. getElementById 读取的 id 必须在某处定义过
 // 用法：npm run check:modules；消除历史问题后运行 npm run check:modules -- --update 收紧基线
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -62,15 +63,31 @@ for (const file of files) {
 }
 
 // 步骤 4：脚本与规则层直接或间接都不能依赖界面
-const HEADLESS = /^js\/(rules\/|engine\/(command|script|actor|anim|clock)\.js)/;
-const PRESENTATION = /^js\/(ui\/|esc\/|battle\/battle\.js|app\.js)/;
+const HEADLESS = /^js\/(rules\/|battle\/(victory|field)\.js|engine\/(command|script|actor|anim|clock)\.js)/;
+const PRESENTATION = /^js\/(ui\/|esc\/|battle\/(battle|battleView|battleAnim|victoryView)\.js|app\.js)/;
 for (const file of files.filter((f) => HEADLESS.test(f))) {
   for (const dep of reachableFrom(file)) {
     if (PRESENTATION.test(dep)) errors.push(`${file} 不允许依赖界面：${dep}（应经 ctx 调用，见 js/engine/context.js）`);
   }
 }
 
-// 步骤 5：读取了但从未定义的 DOM id（面板按钮失效的主要原因）
+// 步骤 5：战斗的“算”与“演”互不越界
+const CALCULATION = /^js\/(rules\/|battle\/victory\.js)/;
+const ANIMATION = /^js\/battle\/(battleView|battleAnim|victoryView)\.js/;
+const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+for (const [file, text] of sources) {
+  const code = stripComments(text);
+  if (CALCULATION.test(file)) {
+    const found = code.match(/Math\.random|\b(?:document|window|setTimeout|Date\.now)\b/);
+    if (found) errors.push(`${file} 是规则层，不允许使用 ${found[0]}（随机数由参数 rng 传入）`);
+  }
+  if (ANIMATION.test(file)) {
+    if (staticDeps.get(file).some((dep) => CALCULATION.test(dep))) errors.push(`${file} 是画面层，不允许调用规则`);
+    if (/\.(?:hp|mp)\s*(?:[-+*/]?=(?!=)|\+\+|--)/.test(code)) errors.push(`${file} 是画面层，不允许修改体力或真气`);
+  }
+}
+
+// 步骤 6：读取了但从未定义的 DOM id（面板按钮失效的主要原因）
 const allText = [html, ...sources.values()].join('\n');
 const definedIds = new Set([...allText.matchAll(/\bid\s*[:=]\s*['"]([\w-]+)['"]/g)].map((m) => m[1]));
 const missingIds = [];
