@@ -109,18 +109,35 @@ test('队伍成员与随行角色能存下来', async () => {
   const [leader, second] = [state.roles[0], state.roles[2]];
   Object.assign(leader, { x: 640, y: 480, layer: 16, frame: 4, tileId: 2 });
   Object.assign(second, { x: 624, y: 472, layer: 16, frame: 1, tileId: 7 });
-  const follower = { type: 'role', x: 608, y: 464, layer: 16, frame: 2, tileId: 82, index: 5, isFollower: true };
-  state.party = [leader, second, follower];
-  state.nFollower = 1;
+  const follower = { type: 'role', x: 608, y: 464, layer: 16, frame: 2, tileId: 82, index: 5 };
+  state.party = [leader, second];
+  state.followers = [follower];
 
-  const snapshot = () => state.party.map(({ index, x, y, layer, frame, tileId, isFollower }) =>
-    ({ index, x, y, layer, frame, tileId, isFollower: !!isFollower }));
+  const snapshot = () => [state.party, state.followers].map((members) =>
+    members.map(({ index, x, y, layer, frame, tileId }) => ({ index, x, y, layer, frame, tileId })));
   const expected = snapshot();
   await save(9);
   await loadDosSave(2);
   await load(9);
-  assert.equal(state.nFollower, 1);
   assert.deepEqual(snapshot(), expected);
+});
+
+test('早期存档里的跟随者没有形象，读入后按编号补上', async () => {
+  await loadDosSave(1);
+  state.followers = [{ type: 'role', x: 0, y: 0, layer: 0, frame: 0, tileId: 0, index: 81 }];
+  await save(9);
+  await load(9);
+  assert.deepEqual([state.party.length, state.followers.length, state.followers[0].tileId], [1, 1, 82]);
+});
+
+test('水波纹存入存档，读档后不沿用读档前的震屏', async () => {
+  await loadDosSave(1);
+  state.screenWave = 2;
+  await save(9);
+  Object.assign(state, { screenWave: 90, waveProgression: 3, shakeTime: 99 });
+  await load(9);
+  assert.deepEqual([state.screenWave, state.waveProgression, state.shakeTime], [2, 0, 0]);
+  state.screenWave = 0;
 });
 
 // ---- 以下是已知缺陷，先用 todo 记录期望行为；修好后去掉 todo 即成为正式测试 ----

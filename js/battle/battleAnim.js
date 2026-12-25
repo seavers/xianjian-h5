@@ -353,6 +353,8 @@ export async function playMagicEffect(castMagic, actor, target) {
   const stepCount = totalFrames * (magic.wEffectTimes || 1);
   const frameTime = (magic.wSpeed + 5) * 10 || 100;
   const canvasStyle = state.contexts.main.canvas.style;
+  const fieldWave = state.screenWave;
+  state.screenWave += magic.wWave;
 
   for (let step = 0; step < stepCount && field.running; step++) {
     const frameIndex = step % totalFrames;
@@ -380,6 +382,7 @@ export async function playMagicEffect(castMagic, actor, target) {
     await drawAndWait(frameTime);
   }
 
+  state.screenWave = fieldWave;
   if (magic.wShake > 0) canvasStyle.transform = 'none';
   if (blow !== 0) enemies.forEach((enemy, i) => Object.assign(enemy, origins[i]));
   setActiveEffects([]);

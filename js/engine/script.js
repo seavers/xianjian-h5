@@ -1,6 +1,7 @@
 import { consumeItem } from './inventory.js';
 import { state } from './state.js';
 import { CIRCLE_SCRIPT, REPLACE_ENTRY, RESET_SCRIPT } from './scriptSignals.js';
+import { faceTouchedNpc, isTouching, walkParty } from './walk.js';
 import { Hex } from '../utils/hex.js';
 
 // 以画面左上角为准；下方多留 120 像素，避免高个子的怪物露出头来
@@ -75,21 +76,15 @@ export const Script = {
     // 步骤3：一直遍历加载执行所有的主动式脚本
     await Script.checkAndExecuteScript();
 
-    // 步骤 4.5：更新所有事件物体的 sVanishTime (即 nouse)
-    // 0x52 隐藏的怪物 state 为负；倒计时结束后，要等它离开画面才重新出现
-    for (let i = state.startEventId + 1; i <= state.endEventId; i++) {
-      const o = state.eventObjects[i];
-      if (!o) continue;
-      if (o.nouse !== 0) {
-        o.nouse += (o.nouse < 0 ? 1 : -1);
-      } else if (o.state < 0 && isOutOfView(o)) {
-        o.state = -o.state;
-        o.frame = 0;
-      }
-    }
+    // 步骤 4.5：更新事件物体，检查主角碰到了谁；碰触脚本切换了场景时，在同一帧内切换完
+    if (await Script.updateEventObjects()) await Script.checkAndExecuteScript();
 
-    // 步骤 6：步进 auto NPC 漫游并统一重绘刷新
-    await this.stepAutoAndUpdate();
+    // 步骤 6：步进 auto NPC 漫游，再让主角走一步，最后统一重绘
+    await Script.stepAutoScripts();
+    const { screen, input } = Script.services;
+    const direction = input.take();
+    if (!state.isPaused) walkParty(direction, screen.canWalk);
+    await screen.update();
 
     // 驱魔香、十里香到时间后失效
     if (state.chasespeedChangeCycles > 0 && --state.chasespeedChangeCycles === 0) {
@@ -99,6 +94,28 @@ export const Script = {
     if(window.onSceneUpdate) {
       window.onSceneUpdate();
     }
+  },
+
+  // 每帧检查一次，因此主角站着不动、怪物自己走过来也会触发。返回是否切换了场景或读了档
+  async updateEventObjects() {
+    for (let i = state.startEventId + 1; i <= state.endEventId; i++) {
+      const o = state.eventObjects[i];
+      if (!o) continue;
+      // 0x52 隐藏的怪物 state 为负；倒计时（nouse 即 sVanishTime）结束后，要等它离开画面才重新出现
+      if (o.nouse !== 0) {
+        o.nouse += (o.nouse < 0 ? 1 : -1);
+      } else if (o.state < 0) {
+        if (isOutOfView(o)) {
+          o.state = -o.state;
+          o.frame = 0;
+        }
+      } else if (!state.isPaused && isTouching(o)) {
+        if (faceTouchedNpc(o)) Script.services.screen.update(true);
+        const isFinished = await Script.executeScript({ scriptId: o.trigScr, obj: o, type: 'trig' });
+        if (!isFinished || state.nextSceneId !== -1) return true;
+      }
+    }
+    return false;
   },
 
   async checkAndExecuteScript() {
@@ -133,12 +150,15 @@ export const Script = {
     }
   },
 
+  // 执行一段脚本并记下它的新入口，返回是否正常结束
   async executeScript(thread) {
     // 步骤 5：步进当前活跃的非 auto 类主线程（进入场景脚本、交互触发脚本等）
     const t = Script.activeThread = thread;
     if (t) {
       if (t.type === 'item') state.scriptSuccess = true;
       const nextId = await this.runTriggerScript(t.scriptId, t.obj, t.type);
+      // 脚本里读了档（0x4E），物件已是存档里的状态，不能再写入旧入口
+      if (Script.activeThread !== t) return false;
       if (t.type === 'scene') {
         t.obj.enterScriptId = nextId;
       } else if (t.type === 'trig') {
@@ -148,14 +168,11 @@ export const Script = {
         if (state.scriptSuccess !== false) consumeItem(t.itemId);
       }
 
-      // 如果当前主线程执行完毕（未被 subScript 子脚本切换或退栈），将其置空以安全出栈
-      if (Script.activeThread === t) {
-        Script.activeThread = null;
-      }
+      Script.activeThread = null;
 
       // 跳过这里，不update，不然切换场景ID+setRolePos后的update会丢失背景，见鬼阴山场景69切换脚本16975
-      return;
     }
+    return true;
   },
 
   handleSceneSwitch() {
@@ -172,6 +189,8 @@ export const Script = {
   enterScene(targetSceneId) {
     // 步骤 1：重置剧情大图 ID 为无，恢复常规大地图场景
     state.currentFbpId = -1;
+    state.screenWave = 0;
+    state.waveProgression = 0;
 
     const scene = state.scenes[targetSceneId];
     if (!scene) {
@@ -449,6 +468,11 @@ export const Script = {
 
   // 步进所有 auto NPC 并更新屏幕画面
   async stepAutoAndUpdate() {
+    await Script.stepAutoScripts();
+    await Script.services.screen.update();
+  },
+
+  async stepAutoScripts() {
     // 步骤 1：遍历所有的 NPC 事件物体并单步执行其 auto 脚本 (传参由 o.thread 修正为 o)
     for (let i = state.startEventId + 1; i <= state.endEventId; i++) {
       const o = state.eventObjects[i];
@@ -462,9 +486,6 @@ export const Script = {
         o.autoScr = ret;
       }
     }
-
-    // 步骤 3：重绘整个画面
-    await Script.services.screen.update();
   }
 
 };

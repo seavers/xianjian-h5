@@ -8,7 +8,7 @@ const { Script } = await import('../js/engine/script.js');
 const { scriptCodes } = await import('../js/engine/command.js');
 
 const END = { code: 0x00 };
-let calls, answers, services;
+let calls, answers, services, heldKey;
 
 // 任何方法都只记录“名字 + 参数”；需要返回值时在 answers 里指定
 function recorder(prefix, extra = {}) {
@@ -22,13 +22,15 @@ function recorder(prefix, extra = {}) {
 
 beforeEach(() => {
   calls = [];
-  answers = {};
+  answers = { 'screen.canWalk': 0 };
+  heldKey = null;
   services = {
     screen: recorder('screen'),
     ui: { talk: recorder('talk', { isWaiting: false }), shop: recorder('shop'), confirm: recorder('confirm') },
     audio: recorder('audio'),
     clock: recorder('clock', { tick: 80 }),
     battle: recorder('battle', { enemies: [], players: [] }),
+    input: { take: () => heldKey },
     loadArchive: (slot, done) => { calls.push(['loadArchive', slot]); done(); }
   };
   Script.init(scriptCodes, services);
@@ -40,7 +42,8 @@ beforeEach(() => {
     currentMode: 'game', uiMode: 'operate', needToFadeIn: false, nextSceneId: -1, nextTriggerScriptObject: null,
     sceneId: 1, startEventId: 0, endEventId: 0, money: 100, ownItems: [], roles: [hero], party: [hero],
     scenes: [null, { sceneId: 1, mapId: 1 }, { sceneId: 2, mapId: 7, enterScriptId: 40, startEventId: 0, endEventId: 0 }],
-    eventObjects: [null], scriptLogs: []
+    eventObjects: [null], scriptLogs: [], followers: [], isPaused: false, mx: 10, my: 10, mhalf: 0, mapX: 320, mapY: 160,
+    shakeTime: 0, shakeLevel: 4, screenWave: 0, waveProgression: 0
   });
 });
 
@@ -139,7 +142,7 @@ test('战斗伤害只作用于存活敌人，阵亡时播放音效', async () =>
 test('读档指令：淡出后才读档，读完再淡入', async () => {
   Object.assign(state, { currentSaveSlot: 3, wNumMusic: 0, mx: 5, my: 6, mhalf: 0 });
   await run([row(0x4E), END]);
-  assert.deepEqual(names(), ['screen.fadeOut', 'loadArchive', 'screen.fadeIn', 'screen.update']);
+  assert.deepEqual(names(), ['screen.fadeOut', 'loadArchive', 'screen.update', 'screen.fadeIn']);
   assert.deepEqual([state.mapX, state.mapY], [160, 96]);
 });
 

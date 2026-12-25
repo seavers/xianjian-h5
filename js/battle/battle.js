@@ -152,7 +152,9 @@ export async function start(id, failScriptId, fleeScriptId) {
     targetEnemyIndex: 0
   });
   clearTempEffects();
-  loadBattleFields();
+  // 部分战场自带水波纹，战后恢复场景原来的
+  field.sceneWave = { screenWave: state.screenWave, waveProgression: state.waveProgression };
+  Object.assign(state, { screenWave: loadBattleFields()[state.battlefieldId]?.wScreenWave || 0, waveProgression: 0 });
   resetView(state.battlefieldId);
 
   // 初始化敌人
@@ -1631,6 +1633,7 @@ async function endBattle(result) {
 
   // 只清空战斗用到的画面层。不在这里淡入，因为许多战后脚本自己会淡入（如腐尸战斗 40653）
   field.running = false;
+  Object.assign(state, field.sceneWave);
   state.currentMode = 'game';
   state.uiMode = 'operate';
   state.contexts.talk.clearRect(0, 0, 320, 200);

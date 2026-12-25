@@ -186,29 +186,12 @@ export function jumpIfPlayerInParty(nameId, targetScriptId) {
   console.log(`[0x79 jumpIfPlayerInParty] 角色 nameId: ${nameId} 不在队伍中，不跳转`);
 }
 
-export function setFollower(r1, r2) {
-  state.party = state.party.filter(r => !r.isFollower);
-
-  const ids = [r1, r2].filter(r => r > 0);
-  state.nFollower = ids.length;
-
-  const leader = state.party[0] || state.roles[0];
-  for (let i = 0; i < ids.length; i++) {
-    const roleId = ids[i] - 1;
-    state.party.push({
-      type: 'role',
-      x: leader ? leader.x : 0,
-      y: leader ? leader.y : 0,
-      layer: leader ? leader.layer : 0,
-      tileId: 0,
-      frame: 0,
-      index: roleId,
-      count: 0,
-      isFollower: true
-    });
-  }
-
-  console.log(`[0x98 setFollower] 更新队伍跟随者，当前队伍全员 Index:`, state.party.map(r => r.index));
+// 参数是跟随者的形象编号，全为 0 表示不再跟随
+export function setFollower(...tileIds) {
+  const { x, y, dir = 0, layer } = state.party[0] || state.roles[0];
+  state.followers = tileIds.slice(0, 2).filter((tileId) => tileId > 0)
+    .map((tileId) => ({ type: 'role', tileId, x, y, dir, layer, frame: 0, count: 0 }));
+  console.log(`[0x98 setFollower] 跟随者形象:`, state.followers.map(({ tileId }) => tileId));
 }
 
 export function changeSceneMap(sceneId, targetMapId) {
@@ -233,14 +216,15 @@ export async function fadeToCurrentScene(_1, _2, _3, ctx) {
 }
 
 export function setPartySamePosition() {
-  if (state.party.length <= 1) {
+  const members = [...state.party, ...state.followers];
+  if (members.length <= 1) {
     console.log(`[0xA1 setPartySamePosition] 队伍中只有主角一人，无需重置位置`);
     return;
   }
 
   const leader = state.party[0] || state.roles[0];
-  for (let i = 1; i < state.party.length; i++) {
-    const role = state.party[i];
+  for (let i = 1; i < members.length; i++) {
+    const role = members[i];
     if (role) {
       role.x = leader.x;
       role.y = leader.y - 1;
@@ -252,7 +236,7 @@ export function setPartySamePosition() {
 
   // 步骤 1：重置移动历史轨迹，使其所有点都重合在主角当前坐标上，以实现跟随者重合且随移动逐渐走出
   state.roleHistory = [];
-  for (let i = 0; i <= state.party.length; i++) {
+  for (let i = 0; i <= members.length; i++) {
     state.roleHistory.push({
       x: leader.x,
       y: leader.y,
@@ -573,13 +557,11 @@ function loadFrameCount(obj) {
   }
 }
 
-export function replaceObject(stateVal) {
-  const obj = this;
-  if (obj) {
-    obj.state = stateVal;
-    console.log(`[0x6F replaceObject] 替换当前脚本实体状态为: ${stateVal}，并终结当前脚本线程`);
-  }
-  return 0xFFFF;
+// 指定物件处于 stateVal 状态时，当前物件也变成该状态，例如两扇门一起打开
+export function syncObjectState(objId, stateVal) {
+  const target = getEventObject(objId, this);
+  const value = intToShort(stateVal);
+  if (target && intToShort(target.state) === value) this.state = value;
 }
 
 export async function moveViewport(dx, dy, frameCount, ctx) {
@@ -641,14 +623,10 @@ export async function useNightPalette(_1, _2, _3, ctx) {
   ctx.screen.update();
 }
 
-export function setPalette(paletteId) {
-  // 步骤 1：更新全局状态的调色板 ID
+export function setPalette(paletteId, _2, _3, ctx) {
   state.paletteId = paletteId;
-
-  // // 步骤 2：若当前无需渐变淡入，则立即强制重绘底层大地图以生效新调色板
-  // if (!state.needToFadeIn) {
-  //   update(true);
-  // }
+  // 换调色板会让 0x8C 留下的纯色画面恢复；已淡出的画面仍等待淡入
+  if (!state.needToFadeIn) ctx.screen.resetFade();
 }
 
 export function setBattleResult(result, _2, _3, ctx) {
@@ -937,36 +915,23 @@ export async function stopCode(_1, _2, _3, ctx) {
   return {endFlag: true, nextScriptId: null};
 }
 
-export function changeScript(scriptId, counter, param3, ctx) {
-  if (counter == 0) {
-    // 这里必须得endFlag，否则药材童子那里会死循环，脚本ID：14733
-    return {endFlag: true, nextScriptId: scriptId};
-  }
-
-  const obj = this;
-
-  const countKey = ctx.type === 'auto' ? 'scriptIdleFrameCountAuto' : 'scriptIdleFrame';
-  if (!obj[countKey]) {
-    obj[countKey] = 0;
-  }
-
-  if (++obj[countKey] < counter) {
-    return {endFlag: true, nextScriptId: scriptId};
-  } else {
-    obj[countKey] = 0;
-
-    // execute next
-    return;
-  }
+// 0x02、0x03 的重复次数，每个物件各计各的，自动脚本与触发脚本也分开。次数用完后清零并返回 false
+function countDown(obj, times, ctx) {
+  const key = ctx.type === 'auto' ? 'scriptIdleFrameCountAuto' : 'scriptIdleFrame';
+  obj[key] = (obj[key] || 0) + 1;
+  if (obj[key] < times) return true;
+  obj[key] = 0;
+  return false;
 }
 
-export function gotoScript(scriptId, times) {
-  if(times > 0) {
-    state.gotoScriptTime = state.gotoScriptTime || 0;
-    if (++state.gotoScriptTime > times) {
-      return;
-    }
-  }
+export function changeScript(scriptId, times, _3, ctx) {
+  if (times > 0 && !countDown(this, times, ctx)) return;
+  // 这里必须得endFlag，否则药材童子那里会死循环，脚本ID：14733
+  return {endFlag: true, nextScriptId: scriptId};
+}
+
+export function gotoScript(scriptId, times, _3, ctx) {
+  if (times > 0 && !countDown(this, times, ctx)) return;
   return {gotoFlag: GOTO_SCRIPT, nextScriptId: scriptId};
 }
 
@@ -980,10 +945,12 @@ export async function subScript(scriptId, objId, _3, ctx) {
   await ctx.engine.runTriggerScript(scriptId, obj, 'sub');
 }
 
-export function randomScript(base, scriptId) {
-  if (Math.random() * 100 > base) {
-    return scriptId;
-  }
+// 有 (base - 1)% 的机会继续往下，否则跳转
+export function randomScript(base, scriptId, _3, ctx) {
+  if (Math.floor(Math.random() * 100) + 1 < base) return;
+  if (ctx.type !== 'auto') return scriptId;
+  // 自动脚本没有跳转目标时留在本条，下一帧再试；有则在同一帧内接着执行
+  return scriptId === 0 ? CIRCLE_SCRIPT : {gotoFlag: GOTO_SCRIPT, nextScriptId: scriptId};
 }
 
 export function jumpIfObjectState(objId, stateVal, targetScriptId) {
@@ -1945,8 +1912,10 @@ export function jumpIfPlayerNotPoisoned(targetScriptId) {
 }
 
 
-export function waveScreen(waveStrength, progression) {
-  console.log(`[0x71 waveScreen] (免做) 水波纹特效, 强度: ${waveStrength}, 进度: ${progression}`);
+// 水波纹强度，之后每帧增加 progression；强度为 0 时停止
+export function waveScreen(level, progression) {
+  state.screenWave = level;
+  state.waveProgression = intToShort(progression);
 }
 
 export function teleportOut(failScriptId, _2, _3, ctx) {
@@ -2018,30 +1987,10 @@ export function backupScreen() {
   console.log('[0xA6 backupScreen] 备份当前屏幕 Canvas 图像 (No-op)');
 }
 
-export function shakeScreen(delay, level) {
-  level = intToShort(level);
-  const shakeLevel = level === 0 ? 4 : level;
-  const shakeCount = delay === 0 ? 10 : delay; // 默认抖动 10 次
-  
-  let count = 0;
-  const mainCanvas = state.contexts.main?.back;
-  if (!mainCanvas) return;
-
-  const timer = setInterval(() => {
-    if (count >= shakeCount) {
-      clearInterval(timer);
-      mainCanvas.style.transform = 'none'; // 复位
-      return;
-    }
-
-    const shakeX = (Math.random() - 0.5) * shakeLevel * 2;
-    const shakeY = (Math.random() - 0.5) * shakeLevel * 2;
-    mainCanvas.style.transform = `translate(${shakeX}px, ${shakeY}px)`;
-
-    count++;
-  }, 50); // 每 50ms 抖动一次
-  
-  console.log(`[0x35 shakeScreen] 开始视口抖动, 持续次数: ${shakeCount}, 强度: ${shakeLevel}`);
+// 震屏 time 帧，每次重绘推进一帧；time 为 0 表示停止
+export function shakeScreen(time, level) {
+  state.shakeTime = time;
+  state.shakeLevel = level || 4;
 }
 
 export function setScriptSuccess() {
@@ -2110,13 +2059,15 @@ export async function loadLastSavedGame(_1, _2, _3, ctx) {
     ctx.audio.playMusic(musicNum, true, 1.0);
   }
 
-  // 4. 淡入屏幕并刷新渲染
+  // 4. 先画好存档里的场景再淡入，否则会闪出读档前的画面
+  ctx.screen.update(true);
   await ctx.screen.fadeIn();
-  await ctx.screen.update();
   
   console.log(`[0x4E loadLastSavedGame] 存档重载完成`);
 
-  return {endFlag: true}
+  // 放弃读档前的脚本，见 executeScript
+  ctx.engine.activeThread = null;
+  return {endFlag: true, nextScriptId: null};
 }
 
 export async function fadeToRed(_1, _2, _3, ctx) {
@@ -2519,9 +2470,8 @@ export async function enemyTransform(targetObjectId, _2, _3, ctx) {
   console.log(`[0x9F enemyTransform] 敌方变身, 目标 ID: ${targetObjectId}`);
 }
 
-export function fadeFromToColor(colorIndex, duration) {
-  // 步骤 1：全屏调色板颜色闪烁过渡，由于 H5 采用 Canvas 渲染，调色板变换在此做 No-op 免做 Mock
-  console.log(`[0x8C fadeFromToColor] (免做) 调色板颜色索引: ${colorIndex}, 持续帧数: ${duration}`);
+export async function fadeFromToColor(colorIndex, delay, isFrom, ctx) {
+  await ctx.screen.fadeColor(colorIndex, delay, isFrom !== 0);
 }
 
 export function showEndingAnimation() {
@@ -2709,7 +2659,7 @@ scriptCodes[0x24] = { func: setNpcAutoScr, desc: '开启NPC自主运动自动脚
 scriptCodes[0x25] = { func: setNpcTrigScr, desc: '配置NPC交互触发脚本' };
 scriptCodes[0x49] = { func: setObjectStatus, desc: '改变NPC活动生命状态' };
 scriptCodes[0x40] = { func: setTrigMode, desc: '设置NPC触发模式' };
-scriptCodes[0x6F] = { func: replaceObject, desc: '替换并终结脚本实体' };
+scriptCodes[0x6F] = { func: syncObjectState, desc: '与指定物件的状态同步' };
 scriptCodes[0x87] = { func: walkAtPlace, desc: '原地徘徊漫步' };
 
 scriptCodes[0x6C] = { func: npcWalk, desc: 'NPC平移偏移距离' };

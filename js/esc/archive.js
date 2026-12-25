@@ -273,20 +273,21 @@ export function saveArchive(slotId, callback) {
   const leader = state.party[0] || state.roles[0];
   view.setUint16(2, leader ? leader.x : 0, true); // wViewportX
   view.setUint16(4, leader ? leader.y : 0, true); // wViewportY
-  view.setUint16(6, state.party.length > 0 ? state.party.length - 1 : 0, true); // nPartyMember
+  const members = [...state.party, ...state.followers];
+  view.setUint16(6, members.length > 0 ? members.length - 1 : 0, true); // nPartyMember，跟随者排在最后，也计算在内
   view.setUint16(8, state.sceneId, true); // wNumScene
   view.setUint16(10, state.fNightPalette ? 0x180 : 0, true); // wPaletteOffset
   view.setUint16(12, leader ? leader.dir : 0, true); // wPartyDirection
   view.setUint16(14, getCurrentMusicNum() > 0 ? getCurrentMusicNum() : 0, true); // wNumMusic
   view.setUint16(16, 0, true); // wNumBattleMusic
   view.setUint16(18, state.battlefieldId || 0, true); // wNumBattleField
-  view.setUint16(20, 0, true); // wScreenWave
+  view.setUint16(20, state.screenWave, true); // wScreenWave
   view.setUint16(22, 2, true); // wBattleSpeed
   view.setUint16(24, state.collectValue, true); // wCollectValue
   view.setUint16(26, leader ? Math.floor(leader.layer / 8) : 0, true); // wLayer
   view.setUint16(28, state.chaseRange ?? 1, true); // wChaseRange
   view.setUint16(30, state.chasespeedChangeCycles || 0, true); // wChasespeedChangeCycles
-  view.setUint16(32, state.nFollower || 0, true); // nFollower
+  view.setUint16(32, state.followers.length, true); // nFollower
   view.setUint16(34, state.paletteId || 0, true); // rgwReserved2[0]
   view.setUint16(36, 0, true); // rgwReserved2[1]
   view.setUint16(38, 0, true); // rgwReserved2[2]
@@ -296,7 +297,7 @@ export function saveArchive(slotId, callback) {
 
   // 步骤 3.5：写入队伍成员信息 rgParty (offset 44)
   for (let i = 0; i < 5; i++) {
-    const role = state.party[i];
+    const role = members[i];
     const offsetParty = 44 + i * 10;
     if (role) {
       view.setUint16(offsetParty + 0, role.index, true); // wPlayerRole (0-based)
@@ -532,6 +533,7 @@ function parseSaveData(byteArray) {
   const dwCash = view.nextInt();
   
   const savedParty = [];
+  const savedFollowers = [];
   const partySize = nPartyMember + 1; // nPartyMember 实际为 wMaxPartyMemberIndex，所以全队人数为 +1
   for (let i = 0; i < 5; i++) {
     const wPlayerRole = view.nextShort();
@@ -545,17 +547,16 @@ function parseSaveData(byteArray) {
     if (i < partySize) {
       const isFollower = i >= (partySize - nFollower);
       if (isFollower) {
-        savedParty.push({
+        savedFollowers.push({
           type: 'role',
           x: rx,
           y: ry,
           layer: wLayer * 8,
-          tileId: wImageOffset,
+          tileId: wImageOffset || wPlayerRole + 1, // 早期存档没有记下形象，只有编号减一
           frame: wFrame,
           dir: wPartyDirection,
           index: wPlayerRole,
-          count: 0,
-          isFollower: true
+          count: 0
         });
       } else {
         let role = state.roles[wPlayerRole];
@@ -819,6 +820,7 @@ function parseSaveData(byteArray) {
   state.money = dwCash;
   state.ownItems = ownItems;
   state.party = savedParty;
+  state.followers = savedFollowers;
   state.mapX = wViewportX;
   state.mapY = wViewportY;
   state.mx = Math.floor(wViewportX / 32);
@@ -829,7 +831,7 @@ function parseSaveData(byteArray) {
   state.chaseRange = wChaseRange;
   state.collectValue = wCollectValue;
   state.chasespeedChangeCycles = wChasespeedChangeCycles;
-  state.nFollower = nFollower;
+  Object.assign(state, { screenWave: wScreenWave, waveProgression: 0, shakeTime: 0 });
   state.roleHistory = []; // 清空移动历史以便起步重新计算
   state.fNightPalette = (wPaletteOffset !== 0);
   state.paletteId = rgwReserved2_0;

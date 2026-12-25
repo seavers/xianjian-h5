@@ -1,8 +1,9 @@
 import * as Battle from '../battle/battle.js';
 import { state } from '../engine/state.js';
 import { Script } from '../engine/script.js';
-import { refreshRoleFrame, refreshWalkFrame, setRolePos, startEventTrig } from '../engine/actor.js';
-import { canWalk, update } from './draw.js';
+import { refreshRoleFrame, startEventTrig } from '../engine/actor.js';
+import { update } from './draw.js';
+import { heldDirection } from './heldDirection.js';
 import { ESC } from '../esc/esc.js';
 
 import { Talk } from './talk.js';
@@ -41,13 +42,28 @@ function convertKeyToInput(keyCode) {
   }
 }
 
+const DIRECTIONS = ['up', 'down', 'left', 'right'];
+
+// 玩家此刻能否控制主角行走
+const canControlParty = () => state.uiMode === 'operate' && state.currentMode === 'game' && !state.isPaused && !Script.isExec();
+
 // 按当前交互状态，把键盘按键交给对应的模块
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (ev) => {
     const input = convertKeyToInput(ev.keyCode);
     if (!input) return;
 
+    const isDirection = DIRECTIONS.includes(input);
+    // 按住 Cmd 等组合键时，系统不会通知方向键已松开，不能登记
+    if (isDirection && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+      heldDirection.press(input, !ev.repeat && canControlParty());
+    }
+
     if (state.uiMode === 'operate' && state.currentMode === 'game') {
+      if (isDirection) {
+        ev.preventDefault();
+        return;
+      }
       handleGameInput(input, ev);
       return;
     }
@@ -62,6 +78,14 @@ if (typeof document !== 'undefined') {
     }
     // 其余情况（'block'：动作结算、前置脚本执行等交互未就绪阶段）拦截全部输入
   });
+
+  document.addEventListener('keyup', (ev) => {
+    const input = convertKeyToInput(ev.keyCode);
+    if (input) heldDirection.release(input);
+  });
+
+  // 切走窗口后收不到松开按键的通知，回来时不能还在走
+  window.addEventListener('blur', () => heldDirection.releaseAll());
 }
 
 function handleGameInput(input, ev) {
@@ -76,16 +100,7 @@ function handleGameInput(input, ev) {
     return;
   }
 
-  // 步骤 3.5：如果当前禁用了队伍行走，除了交互外不响应方向键
-  if (state.canPartyWalk === false) {
-    if (['up', 'down', 'left', 'right'].includes(input)) {
-      ev.preventDefault();
-      return;
-    }
-  }
-
-  
-  // 步骤 4：常规移动和按键交互分发
+  // 步骤 4：按键交互分发；方向键见 heldDirection，由主循环推进行走
   switch (input) {
     // 步骤 1：特殊快捷键激活 ESC 系统模块
     case 'ESC': {
@@ -123,26 +138,6 @@ function handleGameInput(input, ev) {
       onBlank();
       break;
     }
-    case 'left': {
-      ev.preventDefault();
-      onLeft();
-      break;
-    }
-    case 'right': {
-      ev.preventDefault();
-      onRight();
-      break;
-    }
-    case 'up': {
-      ev.preventDefault();
-      onUp();
-      break;
-    }
-    case 'down': {
-      ev.preventDefault();
-      onDown();
-      break;
-    }
   }
 }
 
@@ -157,14 +152,40 @@ function toTapDirection({ clientX, clientY }) {
   return isTop ? 'up' : 'right';
 }
 
+let isTouchWalking = false; // 本次触摸是在控制行走，松手时不再当作点击
+
+function walkByTouch(touch) {
+  heldDirection.releaseAll();
+  heldDirection.press(toTapDirection(touch), true);
+}
+
 if (typeof document !== 'undefined') {
+  document.addEventListener('touchstart', (ev) => {
+    isTouchWalking = isGameTouch(ev) && canControlParty();
+    if (isTouchWalking) walkByTouch(ev.changedTouches[0]);
+  });
+
+  // 按住不放持续行走，手指移到另一块就换方向
   document.addEventListener('touchmove', (ev) => {
-    if (isGameTouch(ev)) ev.preventDefault();
+    if (!isGameTouch(ev)) return;
+    ev.preventDefault();
+    if (isTouchWalking) walkByTouch(ev.changedTouches[0]);
   }, { passive: false });
+
+  document.addEventListener('touchcancel', () => {
+    isTouchWalking = false;
+    heldDirection.releaseAll();
+  });
 
   document.addEventListener('touchend', (ev) => {
     if (!isGameTouch(ev)) return;
     ev.preventDefault();
+
+    if (isTouchWalking) {
+      isTouchWalking = false;
+      heldDirection.release(toTapDirection(ev.changedTouches[0]));
+      return;
+    }
 
     // 步骤 1：在剧情对话模式期间，点击屏幕任意区域交由 Talk 模块处理
     if (state.uiMode === 'talk') {
@@ -178,125 +199,8 @@ if (typeof document !== 'undefined') {
       screens.onTap(input);
     } else if (state.uiMode === 'operate' && state.currentMode === 'battle') {
       Battle.onInput(input);
-    } else if (state.uiMode === 'operate' && state.currentMode === 'game') {
-      handleGameInput(input, ev);
     }
   });
-}
-
-export function onLeft() {
-  let x = state.mx;
-  let y = state.my;
-  let half = state.mhalf;
-
-  if (half) {
-    half = 0;
-  } else {
-    x--;
-    y--;
-    half = 1;
-  }
-  if (state.party[0]) {
-    state.party[0].dir = 1;
-  }
-
-  onXY(x, y, half, 1);
-}
-
-export function onRight() {
-  let x = state.mx;
-  let y = state.my;
-  let half = state.mhalf;
-
-  if (!half) {
-    half = 1;
-  } else {
-    x++;
-    y++;
-    half = 0;
-  }
-  if (state.party[0]) {
-    state.party[0].dir = 3;
-  }
-
-  onXY(x, y, half, 3);
-}
-
-export function onUp() {
-  let x = state.mx;
-  let y = state.my;
-  let half = state.mhalf;
-
-  if (!half) {
-    y--;
-    half = 1;
-  } else {
-    x++;
-    half = 0;
-  }
-  if (state.party[0]) {
-    state.party[0].dir = 2;
-  }
-
-  onXY(x, y, half, 2);
-}
-
-export function onDown() {
-  let x = state.mx;
-  let y = state.my;
-  let half = state.mhalf;
-
-  if (!half) {
-    x--;
-    half = 1;
-  } else {
-    y++;
-    half = 0;
-  }
-  if (state.party[0]) {
-    state.party[0].dir = 0;
-  }
-
-  onXY(x, y, half, 0);
-}
-
-function onXY(x, y, half, dir) {
-  if (state.party[0]) {
-    refreshWalkFrame(state.party[0]);
-  }
-
-  // 0能走, 1不能走
-  if (canWalk(x, y, half) !== 0) {
-    return;
-  }
-
-  setRolePos(x, y, half);
-
-  const posX = x * 32 + half * 16;
-  const posY = y * 16 + half * 8;
-
-  for (let i = state.startEventId + 1; i <= state.endEventId; i++) {
-    const o = state.eventObjects[i];
-    if (!o || o.state <= 0 || o.nouse !== 0) continue;
-
-    const s = Math.abs(o.x - posX) + Math.abs(o.y - posY) * 2;
-
-    switch (o.trigMode) {
-      case 4: // 近距离触发，踩机关
-      case 5: // 中距离触发，主要是切换场景
-      case 6: // 远距离触发
-      case 7: // 远距离触发
-      case 8: // 最远距离触发
-        if (s < (o.trigMode - 4) * 32 + 16) {    
-          const leader = state.party[0] || state.roles[0];
-          if (leader) {
-            adjustDirectionsForTouchTrigger(leader, o);
-          }
-          startEventTrig(o);
-        }
-        break;
-    }
-  }
 }
 
 export function onBlank() {
@@ -376,30 +280,5 @@ function adjustDirectionsForSearchTrigger(leader, npc) {
   }
 
   // 步骤 4：强制刷新屏幕以使朝向变换生效
-  update(true);
-}
-
-// 走近触发 NPC 时，让 NPC 面向主角
-function adjustDirectionsForTouchTrigger(leader, npc) {
-  // 步骤 1：如果 NPC 本身没有任何移动朝向帧，则直接跳过朝向调整
-  if (!npc.frameWalkCount) {
-    return;
-  }
-
-  // 步骤 2：重置 NPC 帧为站立状态，并根据玩家与 NPC 的坐标相对偏移方向，调整 NPC 朝向使其面对玩家
-  npc.frame = 0;
-
-  const xOffset = leader.x - npc.x;
-  const yOffset = leader.y - npc.y;
-
-  if (xOffset > 0) {
-    npc.dir = (yOffset > 0) ? 3 : 2; // East (3) or North (2)
-  } else {
-    npc.dir = (yOffset > 0) ? 0 : 1; // South (0) or West (1)
-  }
-
-  refreshRoleFrame(npc);
-
-  // 步骤 3：强制刷新屏幕以使朝向变换生效
   update(true);
 }

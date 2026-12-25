@@ -1,4 +1,5 @@
 import { state } from '../engine/state.js';
+import { applyWave, stepShake } from './screenEffects.js';
 import { loadMap, loadGop, loadMgo, loadFon, u9s, u3s, loadFbp, loadMgoCount } from '../resources/pal.js';
 
 export const updateCount = [0, 0, 0];
@@ -9,6 +10,7 @@ let lastMapId = null;
 let lastMapX = null;
 let lastMapY = null;
 let lastNightPalette = null;
+let isWaved = false; // 当前背景带着波纹，下一帧要重画干净
 
 function drawImage(img, x, y, drawContext) {
   if (!img) return;
@@ -74,7 +76,7 @@ export function drawMapBack(forceUpdate) {
   if (!backCtx) return;
 
   // 1. 自动脏检查：如果镜头坐标、地图ID、调色板配置都未改变，跳过重绘背景
-  if (!forceUpdate &&
+  if (!forceUpdate && !isWaved &&
     state.mapId === lastMapId &&
     state.mapX === lastMapX &&
     state.mapY === lastMapY &&
@@ -129,6 +131,7 @@ export function drawMapBack(forceUpdate) {
   lastMapX = state.mapX;
   lastMapY = state.mapY;
   lastNightPalette = state.fNightPalette;
+  isWaved = applyWave(backCtx);
 }
 
 export function drawEventObject() {
@@ -146,6 +149,10 @@ export function drawEventObject() {
 export function drawMapFront() {
   const data = loadMap(state.mapId);
 
+  // 起波纹时，前景瓦片只补画会挡住人物的那些，其余随背景一起波动
+  const sprites = isWaved ? tiles.map(({ x, y, tile }) => ({ x, y, halfWidth: tile.width / 2, height: tile.height })) : [];
+  const coversSprite = (x, y) => sprites.some((s) => Math.abs(s.x - x) < s.halfWidth + 16 && y + 8 > s.y - s.height && y - 32 < s.y);
+
   const startY = Math.max(0, state.my - 7);
   const endY = Math.min(127, state.my + 7);
   const startX = Math.max(0, state.mx * 2 - 10);
@@ -161,6 +168,8 @@ export function drawMapFront() {
 
       const posX = 16 * x;
       const posY = 16 * y + (x % 2 === 0 ? 0 : 8);
+
+      if (isWaved && !coversSprite(posX, posY)) continue;
 
       if (zindex > 0) {
         const img = loadGop(state.mapId, tileId1);
@@ -218,7 +227,7 @@ function initRoleHistory(leader) {
   }
 
   // 填充从后往前的历史路径点，使每个跟随者默认位于身后相隔一格瓦片距离的位置
-  for (let i = 0; i <= state.party.length; i++) {
+  for (let i = 0; i <= state.party.length + state.followers.length; i++) {
     state.roleHistory.push({
       x: leader.x + dx * i * 32,
       y: leader.y + dy * i * 16,
@@ -274,7 +283,8 @@ function getFrameWalkCount(role) {
 
 export function drawRole() {
   const leader = state.party[0];
-  
+  const members = [...state.party, ...state.followers];
+
   // 步骤 1：记录并更新主角移动轨迹，用于跟随者平滑追踪运动
   if (leader) {
     const dist = state.roleHistory.length > 0
@@ -307,8 +317,8 @@ export function drawRole() {
   // 步骤 2：如果有跟随者，根据累计移动的 Y 像素距离从历史轨迹中获取其位置和状态
   if (leader) {
     const leaderWalkCount = getFrameWalkCount(leader) || 3;
-    for (let i = 1; i < state.party.length; i++) {
-      const follower = state.party[i];
+    for (let i = 1; i < members.length; i++) {
+      const follower = members[i];
       if (follower) {
         const targetDist = 16 * i; // 每个跟随者相隔 16 像素 Y 距离（即一格瓦片距离）
         const pos = getPositionAtDistance(state.roleHistory, targetDist);
@@ -332,8 +342,7 @@ export function drawRole() {
   }
 
   // 步骤 3：遍历队伍中的所有成员，加载其对应的 MGO 图像并加入渲染队列
-  for (let i = 0; i < state.party.length; i++) {
-    const role = state.party[i];
+  for (const role of members) {
     if (role) {
       const roleImg = loadMgo(role.tileId, role.frame);
       if (roleImg) {
@@ -442,6 +451,7 @@ export function renderScreen(refreshType) {
 
   // 步骤 4：根据大地图刷新标记，载入并局部更新大地图背景瓦片
   updateCount[0]++;
+  stepShake();
   drawMapBack(refreshType);
 
   // 步骤 5：如果当前有 FBP 背景图需要展示，直接在主屏幕绘制 FBP 图像，并跳过后续地图与实体绘制

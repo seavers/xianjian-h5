@@ -7,14 +7,16 @@ import { playSound } from '../resources/sound.js';
 import { clearWithEffect } from '../ui/clearWithEffect.js';
 import { Confirm } from '../ui/confirm.js';
 import { canWalk, checkNeedDraw, clearDrawToBlack, update } from '../ui/draw.js';
-import { fadeIn, fadeOut, fadeScreenToRed } from '../ui/fade.js';
+import { fadeColor, fadeIn, fadeOut, fadeScreenToRed, resetFade } from '../ui/fade.js';
+import { heldDirection } from '../ui/heldDirection.js';
 import { Shop } from '../ui/shop.js';
 import { Talk } from '../ui/talk.js';
 import { clock } from './clock.js';
 import { playRng } from './rng.js';
 
 export const services = {
-  screen: { update, canWalk, checkNeedDraw, clearToBlack: clearDrawToBlack, clearWithEffect, fadeIn, fadeOut, fadeToRed: fadeScreenToRed, playRng },
+  screen: { update, canWalk, checkNeedDraw, clearToBlack: clearDrawToBlack, clearWithEffect, fadeIn, fadeOut, fadeColor, resetFade, fadeToRed: fadeScreenToRed, playRng },
+  input: heldDirection,
   ui: { talk: Talk, shop: Shop, confirm: Confirm },
   audio: { playMusic, stopMusic, playSound },
   clock,

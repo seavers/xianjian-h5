@@ -84,8 +84,14 @@ export const state = {
   // 灵葫里收集的妖怪点数，用来炼丹（0x33、0x34）
   collectValue: 0,
 
-  // 跟随者数量
-  nFollower: 0,
+  // 跟随者（0x98）：只跟着走，不参战，也不出现在菜单里
+  followers: [],
+
+  // 震屏剩余帧数与幅度（0x35），水波纹强度与每帧变化量（0x71），见 ui/screenEffects.js
+  shakeTime: 0,
+  shakeLevel: 4,
+  screenWave: 0,
+  waveProgression: 0,
 
   // 变速齿轮帧数控制（原本为 core-timer.js 中的 frameCount）
   frameCount: 6,

@@ -2,6 +2,7 @@
 import { state } from '../engine/state.js';
 import { loadFbp, loadPal, loadPic, loadWord } from '../resources/pal.js';
 import { UI } from '../ui/panel.js';
+import { applyWave, stepShake } from '../ui/screenEffects.js';
 import { loadSpriteFrame } from './battleData.js';
 import { enemies, field, players } from './field.js';
 
@@ -114,6 +115,8 @@ export function draw() {
   if (images.background) {
     backCtx.drawImage(images.background, 0, 0);
   }
+  applyWave(backCtx);
+  stepShake();
 
   mainCtx.clearRect(0, 0, 320, 200);
   battleCtx.clearRect(0, 0, 320, 200);
