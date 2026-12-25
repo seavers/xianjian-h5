@@ -8,7 +8,7 @@ import { UI } from '../ui/panel.js';
 import { deyj } from '../utils/deyj.js';
 import { intToShort } from '../utils/number.js';
 import { sleep } from '../utils/timer.js';
-import { loadSpriteFrame, loadWeaponFlash } from './battleData.js';
+import { loadChantAura, loadSpriteFrame, loadWeaponFlash } from './battleData.js';
 import { captureScene, draw, drawWordToCtx, setActiveEffects, setFade, setSummon } from './battleView.js';
 import { enemies, field, players } from './field.js';
 
@@ -138,8 +138,7 @@ export async function playCoopReady(contributors) {
   });
 }
 
-// 施法前摇：前倾、全队发光、出手（还原自 sdlpal 的 0x92 指令）
-// 召唤神将时发光属于召唤动画，这里只前倾与吟唱
+// 施法前摇：前倾、吟唱时指尖或杖头闪光、出手。召唤神将时没有闪光，随后由召唤动画让全队发亮
 export async function showPlayerPreMagicAnim(playerIndex, isSummoning = false) {
   const player = players[playerIndex];
   if (!field.running || !player) return;
@@ -155,16 +154,27 @@ export async function showPlayerPreMagicAnim(playerIndex, isSummoning = false) {
   playSoundIfAny(player.magicSound);
   draw();
   if (isSummoning) return;
-  for (let i = 0; i < 5; i++) {
-    players.forEach((p) => {
-      if (p.hp > 0) p.filter = `brightness(${1.0 + i * 0.25}) saturate(${1.0 + i * 0.15})`;
-    });
-    await drawAndWait(80);
+  const { spriteData, firstFrame } = loadChantAura(player.spriteNum);
+  for (let i = 0; i < 10 && field.running; i++) {
+    setActiveEffects([{ spriteData, frameIndex: firstFrame + i, x: player.x, y: player.y }]);
+    await drawAndWait(FRAME_TIME);
   }
-
-  players.forEach((p) => { delete p.filter; });
+  setActiveEffects([]);
   player.currentFrame = POSE.cast;
   await drawAndWait(80);
+}
+
+// 施法前摇后全队发亮，再渐变成 refresh 之后的样子
+export async function playPartyGlow(playerIndex, refresh) {
+  await showPlayerPreMagicAnim(playerIndex);
+  for (let i = 0; i < 5; i++) {
+    players.forEach((player) => { player.filter = `brightness(${1 + i * 0.25}) saturate(${1 + i * 0.15})`; });
+    await drawAndWait(FRAME_TIME);
+  }
+  await crossFade(() => {
+    players.forEach((player) => { delete player.filter; });
+    refresh();
+  });
 }
 
 // 全队跑出画面

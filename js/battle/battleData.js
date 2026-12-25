@@ -154,11 +154,20 @@ export function loadSpriteFrame(spriteData, frameIndex) {
   return createRleImage(frameData);
 }
 
-// 刀光贴图（data.mkf #10）与各战斗造型使用的刀光（data.mkf #11，每个造型两个编号：施法、普通攻击）
-// 每种刀光三帧，返回贴图与第一帧的帧号
+// 刀光与施法闪光的贴图（data.mkf #10）：先是每种 3 帧的刀光，第 15 帧起是每种 10 帧的施法闪光
+// 各战斗造型使用哪一种见 data.mkf #11，每个造型两个编号：施法闪光、刀光。返回贴图与第一帧的帧号
+const loadFighterEffect = (battleSprite, column) => ({
+  spriteData: loadMkf('data.mkf', 10), index: loadMkf('data.mkf', 11).getShort(battleSprite * 4 + column * 2)
+});
+
+export function loadChantAura(battleSprite) {
+  const { spriteData, index } = loadFighterEffect(battleSprite, 0);
+  return { spriteData, firstFrame: 15 + index * 10 };
+}
+
 export function loadWeaponFlash(battleSprite) {
-  const firstFrame = loadMkf('data.mkf', 11).getShort(battleSprite * 4 + 2) * 3;
-  return { spriteData: loadMkf('data.mkf', 10), firstFrame };
+  const { spriteData, index } = loadFighterEffect(battleSprite, 1);
+  return { spriteData, firstFrame: index * 3 };
 }
 
 // 步骤 5：解析法术属性表（data.mkf #4）

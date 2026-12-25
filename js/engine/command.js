@@ -847,17 +847,9 @@ export async function fadeInScene(speed, _2, _3, ctx) {
   await ctx.screen.fadeIn();
 }
 
-export async function showPlayerPreMagicAnim(playerIndex, _2, _3, ctx) {
-  // 步骤 1：输出详细调试日志以供追踪施法动作
-  console.log(`[0x92 showPlayerPreMagicAnim] 播放主角施法前摇发光动画, 玩家索引: ${playerIndex}`);
-
-  // 步骤 2：若当前并非处于战斗中，该指令则为空操作，直接跳过以契合原版行为
-  if (state.currentMode === 'battle') {
-    // 步骤 3：原版参数中，1 代表第一个玩家（即 1-indexed），故此处减 1 转换为 0-indexed 传入
-    if (playerIndex > 0) {
-      await ctx.battle.showPlayerPreMagicAnim(playerIndex - 1);
-    }
-  }
+// 战斗中由第 playerNumber 名队员（从 1 起，0 表示没有人）施法，全队发亮；不在战斗中时什么也不做
+export async function playPartyGlow(playerNumber, _2, _3, ctx) {
+  if (state.currentMode === 'battle') await ctx.battle.playPartyGlow(playerNumber - 1);
 }
 
 export async function fadeScreen(speed, _2, _3, ctx) {
@@ -2750,7 +2742,7 @@ scriptCodes[0x8D] = { func: increasePlayerLevel, desc: '直升角色等级' };
 scriptCodes[0x8F] = { func: halveMoney, desc: '金钱数值减半' };
 scriptCodes[0x90] = { func: setObjectScript, desc: '设置事件物体脚本或属性数据' };
 scriptCodes[0x91] = { func: jumpIfEnemyNotFirstOfSameKind, desc: '同类非首位敌人跳转' };
-scriptCodes[0x92] = { func: showPlayerPreMagicAnim, desc: '播放主角施法前摇发光动画' };
+scriptCodes[0x92] = { func: playPartyGlow, desc: '战斗中播放施法动作并让全队发亮' };
 scriptCodes[0x94] = { func: jumpIfObjectState, desc: '若NPC状态满足条件则跳转' };
 scriptCodes[0x95] = { func: jumpIfCurrentSceneEquals, desc: '若当前场景ID等于特定值则跳转' };
 scriptCodes[0x96] = { func: showEndingAnimation, desc: '播放结局动画' };

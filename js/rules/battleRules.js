@@ -21,9 +21,9 @@ export const canControl = (hp, status) => hp > 0 && !isDisabled(status);
 // 濒死：体力不足两成，且不到 100
 export const isDying = ({ hp, maxHp }) => hp < Math.min(100, Math.floor(maxHp / 5));
 
-// 可参与合击：在 canControl 的基础上还不能被封
-export function canCooperate(hp, status) {
-  return canControl(hp, status) && !hasStatus(status, STATUS.silence);
+// 可参与合击：在 canControl 的基础上，还不能濒死、被封或是傀儡
+export function canCooperate({ hp, maxHp, status }) {
+  return canControl(hp, status) && !isDying({ hp, maxHp }) && !hasStatus(status, STATUS.silence) && !hasStatus(status, STATUS.puppet);
 }
 
 // 不能自己选择时预先安排普通攻击，到出手时恢复了就照常出手；可以自由选择时返回 null

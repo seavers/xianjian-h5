@@ -187,7 +187,11 @@ test('敌方仙术：防御与真元护体各减半，自动防御使除数加�
 
 test('异常状态决定能否操作与合击', () => {
   assert.equal(rules.canControl(100, { [STATUS.silence]: 1 }), true);
-  assert.equal(rules.canCooperate(100, { [STATUS.silence]: 1 }), false);
+  const canCooperate = (hp, status) => rules.canCooperate({ hp, maxHp: 400, status });
+  assert.equal(canCooperate(80, {}), true);
+  assert.equal(canCooperate(79, {}), false, '体力不足两成为濒死');
+  assert.equal(canCooperate(400, { [STATUS.silence]: 1 }), false);
+  assert.equal(canCooperate(400, { [STATUS.puppet]: 1 }), false);
   assert.equal(rules.canControl(100, { [STATUS.sleep]: 1 }), false);
   assert.deepEqual(rules.getForcedAction(100, { [STATUS.paralyzed]: 1 }), { type: 'attack', target: 0 });
   assert.equal(rules.getForcedAction(100, undefined), null);

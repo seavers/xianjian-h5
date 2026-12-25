@@ -25,7 +25,7 @@ import { intToShort } from '../utils/number.js';
 import { sleep } from '../utils/timer.js';
 import {
   blowEnemies, currentMagicEffect, playApproach, playBlocked, playConfusedLunge, playCoopReady, playEnemiesEscape, playEnemyChant,
-  dismissSummon, playAllySlash, playEnemyFlash, playEnemyLunge, playEnemySpread, playEnemyWindup, playEscapeFailure, playGuard, playMagicEffect, playPartyEscape,
+  dismissSummon, playAllySlash, playEnemyFlash, playEnemyLunge, playEnemySpread, playEnemyWindup, playEscapeFailure, playGuard, playMagicEffect, playPartyEscape, playPartyGlow as animatePartyGlow,
   playRecoil, playSlash, playSoundIfAny, playSummon, playSweep, playUseItem, restorePlayerFrame, showGuard, showPlayerPreMagicAnim
 } from './battleAnim.js';
 import { loadBattleFields, loadEnemySlots, loadLevelUpMagics } from './battleData.js';
@@ -36,7 +36,7 @@ import { settleVictory } from './victory.js';
 import { confirmPanel, showVictory } from './victoryView.js';
 
 // 剧情指令经 ctx.battle 使用的其余功能
-export { addDamagePopup, blowEnemies, draw, enemies, playMagicEffect, players, restorePlayerFrame, showPlayerPreMagicAnim };
+export { addDamagePopup, blowEnemies, draw, enemies, playMagicEffect, players, restorePlayerFrame };
 export { showStealResult } from './victoryView.js';
 
 // 站位坐标配置 (1人, 2人, 3人)
@@ -65,7 +65,8 @@ let battleResult = RESULT.undecided;
 
 const getStatus = (player) => state.roles[player.index]?.status;
 const isControllable = (player) => canControl(player.hp, getStatus(player));
-const isHealthy = (player) => canCooperate(player.hp, getStatus(player));
+const getCondition = (player) => ({ hp: player.hp, maxHp: player.maxHp, status: getStatus(player) });
+const isHealthy = (player) => canCooperate(getCondition(player));
 const canUseOnFallen = (itemId) => canTargetFallen(itemId, state);
 const getBattlefield = () => state.battleFields?.[state.battlefieldId || 0];
 
@@ -79,6 +80,9 @@ function getMagic(magicId) {
 const canCast = (player, magic) => player.mp >= magic.wCostMP && !hasStatus(getStatus(player), STATUS.silence);
 // 对己方使用的仙术：出手更快，被封时改为防御。以道具表中“可对敌使用”的标志为准
 const isSupportMagic = (magicId) => (state.items[magicId].flags & 8) === 0;
+
+// 0x92：剧情中为全队施法，之前的脚本已经复活或治疗了队员，发亮之后才显现出来
+export const playPartyGlow = (playerIndex) => animatePartyGlow(playerIndex, syncPlayers);
 
 // 脚本只修改角色数据，执行后同步回战斗成员
 function syncPlayers() {
@@ -1076,7 +1080,6 @@ async function runActionPhase() {
   if (!checkBattleEnd()) await beginNextTurn();
 }
 
-const getCondition = (player) => ({ hp: player.hp, maxHp: player.maxHp, status: getStatus(player) });
 const isSupportAction = (action) => action?.type === 'magic' && isSupportMagic(action.magicId);
 
 async function beginNextTurn() {

@@ -336,6 +336,48 @@ test('召唤时神将代替全队出场，结算后离场，全队归位', async
   await finish(result);
 });
 
+test('濒死的队员不能参与合击：菜单拒绝，体力恢复后可用', async () => {
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  players[1].hp = roleOf(1).hp = 99;
+  battle.onInput('right');
+  battle.onInput('blank');
+  assert.equal(field.menuState, 'main');
+  players[1].hp = roleOf(1).hp = 100;
+  battle.onInput('right');
+  battle.onInput('blank');
+  assert.equal(field.menuState, 'coop_target');
+  await finish(result);
+});
+
+// 施法闪光与队员的底边中点重合，叠在其上；返回每次画闪光时的位置
+const findAuras = (frames, size) => frames.flatMap((frame) => frame.filter((image, i) =>
+  image.size === size && frame.slice(0, i).some(({ x, y }) => x === image.x && y === image.y))).map(({ x, y }) => `${x},${y}`);
+
+test('施法时只有施法者身上有闪光，召唤时没有', async () => {
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  const getAuras = async (magicId) => findAuras(await recordFrames(() => cast(magicId)), '57x66');
+
+  const auras = await getAuras(MAGIC.windStorm);
+  assert.ok(auras.length >= 10);
+  assert.deepEqual([...new Set(auras)], [`${players[0].x - 10},${players[0].y - 4}`]);
+  assert.deepEqual(await getAuras(MAGIC.warGod), []);
+  await finish(result);
+});
+
+test('0x92：施法后全队发亮，再复位', async () => {
+  const { result } = await begin(TEAM);
+  const before = players.map(({ x, y, currentFrame }) => [x, y, currentFrame]);
+  roleOf(0).hp = 50; // 脚本改了体力，战斗成员在发亮之后才更新
+  const auras = findAuras(await recordFrames(() => scriptCodes[0x92].func(2, 0, 0, { battle })), '56x69');
+  assert.ok(auras.length >= 10, '第二名队员的施法闪光');
+  before[0][2] = 1; // 濒死的姿势
+  assert.deepEqual(players.map(({ x, y, currentFrame }) => [x, y, currentFrame]), before);
+  assert.ok(players.every(({ filter }) => filter === undefined));
+  await finish(result);
+});
+
 test('战斗造型随武器改变，变身优先于武器', async () => {
   const role = roleOf(0);
   const { equipments } = role;
