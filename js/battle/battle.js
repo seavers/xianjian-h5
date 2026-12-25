@@ -9,6 +9,8 @@ import { checkAndFadeOut, fadeIn, fadeOut } from '../ui/fade.js';
 import { update } from '../ui/draw.js';
 import { Script } from '../engine/script.js';
 import { UI } from '../ui/panel.js';
+import { COLOR_RED } from '../ui/colors.js';
+import { Talk } from '../ui/talk.js';
 import { ESC } from '../esc/esc.js';
 import { UseItemMenu } from '../ui/useItemMenu.js';
 import { intToShort } from '../utils/number.js';
@@ -338,8 +340,8 @@ function startBattleClock() {
   });
 
   // 如果处于对话按键等待挂起状态，同步更新对话框的闪烁箭头动画
-  if (window.Talk && window.Talk.isWaiting) {
-    window.Talk.tickArrow();
+  if (Talk.isWaiting) {
+    Talk.tickArrow();
   }
 
   // 刷新绘制
@@ -3733,6 +3735,69 @@ export function waitWinSpace() {
   return new Promise((resolve) => {
     winSpaceResolve = resolve;
   });
+}
+
+// 偷窃成功后显示“获得某物”或“获得若干文钱”，等待按键确认
+export async function showStealResult({ cashAmount, itemId }) {
+  const talkCtx = state.contexts.talk;
+  if (talkCtx) {
+    const getWordLen = (wordId) => {
+      const word = state.words[wordId];
+      let len = 0;
+      if (word) {
+        for (let k = 0; k < word.length / 2; k++) {
+          if (word.getShort(k * 2) !== 0x2020) {
+            len++;
+          }
+        }
+      }
+      return len || 2;
+    };
+
+    let totalLen = 0;
+    let boxX = 0;
+    let boxY = 0;
+
+    if (cashAmount > 0) {
+      const w1 = 2; // “获得”
+      const w2 = 2; // 空格
+      const w3 = 3; // 数字宽
+      const w4 = 2; // “文钱”
+      totalLen = w1 + w2 + w3 + w4;
+
+      boxX = 65 - (totalLen - 10) * 8;
+
+      UI.drawSingleLineBox(boxX, 105, totalLen, talkCtx);
+
+      // 绘制文字：“获得” (30) + 金额 + “文钱” (10)
+      drawWordToCtx(talkCtx, 30, boxX + 10, 115);
+      drawWinNumber(talkCtx, cashAmount, boxX + 10 + (w1 + w2 + w3) * 16 - 2, 119, w3, 'right', 'yellow');
+      drawWordToCtx(talkCtx, 10, boxX + 10 + (w1 + w2 + w3) * 16, 115);
+    } else {
+      const w1 = 2; // “获得”
+      const w2 = 2; // 空格
+      const w3 = getWordLen(itemId);
+      totalLen = w1 + w2 + w3;
+
+      boxX = 65 - (totalLen - 10) * 8;
+      boxY = 25;
+
+      UI.drawSingleLineBox(boxX, boxY, totalLen + 1, talkCtx);
+
+      // 绘制文字：“获得” (30) + 物品名称 (itemId)
+      drawWordToCtx(talkCtx, 34, boxX + 10, boxY + 10);
+      drawWordToCtx(talkCtx, itemId, boxX + 10 + (w1 + w2) * 16, boxY + 10, COLOR_RED);
+    }
+
+    // 临时开启按键控制
+    const prevUiMode = state.uiMode;
+    state.uiMode = 'operate';
+
+    await waitWinSpace();
+
+    state.uiMode = prevUiMode;
+    talkCtx.clearRect(0, 0, talkCtx.canvas.width, talkCtx.canvas.height);
+  }
 }
 
 export function addDamagePopup(actor, value, isPlayer) {

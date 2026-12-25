@@ -87,13 +87,3 @@ export async function fadeScreenToRed() {
   await startFadeTransition('fadeOut', '255, 0, 0');
   state.needToFadeIn = true;
 }
-
-export async function clearFade() {
-  state.fadeAlpha = 0;
-  state.needToFadeIn = false;
-  state.isPaused = false;
-}
-
-export async function fadeEffect() {
-
-}

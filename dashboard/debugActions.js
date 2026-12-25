@@ -13,8 +13,8 @@ export function initDebugActions() {
     }
 
     const newTickTime = Math.round(900 / fps);
-    const appModule = await import('../js/app.js');
-    appModule.setTickTime(newTickTime);
+    const { clock } = await import('../js/engine/clock.js');
+    clock.tick = newTickTime;
   }
 
   // 步骤 2：提供常用作弊动作，方便快速构造调试状态。
@@ -56,7 +56,7 @@ export function initDebugActions() {
 
     loadArchive(resolvedSlotId, async () => {
       const [{ setRolePos }, { update }] = await Promise.all([
-        import('../js/engine/command.js'),
+        import('../js/engine/actor.js'),
         import('../js/ui/draw.js')
       ]);
 

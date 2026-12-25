@@ -2,7 +2,8 @@ import { state } from '../engine/state.js';
 import { loadFbp, loadPic, loadRgm, loadBall, loadWord } from '../resources/pal.js';
 import { UI, PanelFactory } from '../ui/panel.js';
 import { Script } from '../engine/script.js';
-import { toggleScene, setRolePos, equipItem } from '../engine/command.js';
+import { equipItem } from '../engine/command.js';
+import { setRolePos } from '../engine/actor.js';
 import { getRoleStats, getEquipPart } from '../rules/roleStats.js';
 import { update } from '../ui/draw.js';
 import { loadArchive, saveArchive } from './archive.js';
@@ -185,7 +186,7 @@ export const ESC = {
         } else if (startupPanel.value === 0) {
           await fadeOut();
           enterGame();
-          toggleScene(1);
+          Script.toggleScene(1);
         } else {
           ESC.onLoadGameMenu(enterGame);
         }

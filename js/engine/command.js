@@ -1,36 +1,20 @@
+// 剧情脚本的全部指令。
+//
+// 每条指令的写法：function 指令名(参数1, 参数2, 参数3, ctx)，this 是触发脚本的角色、NPC 或物品。
+// 指令只直接使用状态、规则与资源数据；画面、界面、音频、时钟、战斗一律经 ctx 调用（见 context.js）。
 import { state } from './state.js';
-import { Shop } from '../ui/shop.js';
-import { Confirm } from '../ui/confirm.js';
-import { CIRCLE_SCRIPT, GOTO_SCRIPT, REPLACE_ENTRY, RESET_SCRIPT, Script } from './script.js';
+import { CIRCLE_SCRIPT, GOTO_SCRIPT, REPLACE_ENTRY, RESET_SCRIPT } from './scriptSignals.js';
+import { refreshRoleFrame, refreshWalkFrame, setRolePos, startEventTrig } from './actor.js';
 import { Npc } from './anim.js';
-import { loadMgoCount, loadMap, loadFbp } from '../resources/pal.js';
-import { deyj } from '../utils/deyj.js';
-import { loadEnemies, loadEnemyPos } from '../battle/battleData.js';
-import { update, canWalk, clearDrawToBlack, checkNeedDraw } from '../ui/draw.js';
-import { fadeEffect, fadeIn, fadeOut, fadeScreenToRed } from '../ui/fade.js';
-import { intToShort } from '../utils/number.js';
 import { getRoleAttr, setRoleAttr } from './role.js';
 import { getRoleStats } from '../rules/roleStats.js';
-import { loadArchive } from '../esc/archive.js';
-import { playRng } from './rng.js';
-import { playMusic, stopMusic as stopBgMusic } from '../resources/music.js';
-import { playSound } from '../resources/sound.js';
-import { TICK_TIME } from '../app.js';
-import { clearWithEffect } from '../ui/clearWithEffect.js';
-import { enemies, players, addDamagePopup, draw, drawWordToCtx, drawWinNumber, restorePlayerFrame, waitWinSpace, playMagicEffect, refreshPlayerSprite } from '../battle/battle.js';
+import { loadMgoCount, loadMap, loadFbp } from '../resources/pal.js';
 import { loadMkf } from '../resources/loader.js';
-import { Talk } from '../ui/talk.js';
-import { UI } from '../ui/panel.js';
-import { COLOR_RED } from '../ui/colors.js';
+import { loadEnemies, loadEnemyPos } from '../battle/battleData.js';
+import { deyj } from '../utils/deyj.js';
+import { intToShort } from '../utils/number.js';
 
 const big5Decoder = new TextDecoder('big5');
-
-export function setRolePos(sx, sy, shalf) {
-  state.mx = sx;
-  state.my = sy;
-  state.mhalf = shalf;
-  calcMap();
-}
 
 export function setRoleTile(roleId, tileId, bool) {
   if (state.roles[roleId]) {
@@ -57,85 +41,12 @@ export function setTeamDir(dir, frame, partyIndex) {
   }
 }
 
-export function calcMap() {
-  state.mapX = state.mx * 32 + state.mhalf * 16; // mhalf 则加一半
-  state.mapY = state.my * 16 + state.mhalf * 8;
-
-  const leader = state.party[0] || state.roles[0];
-  if (leader) {
-    leader.x = state.mapX;
-    leader.y = state.mapY;
-  }
-}
-
-export function getFrameWalkCount(role) {
-  return role.frameWalkCount || 0;
-}
-
-function refreshRoleFrame(role) {
-  const frameWalkCount = getFrameWalkCount(role);
-  
-  // 比如开局的送酒，这个酒本身就没有walkCount，直接返回
-  if (frameWalkCount <= 0) {
-    return;
-  }
-
-  let frame = role.frame % frameWalkCount;
-  
-  switch (role.dir) {
-    case 0: // down
-      frame += 0 * frameWalkCount;
-      break;
-    case 1: // left
-      frame += 1 * frameWalkCount;
-      break;
-    case 2: // up
-      frame += 2 * frameWalkCount;
-      break;
-    case 3: // right
-      frame += 3 * frameWalkCount;
-      break;
-  }
-
-  role.frame = frame;
-}
-
-export function refreshWalkFrame(role) {
-  const frameWalkCount = getFrameWalkCount(role);
-
-  // 比如开局移动的地板就是 frameWalkCount == 0
-  if (frameWalkCount <= 0) {
-    if (role.baseFrame) {
-      role.count = role.count ?? -1; // 默认为 -1
-      role.count++;
-
-      role.frame = role.baseFrame + (role.count % 4);
-    }
-    return;
-  }
-
-  role.count = role.count ?? -1; // 默认为 -1
-  role.count++;
-  
-  if (frameWalkCount == 2) {
-    role.frame = 0;
-  } else if (frameWalkCount == 2) {
-    role.frame = role.count % 2;
-  } else if (frameWalkCount == 3) {
-    role.frame = [0, 1, 0, 2][role.count % 4];
-  } else if (frameWalkCount > 3) {
-    role.frame = role.count % frameWalkCount;
-  }
-  refreshRoleFrame(role);
-}
-
-export async function roleWalk(sx, sy, shalf, context) {
+export async function roleWalk(sx, sy, shalf, ctx) {
   state.mx = sx;
   state.my = sy;
   state.mhalf = shalf;
-  return await stepAction(context, () => Npc.animTeam(state.party[0] || state.roles[0], sx, sy, shalf, 4));
+  return await stepAction(ctx, () => Npc.animTeam(state.party[0] || state.roles[0], sx, sy, shalf, 4));
 }
-
 
 
 export function setRoleGroup(r1, r2, r3) {
@@ -218,7 +129,7 @@ export function jumpIfNotInZone(targetObjectId, zone, failScriptId) {
   console.log(`[0x83 jumpIfNotInZone] 目标事件物体 ID ${targetObjectId} 曼哈顿距离为 ${distance}，在限制 ${limit} 内，不跳转`);
 }
 
-export function placeItemUsedAsObject(targetObjectId, stateVal, failScriptId) {
+export function placeItemUsedAsObject(targetObjectId, stateVal, failScriptId, ctx) {
   const pCurrent = getEventObject(targetObjectId, this);
   if (!pCurrent) return;
 
@@ -240,7 +151,7 @@ export function placeItemUsedAsObject(targetObjectId, stateVal, failScriptId) {
   const txTile = Math.floor(tx / 32);
   const tyTile = Math.floor(ty / 16);
 
-  if (canWalk(txTile, tyTile, thalf) !== 0) {
+  if (ctx.screen.canWalk(txTile, tyTile, thalf) !== 0) {
     console.log(`[0x84 placeItemUsedAsObject] 主角前方 (瓦片: ${txTile}, ${tyTile}, half: ${thalf}) 存在障碍物，不能放置，跳转至脚本: ${failScriptId}`);
     return failScriptId;
   }
@@ -314,10 +225,10 @@ export function changeSceneMap(sceneId, targetMapId) {
   }
 }
 
-export async function fadeToCurrentScene() {
+export async function fadeToCurrentScene(_1, _2, _3, ctx) {
   console.log(`[0x9B fadeToCurrentScene] 执行渐变淡入当前场景`);
-  await fadeIn();
-  await update();
+  await ctx.screen.fadeIn();
+  await ctx.screen.update();
 }
 
 export function setPartySamePosition() {
@@ -429,13 +340,6 @@ export function setMultipleObjectStatus(startObjId, endObjId, stateVal) {
   console.log(`[0x9A setMultipleObjectStatus] 批量设定 NPC 活动生命状态: 区间 [${startObjId}, ${endObjId}], 状态值: ${stateVal}`);
 }
 
-export function startEventTrig(obj) {
-  // 步骤 1：仅设置下一次需要触发的 trigger 脚本信息，在下一 tick 的中央主循环中安全执行
-  // 这里只设置触发对象，因为 trigScr 可能在这里之后被修改，参考酒剑仙讨酒脚本39661
-  state.nextTriggerScriptObject = obj;
-  console.log('开启Npc触发脚本', obj.id, obj.type, obj.mgoId, obj.trigSrc, obj);
-}
-
 export function setTrigMode(objId, trigMode) {
   const obj = getEventObject(objId, this);
   if (!obj) return;
@@ -521,56 +425,6 @@ export function setNpcDir(dir, frame) {
   }
 }
 
-export function adjustDirectionsForSearchTrigger(leader, npc) {
-  // 步骤 1：判断 NPC 是否有可转向的朝向（若其帧数不足或处于特殊动作播放状态，则跳过转向）
-  if (!(npc.frameWalkCount * 4 > npc.frame)) {
-    return;
-  }
-
-  // 步骤 2：使 NPC 面对主角队伍（即设置为主角当前朝向的相反朝向，并将当前帧设为站立帧 0）
-  npc.frame = 0;
-  npc.dir = (leader.dir + 2) % 4;
-  refreshRoleFrame(npc);
-
-  // 步骤 3：使队伍中的所有角色朝向 NPC（即与主角 leader 当前的朝向一致，并重置为站立帧 0）
-  for (let i = 0; i < state.party.length; i++) {
-    const role = state.party[i];
-    if (role) {
-      role.dir = leader.dir;
-      role.frame = 0;
-      refreshRoleFrame(role);
-    }
-  }
-
-  // 步骤 4：强制刷新屏幕以使朝向变换生效
-  update(true);
-}
-
-export function adjustDirectionsForTouchTrigger(leader, npc) {
-  // 步骤 1：如果 NPC 本身没有任何移动朝向帧，则直接跳过朝向调整
-  if (!npc.frameWalkCount) {
-    return;
-  }
-
-  // 步骤 2：重置 NPC 帧为站立状态，并根据玩家与 NPC 的坐标相对偏移方向，调整 NPC 朝向使其面对玩家
-  npc.frame = 0;
-
-  const xOffset = leader.x - npc.x;
-  const yOffset = leader.y - npc.y;
-
-  if (xOffset > 0) {
-    npc.dir = (yOffset > 0) ? 3 : 2; // East (3) or North (2)
-  } else {
-    npc.dir = (yOffset > 0) ? 0 : 1; // South (0) or West (1)
-  }
-
-  refreshRoleFrame(npc);
-
-  // 步骤 3：强制刷新屏幕以使朝向变换生效
-  update(true);
-}
-
-
 export function setNpcPos(objId, dx, dy) {
   const obj = getEventObject(objId, this);
   if (!obj) return;
@@ -590,89 +444,89 @@ export function setNpcPosAbsolute(objId, x, y) {
   obj.y = y;
 }
 
-export function setNpcMove(objId, dx, dy) {
+export function setNpcMove(objId, dx, dy, ctx) {
   const obj = getEventObject(objId, this);
   if (!obj) return;
 
   obj.x = obj.x + intToShort(dx);
   obj.y = obj.y + intToShort(dy);
-  Script.sleep(1)
+  ctx.engine.sleep(1)
 }
 
 // 慢速移动是奇偶帧移动，平均speed=1，参考巫后在地牢中的运动，NPC4272
-export async function npcWalk2(x, y, half, context) {
-  return await stepAction(context, () => Npc.anim(this, x, y, half, 2, true));
+export async function npcWalk2(x, y, half, ctx) {
+  return await stepAction(ctx, () => Npc.anim(this, x, y, half, 2, true));
 }
 
 // 中速移动是奇偶帧移动，平均speed=2
-export async function npcWalk3(x, y, half, context) {
-  return await stepAction(context, () => Npc.anim(this, x, y, half, 4, true));
+export async function npcWalk3(x, y, half, ctx) {
+  return await stepAction(ctx, () => Npc.anim(this, x, y, half, 4, true));
 }
 
 // 快速移动是正常帧移动，平均speed=3
-export async function npcWalk4(x, y, half, context) {
+export async function npcWalk4(x, y, half, ctx) {
   // 步骤 1：调用 Npc.anim 使得当前 NPC 移动到指定的目标瓦片坐标，折算实际移动步长为中速 (3)
-  return await stepAction(context, () => Npc.anim(this, x, y, half, 3));
+  return await stepAction(ctx, () => Npc.anim(this, x, y, half, 3));
 }
 
 // 慢速移动是正常帧移动，平均speed=8
-export async function npcWalk5(x, y, half, context) {
+export async function npcWalk5(x, y, half, ctx) {
   // 步骤 1：调用 Npc.anim 使得当前 NPC 移动到指定的目标瓦片坐标，折算实际移动步长为极速 (8)
-  return await stepAction(context, () => Npc.anim(this, x, y, half, 8));
+  return await stepAction(ctx, () => Npc.anim(this, x, y, half, 8));
 }
 
-export async function teamWalk(x, y, half, context) {
-  await checkNeedDraw();
+export async function teamWalk(x, y, half, ctx) {
+  await ctx.screen.checkNeedDraw();
 
   // 步骤 1：让队长开始行走运动，跟随者会在重绘时自动计算其相对坐标，实现跟随移动
-  return await stepAction(context, () => Npc.animTeam(state.party[0] || state.roles[0], x, y, half, 2));
+  return await stepAction(ctx, () => Npc.animTeam(state.party[0] || state.roles[0], x, y, half, 2));
 }
 
-export async function teamWalk2(x, y, half, context) {
-  await checkNeedDraw();
+export async function teamWalk2(x, y, half, ctx) {
+  await ctx.screen.checkNeedDraw();
 
   // 步骤 1：让队长开始快速行走运动，跟随者会在重绘时自动计算其相对坐标，实现跟随移动
-  return await stepAction(context, () => Npc.animTeam(state.party[0] || state.roles[0], x, y, half, 4));
+  return await stepAction(ctx, () => Npc.animTeam(state.party[0] || state.roles[0], x, y, half, 4));
 }
 
-export async function teamWalk3(x, y, half, context) {
-  await checkNeedDraw();
+export async function teamWalk3(x, y, half, ctx) {
+  await ctx.screen.checkNeedDraw();
 
   // 步骤 1：让队长开始中速行走运动，跟随者会在重绘时自动计算其相对坐标，实现跟随移动
-  return await stepAction(context, () => Npc.animTeam(state.party[0] || state.roles[0], x, y, half, 6));
+  return await stepAction(ctx, () => Npc.animTeam(state.party[0] || state.roles[0], x, y, half, 6));
 }
 
-export async function teamWalk4(x, y, half, context) {
-  await checkNeedDraw();
+export async function teamWalk4(x, y, half, ctx) {
+  await ctx.screen.checkNeedDraw();
 
   // 步骤 1：让队长开始极速行走运动，跟随者会在重绘时自动计算其相对坐标，实现跟随移动
-  return await stepAction(context, () => Npc.animTeam(state.party[0] || state.roles[0], x, y, half, 8));
+  return await stepAction(ctx, () => Npc.animTeam(state.party[0] || state.roles[0], x, y, half, 8));
 }
 
 // 参考李逍遥第一次坐船去仙灵岛，脚本ID：5932
-export async function teamRide(x, y, half, context) {
-  return await stepAction(context, () => {
+export async function teamRide(x, y, half, ctx) {
+  return await stepAction(ctx, () => {
     Npc.anim(this, x, y, half, 2);
     return Npc.animTeam(state.party[0] || state.roles[0], x, y, half, 2, true);
   });
 }
 
-export async function teamRide2(x, y, half, context) {
-  return await stepAction(context, () => {
+export async function teamRide2(x, y, half, ctx) {
+  return await stepAction(ctx, () => {
     Npc.anim(this, x, y, half, 4);
     return Npc.animTeam(state.party[0] || state.roles[0], x, y, half, 4, true);
   });
 }
 
-export async function teamRide3(x, y, half, context) {
-  return await stepAction(context, () => {
+export async function teamRide3(x, y, half, ctx) {
+  return await stepAction(ctx, () => {
     Npc.anim(this, x, y, half, 6);
     return Npc.animTeam(state.party[0] || state.roles[0], x, y, half, 6, true);
   });
 }
 
-export async function teamRide4(x, y, half, context) {
-  return await stepAction(context, () => {
+export async function teamRide4(x, y, half, ctx) {
+  return await stepAction(ctx, () => {
     Npc.anim(this, x, y, half, 8);
     return Npc.animTeam(state.party[0] || state.roles[0], x, y, half, 8, true);
   });
@@ -726,9 +580,9 @@ export function replaceObject(stateVal) {
   return 0xFFFF;
 }
 
-export async function moveViewport(dx, dy, frameCount, context) {
+export async function moveViewport(dx, dy, frameCount, ctx) {
   // 这里的update看是不是必须得执行，比如灵月宫主现身后的脚本37574
-  await checkNeedDraw();
+  await ctx.screen.checkNeedDraw();
 
   // 步骤 1：若首参数和次参数均为 0，代表需要恢复视口对焦中心为主角位置，使其正常对焦
   if (dx === 0 && dy === 0) {
@@ -749,13 +603,13 @@ export async function moveViewport(dx, dy, frameCount, context) {
   const speedX = intToShort(dx);
   const speedY = intToShort(dy);
 
-  return await stepAction(context, () => Script.stepProgress(this, frameCount, () => {
+  return await stepAction(ctx, () => ctx.engine.stepProgress(this, frameCount, () => {
     state.mapX += speedX;
     state.mapY += speedY;
   }));
 }
 
-export function toggleDayNight(param1) {
+export function toggleDayNight(param1, _2, _3, ctx) {
   // 步骤 1：反转全局的黑夜调色板标志状态
   state.fNightPalette = !state.fNightPalette;
 
@@ -764,25 +618,25 @@ export function toggleDayNight(param1) {
   const status = state.fNightPalette ? '黑夜模式' : '白天常态';
 
   console.log(`[0x80 toggleDayNight] 切换昼夜调色板, 当前状态: ${status}, 切换模式: ${mode}`);
-  update();
+  ctx.screen.update();
 }
 
-export async function useDayPalette() {
+export async function useDayPalette(_1, _2, _3, ctx) {
   // 步骤 1：强制将全局昼夜状态变更为白天模式 (false)
   state.fNightPalette = false;
 
   // 步骤 2：输出详细的白天调色板生效调试日志，供滤镜渲染使用
   console.log('[0x53 useDayPalette] 强制开启白天调色板模式');
-  update();
+  ctx.screen.update();
 }
 
-export async function useNightPalette() {
+export async function useNightPalette(_1, _2, _3, ctx) {
   // 步骤 1：强制将全局昼夜状态变更为黑夜模式 (true)
   state.fNightPalette = true;
 
   // 步骤 2：输出详细的黑夜调色板生效调试日志，供以后转场特效滤镜渲染使用
   console.log('[0x54 useNightPalette] 强制开启黑夜调色板模式');
-  update();
+  ctx.screen.update();
 }
 
 export function setPalette(paletteId) {
@@ -795,11 +649,9 @@ export function setPalette(paletteId) {
   // }
 }
 
-export function setBattleResult(result) {
+export function setBattleResult(result, _2, _3, ctx) {
   // 步骤 1：若当前处于战斗状态下，通知并同步战斗主模块强制设定胜负结果
-  if (window.Battle && typeof window.Battle.setBattleResult === 'function') {
-    window.Battle.setBattleResult(result);
-  }
+  ctx.battle.setBattleResult(result);
 }
 export async function addMagic(magicId, roleId) {
   const roleIndex = roleId === 0 ? getRoleIndex(this) : roleId - 1;
@@ -895,7 +747,7 @@ export function speedUpEnemyChase(cycles) {
   console.log(`[0x63 speedUpEnemyChase] 敌方加速追击主角, 持续周期: ${cycles}`);
 }
 
-export async function changeHpMp(toAll, value) {
+export async function changeHpMp(toAll, value, _3, ctx) {
   // 步骤 1：利用 intToShort 将传入的无符号短整型 value 转换为 16 位有符号属性改变值
   const changeValue = intToShort(value);
 
@@ -923,14 +775,14 @@ export async function changeHpMp(toAll, value) {
       if (role.mp < 0) role.mp = 0;
 
       // 在战斗模式下，同步更新战斗实体的生命与魔法值，并弹出飘字
-      if (state.currentMode === 'battle' && players) {
-        const player = players.find(p => p.index === role.index);
+      if (state.currentMode === 'battle') {
+        const player = ctx.battle.players.find(p => p.index === role.index);
         if (player) {
           player.hp = role.hp;
           player.mp = role.mp;
           const diff = role.hp - oldHp;
           if (diff !== 0) {
-            addDamagePopup(player, Math.abs(diff), diff > 0);
+            ctx.battle.addDamagePopup(player, Math.abs(diff), diff > 0);
           }
         }
       }
@@ -989,9 +841,9 @@ export function setObjectScript(objectId, value, index) {
   }
 }
 
-export function enemyUseMagic(magicId, rate, param3, context) {
+export function enemyUseMagic(magicId, rate, param3, ctx) {
   // 步骤 1：判断执行上下文是否为敌人类型的自动/战斗脚本
-  if (context && context.type === 'enemy') {
+  if (ctx.type === 'enemy') {
     // 步骤 2：设置该敌人在战斗中使用的法术以及触发法术攻击的概率比例
     this.wMagic = magicId;
     this.wMagicRate = rate === 0 ? 10 : rate;
@@ -1012,15 +864,15 @@ export function setSceneId(sceneId) {
   }
 }
 
-export async function fadeOutScene(fadeOutSpeed) {
+export async function fadeOutScene(fadeOutSpeed, _2, _3, ctx) {
   // 步骤 1：利用 intToShort 将传入的无符号短整型 speed 转换为有符号短整型并设定渐变速度
   const speed = intToShort(fadeOutSpeed);
   
   // 步骤 2：直接异步等待播放淡出效果完毕
-  await fadeOut(speed);
+  await ctx.screen.fadeOut(speed);
 }
 
-export async function fadeInScene(speed) {
+export async function fadeInScene(speed, _2, _3, ctx) {
   // 步骤 1：利用 intToShort 将传入的无符号短整型 speed 转换为有符号短整型，并设定渐变速度
   const s = intToShort(speed);
   state.fadeOutSpeed = s > 0 ? s : 1;
@@ -1028,33 +880,31 @@ export async function fadeInScene(speed) {
   console.log(`[0x51 fadeInScene] 开始淡入当前屏幕，速度: ${state.fadeOutSpeed}`);
   
   // 步骤 2：使用 await 异步等待淡入效果播放完毕，随后同步进行屏幕绘制更新
-  update(true);
-  await fadeIn();
+  ctx.screen.update(true);
+  await ctx.screen.fadeIn();
 }
 
-export async function showPlayerPreMagicAnim(playerIndex) {
+export async function showPlayerPreMagicAnim(playerIndex, _2, _3, ctx) {
   // 步骤 1：输出详细调试日志以供追踪施法动作
   console.log(`[0x92 showPlayerPreMagicAnim] 播放主角施法前摇发光动画, 玩家索引: ${playerIndex}`);
 
   // 步骤 2：若当前并非处于战斗中，该指令则为空操作，直接跳过以契合原版行为
   if (state.currentMode === 'battle') {
-    if (window.Battle && typeof window.Battle.showPlayerPreMagicAnim === 'function') {
-      // 步骤 3：原版参数中，1 代表第一个玩家（即 1-indexed），故此处减 1 转换为 0-indexed 传入
-      if (playerIndex > 0) {
-        await window.Battle.showPlayerPreMagicAnim(playerIndex - 1);
-      }
+    // 步骤 3：原版参数中，1 代表第一个玩家（即 1-indexed），故此处减 1 转换为 0-indexed 传入
+    if (playerIndex > 0) {
+      await ctx.battle.showPlayerPreMagicAnim(playerIndex - 1);
     }
   }
 }
 
-export async function fadeScreen(speed) {
+export async function fadeScreen(speed, _2, _3, ctx) {
   // 步骤 1：利用 intToShort 将传入的无符号短整型 speed 转换为有符号短整型速度 s
   const s = intToShort(speed);
   const absS = Math.abs(s) || 1;
   const h5Speed = 10.6667 / absS;
 
   // 步骤 2：如果是在非脚本线程环境，仅更新对应的需要淡入标记并安全返回
-  if (!Script.isExec()) {
+  if (!ctx.engine.isExec()) {
     state.needToFadeIn = (s < 0);
     return;
   }
@@ -1070,88 +920,40 @@ export async function fadeScreen(speed) {
     }
 
     // 步进所有 auto 漫游 NPC 并重新渲染常规大地图底图
-    await Script.stepAutoAndUpdate();
+    await ctx.engine.stepAutoAndUpdate();
   };
 
   // 步骤 4：根据 speed 参数的符号执行对应的单向渐变过渡逻辑
   if (s < 0) {
     // 负数：只执行单向淡出场景，使得屏幕变黑，状态保持 needToFadeIn = true，待后续指令（如0x9B）淡入
-    await fadeOut(h5Speed, updateSceneFn);
+    await ctx.screen.fadeOut(h5Speed, updateSceneFn);
   } else {
     // 正数：只执行单向淡入场景，使屏幕重新变亮，状态重置 needToFadeIn = false
     await updateSceneFn();
-    await fadeIn(h5Speed, updateSceneFn);
+    await ctx.screen.fadeIn(h5Speed, updateSceneFn);
   }
 }
 
-export function performToggleScene(targetSceneId) {
-  // 步骤 1：重置剧情大图 ID 为无，恢复常规大地图场景
-  state.currentFbpId = -1;
-
-  const scene = state.scenes[targetSceneId];
-  if (!scene) {
-    console.warn('[performToggleScene] 未能匹配到目标场景配置: ' + targetSceneId);
-    return;
-  }
-
-  state.sceneId = targetSceneId;
-  state.mapId = scene.mapId;
-  state.startEventId = scene.startEventId;
-  state.endEventId = scene.endEventId;
-
-  console.log('切换场景: ' + targetSceneId + ' 地图: ' + state.mapId);
-
-  // 刷新出首屏，为淡入做准备
-  // 这里不再重绘，因为有些场景这个时候没有准备好，比如彩依的回忆剧情脚本26386
-  update(true); // 重绘画面
-
-  // 同步启动场景脚本
-  Script.startScene(scene);
-  state.nextSceneId = -1;
-}
-
-export async function toggleScene(sceneId) {
-  // 步骤 1：仅设置目标场景 ID，不直接执行切换
-  if (sceneId !== undefined && sceneId !== null && sceneId !== -1) {
-    state.nextSceneId = sceneId;
-  }
-
-  // 步骤 2：如果是在非脚本线程环境（例如控制台或调试面板直接调用），则立即在此执行过渡切换
-  if (!Script.isExec()) {
-    const targetSceneId = state.nextSceneId;
-    if (targetSceneId !== undefined && targetSceneId !== null && targetSceneId !== -1 && targetSceneId !== state.sceneId) {
-      state.nextSceneId = -1;
-
-      if (!state.needToFadeIn) {
-        await fadeOut();
-      }
-
-      await performToggleScene(targetSceneId);
-      await fadeIn();
-    }
-  }
-}
-
-export async function finishCode() {
+export async function finishCode(_1, _2, _3, ctx) {
   // 参考 钓鱼剧情况脚本 14438
   if(state.needToFadeIn && state.nextSceneId == -1) {
-    update(true);
-    await fadeIn();
+    ctx.screen.update(true);
+    await ctx.screen.fadeIn();
   }
 
   return {endFlag: true, nextScriptId: RESET_SCRIPT};
 }
 
-export async function stopCode(_1, _2, _3, { type }) {
+export async function stopCode(_1, _2, _3, ctx) {
   // 不能增加这个check，比如黑龙窟出来的剧情脚本 15136，不要被抢先变白
-  if (type != 'auto') {
-    await checkNeedDraw();
+  if (ctx.type != 'auto') {
+    await ctx.screen.checkNeedDraw();
   }
 
   return {endFlag: true, nextScriptId: null};
 }
 
-export function changeScript(scriptId, counter, param3, { type }) {
+export function changeScript(scriptId, counter, param3, ctx) {
   if (counter == 0) {
     // 这里必须得endFlag，否则药材童子那里会死循环，脚本ID：14733
     return {endFlag: true, nextScriptId: scriptId};
@@ -1159,7 +961,7 @@ export function changeScript(scriptId, counter, param3, { type }) {
 
   const obj = this;
 
-  const countKey = type === 'auto' ? 'scriptIdleFrameCountAuto' : 'scriptIdleFrame';
+  const countKey = ctx.type === 'auto' ? 'scriptIdleFrameCountAuto' : 'scriptIdleFrame';
   if (!obj[countKey]) {
     obj[countKey] = 0;
   }
@@ -1184,14 +986,14 @@ export function gotoScript(scriptId, times) {
   return {gotoFlag: GOTO_SCRIPT, nextScriptId: scriptId};
 }
 
-export async function subScript(scriptId, objId) {
+export async function subScript(scriptId, objId, _3, ctx) {
   // 步骤 1：分析第二个参数 objId，若为 0 或者是 0xFFFF 则说明子脚本沿用父线程当前主体 this
   // 否则从全局状态机 state.eventObjects 中获取对应的目标事件实体对象
   // 这里要判断 0，比如黑水镇开箱子，就是用的 objId=0，见objId=1220，脚本 2415
   const obj = getEventObject(objId, this);
 
   // 步骤 2：直接调用 runTriggerScript
-  await Script.runTriggerScript(scriptId, obj, 'sub');
+  await ctx.engine.runTriggerScript(scriptId, obj, 'sub');
 }
 
 export function randomScript(base, scriptId) {
@@ -1216,38 +1018,38 @@ export function jumpIfObjectState(objId, stateVal, targetScriptId) {
   }
 }
 
-export async function talk(msgId, _1, _2, context) {
+export async function talk(msgId, _1, _2, ctx) {
   // 修复盛渔村市集中，进铁剑铺的bug
-  if (context?.type == 'auto') {
+  if (ctx.type == 'auto') {
     return;
   }
 
-  await Talk.drawTalk(msgId); // 异步等待对话框弹出并确认推进完成
+  await ctx.ui.talk.drawTalk(msgId); // 异步等待对话框弹出并确认推进完成
 }
 
-export async function talkTips(msgId) {
-  await Talk.talkTips(msgId);
+export async function talkTips(msgId, _2, _3, ctx) {
+  await ctx.ui.talk.talkTips(msgId);
 }
 
-export async function talkUp(rgmId) {
-  await Talk.talkUp(rgmId);
+export async function talkUp(rgmId, _2, _3, ctx) {
+  await ctx.ui.talk.talkUp(rgmId);
 }
 
-export async function talkDown(rgmId) {
-  await Talk.talkDown(rgmId);
+export async function talkDown(rgmId, _2, _3, ctx) {
+  await ctx.ui.talk.talkDown(rgmId);
 }
 
-export async function talkMessage(msgId) {
-  await Talk.talkMessage(msgId);
+export async function talkMessage(msgId, _2, _3, ctx) {
+  await ctx.ui.talk.talkMessage(msgId);
 }
 
-export async function clearTalk() {
-  await Talk.clearTalk();
+export async function clearTalk(_1, _2, _3, ctx) {
+  await ctx.ui.talk.clearTalk();
 }
 
-export async function updateScreen(p1, time, p3, {type}) {
-  if (type === 'enemy') {
-    await Talk.resetTalk();
+export async function updateScreen(p1, time, p3, ctx) {
+  if (ctx.type === 'enemy') {
+    await ctx.ui.talk.resetTalk();
     return;
   }
 
@@ -1255,31 +1057,31 @@ export async function updateScreen(p1, time, p3, {type}) {
 
   // 参考钓鱼剧情脚本 14363
   if(state.needToFadeIn) {
-    update(true);
-    await fadeIn();
+    ctx.screen.update(true);
+    await ctx.screen.fadeIn();
     return ;
   }
   // 步骤 1：同步清屏和中间层重绘，重绘大地图以更新队伍坐标
-  update(true);
+  ctx.screen.update(true);
 
   // 步骤 2：增加 80ms 的非阻塞式延迟，以满足剧情或转场时图像更新的视觉停留感要求
-  await new Promise(resolve => setTimeout(resolve, TICK_TIME * (time || 1)));
+  await ctx.clock.wait(ctx.clock.tick * (time || 1));
 }
 
-export async function delayPeriod(time, p2, p3, context) {
-  // 步骤 1：原版延迟为 time * 80 毫秒，我们在 「TICK_TIME」 毫秒为主循环周期的 H5 引擎中同步换算为对应的帧数 ticks
+export async function delayPeriod(time, p2, p3, ctx) {
+  // 步骤 1：原版延迟为 time * 80 毫秒，我们在 clock.tick 毫秒为主循环周期的 H5 引擎中同步换算为对应的帧数 ticks
   // 并且使用 Math.max(1, ...) 保证至少等待一帧以避免同步挂起失效
-  const ticks = Math.max(1, Math.round((time * 80) / TICK_TIME));
+  const ticks = Math.max(1, Math.round((time * 80) / ctx.clock.tick));
 
   // 步骤 2：输出详细的非阻塞延迟调试日志，辅助追踪时序同步
   console.log(`[0x85 delayPeriod] 剧情等待, 原版毫秒: ${time * 80}ms, H5换算帧数: ${ticks} 帧`);
 
-  return await new Promise(resolve => setTimeout(resolve, time * 80));
+  return await ctx.clock.wait(time * 80);
 }
 
-export async function updateScreenAndWait(time, p2, p3, context) {
-  if (context.type == 'auto') {
-    const res = Script.stepProgress(this, time);
+export async function updateScreenAndWait(time, p2, p3, ctx) {
+  if (ctx.type == 'auto') {
+    const res = ctx.engine.stepProgress(this, time);
     if (res > 0) {
       // 返回 0 表示继续当前这一条，返回 null 就是下一条
       return CIRCLE_SCRIPT;
@@ -1291,24 +1093,24 @@ export async function updateScreenAndWait(time, p2, p3, context) {
 
   // 这里也需要处理渐入，见灵儿吃药后醒来的脚本 14895
   if(state.needToFadeIn) {
-    update();
-    await fadeIn();
+    ctx.screen.update();
+    await ctx.screen.fadeIn();
   }
   
   if (time == 0) {
-    await Script.stepAutoAndUpdate();
-    await new Promise(resolve => setTimeout(resolve, TICK_TIME));
+    await ctx.engine.stepAutoAndUpdate();
+    await ctx.clock.wait(ctx.clock.tick);
     return;
   }
   
   // 战斗完成后，需要重新汇制完整地图
-  update(true);
+  ctx.screen.update(true);
 
   // 步骤 2：增加 80ms 的非阻塞式延迟，以满足剧情或转场时图像更新的视觉停留感要求
-  await new Promise(resolve => setTimeout(resolve, TICK_TIME));
+  await ctx.clock.wait(ctx.clock.tick);
 
   // 返回>0，跳出场景脚本循环，来重绘
-  return await timesAction(time, this, () => {});
+  return await timesAction(ctx, time, this, () => {});
 }
 
 function checkObstacle(px, py, fCheckEventObjects, wSelfObject) {
@@ -1359,7 +1161,7 @@ function checkObstacle(px, py, fCheckEventObjects, wSelfObject) {
   return false;
 }
 
-export function monsterChasePlayer(maxDistance, speed, floating, context) {
+export function monsterChasePlayer(maxDistance, speed, floating, ctx) {
   const obj = this;
   if (!obj) return;
 
@@ -1464,9 +1266,9 @@ export function monsterChasePlayer(maxDistance, speed, floating, context) {
   refreshWalkFrame(obj);
 }
 
-export function setEnemyStatus(statusId, value, failScriptId) {
+export function setEnemyStatus(statusId, value, failScriptId, ctx) {
   // 步骤 0：智能分流。如果 this 存在且为玩家角色或队员，则应将该仙术状态直接施加到此玩家身上
-  if (this && (state.roles.includes(this) || players.includes(this))) {
+  if (this && (state.roles.includes(this) || ctx.battle.players.includes(this))) {
     const role = state.roles.includes(this) ? this : state.roles[this.index];
     if (role) {
       if (!role.status) {
@@ -1481,12 +1283,12 @@ export function setEnemyStatus(statusId, value, failScriptId) {
   // 步骤 1：确定当前起效的敌人在 enemies 中的索引。
   let enemy = null;
   let enemyIndex = 0;
-  if (this && enemies.includes(this)) {
+  if (this && ctx.battle.enemies.includes(this)) {
     enemy = this;
-    enemyIndex = enemies.indexOf(enemy);
+    enemyIndex = ctx.battle.enemies.indexOf(enemy);
   } else {
     enemyIndex = (this && typeof this.index === 'number') ? this.index : 0;
-    enemy = enemies[enemyIndex];
+    enemy = ctx.battle.enemies[enemyIndex];
   }
 
   if (enemy) {
@@ -1513,7 +1315,7 @@ export function checkTalk() {
   console.log('global checkTalk');
 }
 
-export function setMusic(musicNum, playFlag) {
+export function setMusic(musicNum, playFlag, _3, ctx) {
   // 步骤 1：在状态机中记录当前背景音乐编号
   state.wNumMusic = musicNum;
 
@@ -1523,7 +1325,7 @@ export function setMusic(musicNum, playFlag) {
 
   // 步骤 3：调用音乐管理模块开始播放音乐
   console.log(`[0x43 setMusic] 播放背景音乐 ID: ${musicNum}, 循环: ${loop}, 渐入时间: ${fadeTime} 秒`);
-  playMusic(musicNum, loop, fadeTime);
+  ctx.audio.playMusic(musicNum, loop, fadeTime);
 }
 
 export function setFightMusic(musicNum) {
@@ -1532,42 +1334,42 @@ export function setFightMusic(musicNum) {
   console.log(`[0x45 setFightMusic] 设置战斗背景音乐 ID: ${musicNum}`);
 }
 
-export function playSoundEffect(soundId) {
+export function playSoundEffect(soundId, _2, _3, ctx) {
   // 步骤 1：触发播放特技音效，调用音效模块解析并播放
   console.log(`[0x47 playSoundEffect] 播放特技音效 ID: ${soundId}`);
-  playSound(soundId);
+  ctx.audio.playSound(soundId);
 }
 
-export function stopMusic(fadeTime) {
+export function stopMusic(fadeTime, _2, _3, ctx) {
   // 步骤 1：若淡出时间参数为 0，默认为 2 秒淡出，否则按参数乘 3 换算为秒数
   const seconds = fadeTime === 0 ? 2 : fadeTime * 3;
 
   // 步骤 2：停止当前背景音乐并触发渐变淡出
   console.log(`[0x77 stopMusic] 停止当前播放背景音乐，淡出时间: ${seconds} 秒`);
-  stopBgMusic(seconds);
+  ctx.audio.stopMusic(seconds);
 }
 
-export function playCdMusic(cdTrack, fallbackMusicNum) {
+export function playCdMusic(cdTrack, fallbackMusicNum, _3, ctx) {
   // 步骤 1：在状态机中记录当前背景音乐编号
   state.wNumMusic = fallbackMusicNum;
 
   // 步骤 2：由于 Web 平台没有 CD 驱动器，因此直接使用 RIX 音乐作为回退进行播放
   console.log(`[0xA3 playCdMusic] 播放 CD 音乐不可用 (音轨 ID: ${cdTrack})，回退播放 RIX 音乐 ID: ${fallbackMusicNum}`);
 
-  playMusic(fallbackMusicNum, true, 0.0);
+  ctx.audio.playMusic(fallbackMusicNum, true, 0.0);
 }
 
-export function showFbp(fbpId, effect) {
+export function showFbp(fbpId, effect, _3, ctx) {
   // 步骤 1：在全局状态机中记录当前的 FBP 全屏背景图 ID，并直接触发屏幕重绘
   const currentFbpId = intToShort(fbpId);
   state.currentFbpId = currentFbpId;
   console.log(`[0x76 showFbp] 展示全屏剧情背景图 (FBP ID: ${fbpId}, 渐变效果: ${effect})`);
 
   if (currentFbpId == -1) {
-    clearDrawToBlack();
+    ctx.screen.clearToBlack();
     return ;
   }
-  update();
+  ctx.screen.update();
 }
 
 export function setBattlefield(battlefieldId) {
@@ -1591,14 +1393,14 @@ export async function setRngAnimation(rngId) {
   console.log(`[0x36 setRngAnimation] 设置当前播放剧情动画 (RNG ID: ${rngId})`);
 }
 
-export async function playRngAnimation(startFrame, endFrame, speed) {
+export async function playRngAnimation(startFrame, endFrame, speed, ctx) {
   // 步骤 1：获取在全局状态机中预先选定的 RNG 动画编号
   const rngId = state.curPlayingRngId || 0;
 
   console.log(`[0x37 playRngAnimation] 开始播放剧情大动画 (RNG ID: ${rngId}), 帧范围: [${startFrame}, ${endFrame}], 速度档位: ${speed}`);
 
   // 步骤 2：调用 playRng 执行真实渲染播放，阻塞主脚本线程，直到播放完毕
-  await playRng(rngId, startFrame, endFrame, speed);
+  await ctx.screen.playRng(rngId, startFrame, endFrame, speed);
 }
 
 export function setMoney(add, failScriptId) {
@@ -1659,54 +1461,42 @@ export async function removeItem(itemId, count, failScriptId) {
   }
 }
 
-export function inflictDamage(allEnemies, damage) {
+export function inflictDamage(allEnemies, damage, _3, ctx) {
   const target = allEnemies ? '全体敌人' : `当前敌人 (ID: ${this?.id || '未知'})`;
   console.log(`[0x21 inflictDamage] 造成伤害: ${damage}, 目标: ${target}`);
 
   // 战斗模式下扣减敌人生命值并展示飘字
-  if (state.currentMode === 'battle' && enemies) {
+  if (state.currentMode === 'battle') {
     if (allEnemies) {
-      enemies.forEach(e => {
+      ctx.battle.enemies.forEach(e => {
         if (e && e.hp > 0) {
           e.hp = Math.max(0, e.hp - damage);
-          addDamagePopup(e, damage, false);
+          ctx.battle.addDamagePopup(e, damage, false);
           if (e.hp <= 0 && e.wDeathSound > 0) {
-            playSound(e.wDeathSound);
+            ctx.audio.playSound(e.wDeathSound);
           }
         }
       });
     } else {
       const enemyIndex = (this && typeof this.index === 'number') ? this.index : 0;
-      const enemy = enemies[enemyIndex];
+      const enemy = ctx.battle.enemies[enemyIndex];
       if (enemy && enemy.hp > 0) {
         enemy.hp = Math.max(0, enemy.hp - damage);
-        addDamagePopup(enemy, damage, false);
+        ctx.battle.addDamagePopup(enemy, damage, false);
         if (enemy.hp <= 0 && enemy.wDeathSound > 0) {
-          playSound(enemy.wDeathSound);
+          ctx.audio.playSound(enemy.wDeathSound);
         }
       }
     }
   }
 }
 
-export async function startBattle(battleId, failScriptId, fleeScriptId) {
+export async function startBattle(battleId, failScriptId, fleeScriptId, ctx) {
   // 步骤 1：输出战斗启动的详细调试日志，表明当前的战斗 ID 以及对应的跳转分支
   console.log(`[0x07 startBattle] 开始战斗 (Battle ID: ${battleId}, 战败跳转: ${failScriptId}, flee: ${fleeScriptId})`);
 
-  let result = 3; // 默认胜利
-
-  // 步骤 2：判断是否已引入真实的战斗系统，若有则调用并异步挂起，直到战斗正常结束并返回胜负结果
-  if (window.Battle && typeof window.Battle.start === 'function') {
-    result = await window.Battle.start(battleId, failScriptId, fleeScriptId);
-  } else {
-    // 降级使用弹窗模拟，以防开发期模块未载入
-    if (typeof window !== 'undefined' && window.confirm) {
-      const victory = window.confirm(`[触发战斗 ID: ${battleId}]\n点击【确定】模拟战斗胜利，点击【取消】模拟战斗逃跑/战败。`);
-      result = victory ? 3 : 1;
-    } else {
-      result = 3;
-    }
-  }
+  // 步骤 2：进入战斗并等待其结束，得到胜负结果
+  const result = await ctx.battle.start(battleId, failScriptId, fleeScriptId);
 
   // 步骤 3：根据选择的结果，若模拟失败/逃跑且对应分支存在，则精准跳转到对应的剧情脚本分支
   if (result === 0xFFFF) {
@@ -1728,9 +1518,9 @@ export function replaceEntry() {
   return REPLACE_ENTRY;
 }
 
-export async function confirmMenu(failScriptId) {
-  const result = await Confirm.open();
-  Talk.resetTalk(); // 清空确认框下方保留的对话
+export async function confirmMenu(failScriptId, _2, _3, ctx) {
+  const result = await ctx.ui.confirm.open();
+  ctx.ui.talk.resetTalk(); // 清空确认框下方保留的对话
   if (!result) {
     return failScriptId;
   }
@@ -1757,7 +1547,7 @@ export function increasePlayerStatTemp(statId, percent, roleId) {
   }
 }
 
-export function changeBattleSpriteTemp(spriteId) {
+export function changeBattleSpriteTemp(spriteId, _2, _3, ctx) {
   // 步骤 1：确定当前运行脚本的角色索引，即 wEventObjectID，对应 getRoleIndex(this)
   const roleIndex = getRoleIndex(this);
   const role = state.roles[roleIndex];
@@ -1765,15 +1555,15 @@ export function changeBattleSpriteTemp(spriteId) {
   if (role) {
     // 步骤 2：只在本场战斗有效，不改动存档中的战斗造型
     role.tempEffects = { ...role.tempEffects, battleSprite: spriteId };
-    refreshPlayerSprite(roleIndex);
+    ctx.battle.refreshPlayerSprite(roleIndex);
     console.log(`[0x31 changeBattleSpriteTemp] 临时修改角色 (Index: ${roleIndex}) 的战斗精灵贴图 ID ➔ ${spriteId}`);
   }
 }
 
-export function collectEnemy(failScriptId) {
+export function collectEnemy(failScriptId, _2, _3, ctx) {
   // 步骤 1：确定当前战斗对象（即敌人）在 enemies 里的索引
   const enemyIndex = (this && typeof this.index === 'number') ? this.index : 0;
-  const enemy = enemies[enemyIndex];
+  const enemy = ctx.battle.enemies[enemyIndex];
 
   if (enemy && enemy.config && enemy.config.wCollectValue > 0) {
     // 步骤 2：如果可以被收妖，累积妖物点数并令其倒地死亡
@@ -1990,7 +1780,7 @@ export function setPlayerStat(statId, value, roleId) {
   }
 }
 
-export function changeHp(toAll, value) {
+export function changeHp(toAll, value, _3, ctx) {
   const changeValue = intToShort(value);
   const targetRoles = toAll ? state.party : [state.roles[getRoleIndex(this)] || state.party[0]];
   for (let i = 0; i < targetRoles.length; i++) {
@@ -2004,13 +1794,13 @@ export function changeHp(toAll, value) {
       if (role.hp < 0) role.hp = 0;
 
       // 战斗模式下同步生命值并展示加血飘字
-      if (state.currentMode === 'battle' && players) {
-        const player = players.find(p => p.index === role.index);
+      if (state.currentMode === 'battle') {
+        const player = ctx.battle.players.find(p => p.index === role.index);
         if (player) {
           player.hp = role.hp;
           const diff = role.hp - oldHp;
           if (diff !== 0) {
-            addDamagePopup(player, Math.abs(diff), diff > 0);
+            ctx.battle.addDamagePopup(player, Math.abs(diff), diff > 0);
           }
         }
       }
@@ -2019,7 +1809,7 @@ export function changeHp(toAll, value) {
   console.log(`[0x1B changeHp] 范围: ${toAll ? '全队' : '主角'}, HP 变动量: ${changeValue}`);
 }
 
-export function changeMp(toAll, value) {
+export function changeMp(toAll, value, _3, ctx) {
   const changeValue = intToShort(value);
   const targetRoles = toAll ? state.party : [state.roles[getRoleIndex(this)] || state.party[0]];
   for (let i = 0; i < targetRoles.length; i++) {
@@ -2032,8 +1822,8 @@ export function changeMp(toAll, value) {
       if (role.mp < 0) role.mp = 0;
 
       // 战斗模式下同步魔法值
-      if (state.currentMode === 'battle' && players) {
-        const player = players.find(p => p.index === role.index);
+      if (state.currentMode === 'battle') {
+        const player = ctx.battle.players.find(p => p.index === role.index);
         if (player) {
           player.mp = role.mp;
         }
@@ -2043,7 +1833,7 @@ export function changeMp(toAll, value) {
   console.log(`[0x1C changeMp] 范围: ${toAll ? '全队' : '主角'}, MP 变动量: ${changeValue}`);
 }
 
-export function revivePlayer(toAll, hpPercent) {
+export function revivePlayer(toAll, hpPercent, _3, ctx) {
   const ratio = hpPercent / 10;
   const targetRoles = toAll ? state.party : [state.roles[getRoleIndex(this)] || state.party[0]];
   let success = false;
@@ -2057,11 +1847,11 @@ export function revivePlayer(toAll, hpPercent) {
       success = true;
 
       // 战斗模式下同步复活后的生命值与动作帧姿态，并展示回复飘字
-      if (state.currentMode === 'battle' && players) {
-        const player = players.find(p => p.index === role.index);
+      if (state.currentMode === 'battle') {
+        const player = ctx.battle.players.find(p => p.index === role.index);
         if (player) {
           player.hp = role.hp;
-          addDamagePopup(player, role.hp, true);
+          ctx.battle.addDamagePopup(player, role.hp, true);
           if (player.hp <= 0) {
             player.currentFrame = 2;
           } else if (player.hp < player.maxHp * 0.2) {
@@ -2100,24 +1890,24 @@ export function removeEquipment(roleId, partId) {
   console.log(`[0x23 removeEquipment] 角色 Index: ${roleIndex}, 卸除装备部位: ${partId === 0 ? '全部' : partId}`);
 }
 
-export async function buyMenu(storeId) {
+export async function buyMenu(storeId, _2, _3, ctx) {
   console.log(`[0x26 buyMenu] 呼出商店买入菜单, 商店ID: ${storeId}`);
-  await Shop.open(storeId);
+  await ctx.ui.shop.open(storeId);
 }
 
-export async function sellMenu() {
+export async function sellMenu(_1, _2, _3, ctx) {
   console.log('[0x27 sellMenu] 呼出商店卖出菜单');
-  await Shop.openSellMenu();
+  await ctx.ui.shop.openSellMenu();
 }
 
-export function applyPoisonToEnemy(toAll, poisonId) {
+export function applyPoisonToEnemy(toAll, poisonId, _3, ctx) {
   const target = toAll ? '全体敌人' : `当前敌人 (ID: ${this?.id || '未知'})`;
   console.log(`[0x28 applyPoisonToEnemy] 附加毒素给敌人. 范围: ${target}, 毒素ID: ${poisonId}`);
 
   if (state.currentMode === 'battle') {
     if (toAll) {
-      if (enemies && enemies.length > 0) {
-        enemies.forEach(enemy => {
+      if (ctx.battle.enemies.length > 0) {
+        ctx.battle.enemies.forEach(enemy => {
           if (!enemy.poisons) {
             enemy.poisons = [];
           }
@@ -2173,14 +1963,14 @@ export function applyPoisonToPlayer(toAll, poisonId) {
   });
 }
 
-export function curePoisonForEnemy(toAll, poisonId) {
+export function curePoisonForEnemy(toAll, poisonId, _3, ctx) {
   const target = toAll ? '全体敌人' : `当前敌人 (ID: ${this?.id || '未知'})`;
   console.log(`[0x2A curePoisonForEnemy] 为敌人清除特定毒素. 范围: ${target}, 毒素ID: ${poisonId}`);
 
   if (state.currentMode === 'battle') {
     if (toAll) {
-      if (enemies && enemies.length > 0) {
-        enemies.forEach(enemy => {
+      if (ctx.battle.enemies.length > 0) {
+        ctx.battle.enemies.forEach(enemy => {
           if (enemy.poisons) {
             enemy.poisons = enemy.poisons.filter(id => id !== poisonId);
           }
@@ -2238,10 +2028,10 @@ export function waveScreen(waveStrength, progression) {
   console.log(`[0x71 waveScreen] (免做) 水波纹特效, 强度: ${waveStrength}, 进度: ${progression}`);
 }
 
-export function teleportOut(failScriptId) {
+export function teleportOut(failScriptId, _2, _3, ctx) {
   const scene = state.scenes[state.sceneId];
   if (scene && scene.exitScriptId) {
-    Script.start(scene.exitScriptId, state.party[0] || state.roles[0], 'trig');
+    ctx.engine.start(scene.exitScriptId, state.party[0] || state.roles[0], 'trig');
   } else {
     if (failScriptId) {
       return failScriptId;
@@ -2250,7 +2040,7 @@ export function teleportOut(failScriptId) {
   console.log(`[0x38 teleportOut] 执行传送出当前迷宫场景指令, 传送脚本: ${scene?.exitScriptId || '无'}`);
 }
 
-export function playerEscape(failScriptId) {
+export function playerEscape(failScriptId, _2, _3, ctx) {
   const isBoss = state.currentBattle?.isBoss || state.isBossBattle;
   if (isBoss) {
     console.log(`[0x3A playerEscape] 属于 BOSS 战，不能逃跑，跳转至失败脚本: ${failScriptId}`);
@@ -2259,9 +2049,7 @@ export function playerEscape(failScriptId) {
     }
   } else {
     console.log(`[0x3A playerEscape] 执行主角战斗逃跑`);
-    if (window.Battle && typeof window.Battle.escape === 'function') {
-      window.Battle.escape();
-    }
+    ctx.battle.escape();
   }
 }
 
@@ -2352,7 +2140,7 @@ export function setScriptSuccess() {
   console.log(`[0x41 setScriptSuccess] 标记脚本执行为失败状态 (g_fScriptSuccess = FALSE)`);
 }
 
-export async function simulateMagic(magicId, value, roleId) {
+export async function simulateMagic(magicId, value, roleId, ctx) {
   let roleIndex = roleId;
   if (roleId === 0 || roleId === 0xFFFF) {
     roleIndex = getRoleIndex(this);
@@ -2360,9 +2148,7 @@ export async function simulateMagic(magicId, value, roleId) {
     roleIndex = roleId - 1;
   }
   console.log(`[0x42 simulateMagic] 模拟仙术 ID: ${magicId}, 数值: ${value}, 角色 Index: ${roleIndex}`);
-  if (window.Battle && typeof window.Battle.simulateMagic === 'function') {
-    await window.Battle.simulateMagic(roleIndex, magicId, value);
-  }
+  await ctx.battle.simulateMagic(roleIndex, magicId, value);
 }
 
 export function nullifyObject() {
@@ -2382,27 +2168,27 @@ export function hideEventObject(frames) {
   console.log(`[0x52 hideEventObject] 隐藏事件物体, 实体: ${obj?.id || '自身'}, 帧数: ${obj?.nouse || 800}`);
 }
 
-export async function waitForKey() {
+export async function waitForKey(_1, _2, _3, ctx) {
   console.log(`[0x4D waitForKey] 开始等待按键`);
   // await new Promise((resolve) => {
   //   window.Talk.registerTalkResolve(resolve);
   // });
 
-  await new Promise(resolve => setTimeout(resolve, 10000));
+  await ctx.clock.wait(10000);
 
   console.log(`[0x4D waitForKey] 结束等待按键`);
 }
 
-export async function loadLastSavedGame() {
+export async function loadLastSavedGame(_1, _2, _3, ctx) {
   const slotId = state.currentSaveSlot || 1;
   console.log(`[0x4E loadLastSavedGame] 开始重载上一个存档, 槽位: ${slotId}`);
   
   // 1. 淡出屏幕
-  await fadeOut();
+  await ctx.screen.fadeOut();
   
   // 2. 加载存档
   await new Promise((resolve) => {
-    loadArchive(slotId, () => {
+    ctx.loadArchive(slotId, () => {
       setRolePos(state.mx, state.my, state.mhalf);
       resolve();
     });
@@ -2412,26 +2198,26 @@ export async function loadLastSavedGame() {
   const musicNum = state.wNumMusic || 0;
   if (musicNum > 0) {
     console.log(`[0x4E loadLastSavedGame] 读档成功，恢复背景音乐 ID: ${musicNum}`);
-    playMusic(musicNum, true, 1.0);
+    ctx.audio.playMusic(musicNum, true, 1.0);
   }
 
   // 4. 淡入屏幕并刷新渲染
-  await fadeIn();
-  await update();
+  await ctx.screen.fadeIn();
+  await ctx.screen.update();
   
   console.log(`[0x4E loadLastSavedGame] 存档重载完成`);
 
   return {endFlag: true}
 }
 
-export async function fadeToRed() {
+export async function fadeToRed(_1, _2, _3, ctx) {
   console.log(`[0x4F fadeToRed] 执行渐变屏幕至红色 (Game Over)`);
-  await fadeScreenToRed();
+  await ctx.screen.fadeToRed();
 }
 
-export function setPlayerStatus(statusId, rounds) {
+export function setPlayerStatus(statusId, rounds, _3, ctx) {
   // 步骤 0：智能分流。如果 this 存在且为敌人对象，则说明为对敌状态附仙术脚本误用，自动将状态应用给该敌人
-  if (this && enemies.includes(this)) {
+  if (this && ctx.battle.enemies.includes(this)) {
     const enemy = this;
     enemy.status = enemy.status || {};
     enemy.status[statusId] = rounds;
@@ -2472,15 +2258,13 @@ export function setPartyStatus(statusId, rounds) {
   console.log(`[0x6A setPartyStatus] 给全队伙伴附加了属性状态 ID: ${statusId}, 持续回合: ${rounds}`);
 }
 
-export async function stealFromEnemy(stealRate) {
-  const sleep = ms => new Promise(res => setTimeout(res, ms));
-
+export async function stealFromEnemy(stealRate, _2, _3, ctx) {
   // 寻找并确定当前被施法的目标敌人 (优先使用当前活动的仙术目标索引)
   let enemyIndex = (state.activeTargetIdx !== undefined) ? state.activeTargetIdx : -1;
-  if (enemyIndex === -1 || !enemies[enemyIndex] || enemies[enemyIndex].hp <= 0) {
-    enemyIndex = enemies.findIndex(e => e.hp > 0);
+  if (enemyIndex === -1 || !ctx.battle.enemies[enemyIndex] || ctx.battle.enemies[enemyIndex].hp <= 0) {
+    enemyIndex = ctx.battle.enemies.findIndex(e => e.hp > 0);
   }
-  const enemy = enemies[enemyIndex];
+  const enemy = ctx.battle.enemies[enemyIndex];
 
   if (!enemy || enemy.hp <= 0) {
     console.log(`[0x6A stealFromEnemy] 尝试从敌方窃取物品，成功率系数: ${stealRate}，但目标敌人不存在或已阵亡`);
@@ -2500,30 +2284,28 @@ export async function stealFromEnemy(stealRate) {
     state.activePlayer.x = enemy.x + 35;
     state.activePlayer.y = enemy.y + 10;
     state.activePlayer.currentFrame = 10;
-    draw();
-    await sleep(150);
+    ctx.battle.draw();
+    await ctx.clock.wait(150);
 
     // 2. 突进抓取动作
     state.activePlayer.x = enemy.x + 28;
     state.activePlayer.y = enemy.y + 8;
-    draw();
-    await sleep(150);
+    ctx.battle.draw();
+    await ctx.clock.wait(150);
 
     // 3. 归位
     state.activePlayer.x = origX;
     state.activePlayer.y = origY;
-    restorePlayerFrame(state.activePlayer);
-    draw();
+    ctx.battle.restorePlayerFrame(state.activePlayer);
+    ctx.battle.draw();
   }
 
   if (isSuccess) {
-    let successType = 'item'; // 'item' 或 'money'
     let cashAmount = 0;
     let itemId = 0;
 
     if (enemy.wStealItem === 0) {
       // 偷取钱财
-      successType = 'money';
       const divisor = Math.random() < 0.5 ? 2 : 3;
       let c = Math.floor(enemy.nStealItem / divisor);
       if (c === 0 && enemy.nStealItem > 0) {
@@ -2535,7 +2317,6 @@ export async function stealFromEnemy(stealRate) {
       console.log(`[0x6A stealFromEnemy] 成功窃取金钱: ${c} 文，剩余钱数: ${enemy.nStealItem}`);
     } else {
       // 偷取物品
-      successType = 'item';
       itemId = enemy.wStealItem;
       enemy.nStealItem--;
       state.ownItems = state.ownItems || [];
@@ -2543,76 +2324,17 @@ export async function stealFromEnemy(stealRate) {
       console.log(`[0x6A stealFromEnemy] 成功窃取物品: ${itemId}，剩余可窃取次数: ${enemy.nStealItem}`);
     }
 
-    // 绘制获得画卷提示框并等待确认
-    const talkCtx = state.contexts.talk;
-    if (talkCtx) {
-      const getWordLen = (wordId) => {
-        const word = state.words[wordId];
-        let len = 0;
-        if (word) {
-          for (let k = 0; k < word.length / 2; k++) {
-            if (word.getShort(k * 2) !== 0x2020) {
-              len++;
-            }
-          }
-        }
-        return len || 2;
-      };
-
-      let totalLen = 0;
-      let boxX = 0;
-      let boxY = 0;
-
-      if (successType === 'money') {
-        const w1 = 2; // “获得”
-        const w2 = 2; // 空格
-        const w3 = 3; // 数字宽
-        const w4 = 2; // “文钱”
-        totalLen = w1 + w2 + w3 + w4;
-
-        boxX = 65 - (totalLen - 10) * 8;
-
-        UI.drawSingleLineBox(boxX, 105, totalLen, talkCtx);
-
-        // 绘制文字：“获得” (30) + 金额 + “文钱” (10)
-        drawWordToCtx(talkCtx, 30, boxX + 10, 115);
-        drawWinNumber(talkCtx, cashAmount, boxX + 10 + (w1 + w2 + w3) * 16 - 2, 119, w3, 'right', 'yellow');
-        drawWordToCtx(talkCtx, 10, boxX + 10 + (w1 + w2 + w3) * 16, 115);
-      } else {
-        const w1 = 2; // “获得”
-        const w2 = 2; // 空格
-        const w3 = getWordLen(itemId);
-        totalLen = w1 + w2 + w3;
-
-        boxX = 65 - (totalLen - 10) * 8;
-        boxY = 25;
-
-        UI.drawSingleLineBox(boxX, boxY, totalLen + 1, talkCtx);
-
-        // 绘制文字：“获得” (30) + 物品名称 (itemId)
-        drawWordToCtx(talkCtx, 34, boxX + 10, boxY + 10);
-        drawWordToCtx(talkCtx, itemId, boxX + 10 + (w1 + w2) * 16, boxY + 10, COLOR_RED);
-      }
-
-      // 临时开启按键控制
-      const prevUiMode = state.uiMode;
-      state.uiMode = 'operate';
-
-      await waitWinSpace();
-
-      state.uiMode = prevUiMode;
-      talkCtx.clearRect(0, 0, talkCtx.canvas.width, talkCtx.canvas.height);
-    }
+    await ctx.battle.showStealResult({ cashAmount, itemId });
   } else {
     // 失败什么都不做，直接跳过
     console.log(`[0x6A stealFromEnemy] 窃取失败（概率未命中或已被偷空），什么都不展示，直接跳过`);
   }
 }
 
-export function blowAwayEnemy(value) {
+export function blowAwayEnemy(value, _2, _3, ctx) {
   // 步骤 1：寻找当前战斗中第一个存活的敌人并标记吹飞状态以使其离场
-  if (enemies && enemies.length > 0) {
-    const enemy = enemies.find(e => e && e.hp > 0);
+  if (ctx.battle.enemies.length > 0) {
+    const enemy = ctx.battle.enemies.find(e => e && e.hp > 0);
     if (enemy) {
       enemy.hp = 0;
       enemy.escaped = true;
@@ -2710,13 +2432,13 @@ export function quitGame() {
   return { endFlag: true };
 }
 
-export function jumpRandomly(branchesCount, param2, param3, context) {
+export function jumpRandomly(branchesCount, param2, param3, ctx) {
   // 步骤 1：根据当前是 auto 自动脚本还是常规阻塞脚本，获取当前正执行的脚本 ID
   let currentScriptId = 0;
-  if (context && context.type === 'auto') {
+  if (ctx.type === 'auto') {
     currentScriptId = this.autoScr;
-  } else if (Script.activeThread) {
-    currentScriptId = Script.activeThread.scriptId;
+  } else if (ctx.engine.activeThread) {
+    currentScriptId = ctx.engine.activeThread.scriptId;
   }
 
   // 步骤 2：生成随机的跳转分支偏移量 [0, branchesCount - 1]
@@ -2730,7 +2452,7 @@ export function jumpRandomly(branchesCount, param2, param3, context) {
   return targetScriptId;
 }
 
-export function drainHpFromEnemy(amount) {
+export function drainHpFromEnemy(amount, _2, _3, ctx) {
   // 步骤 1：确定要恢复 HP 的主角角色，优先选择当前行动角色
   const roleIndex = getRoleIndex(this);
   const role = state.roles[roleIndex];
@@ -2739,8 +2461,8 @@ export function drainHpFromEnemy(amount) {
   }
 
   // 步骤 2：对当前被选中的敌人（若存在）进行 HP 扣减
-  if (enemies && enemies.length > 0) {
-    const enemy = enemies.find(e => e && e.hp > 0);
+  if (ctx.battle.enemies.length > 0) {
+    const enemy = ctx.battle.enemies.find(e => e && e.hp > 0);
     if (enemy) {
       enemy.hp = Math.max(0, enemy.hp - amount);
     }
@@ -2749,14 +2471,14 @@ export function drainHpFromEnemy(amount) {
   console.log(`[0x39 drainHpFromEnemy] 吸取敌人 HP: ${amount}，角色 Index: ${roleIndex} 当前 HP: ${role?.hp}`);
 }
 
-export function halveEnemyHp(limit) {
+export function halveEnemyHp(limit, _2, _3, ctx) {
   // 步骤 1：确定最大削减伤害量上限，默认 9999
   limit = limit || 9999;
 
   // 步骤 2：对当前存活的第一个敌人应用 HP 减半削减公式
-  if (enemies && enemies.length > 0) {
+  if (ctx.battle.enemies.length > 0) {
     const enemyIndex = (this && typeof this.index === 'number') ? this.index : 0;
-    const enemy = enemies[enemyIndex] || enemies.find(e => e && e.hp > 0);
+    const enemy = ctx.battle.enemies[enemyIndex] || ctx.battle.enemies.find(e => e && e.hp > 0);
     if (enemy) {
       const damage = Math.min(Math.floor(enemy.hp / 2) + 1, limit);
       enemy.hp = Math.max(0, enemy.hp - damage);
@@ -2767,11 +2489,11 @@ export function halveEnemyHp(limit) {
   }
 }
 
-export function jumpIfEnemyNotPoisoned(poisonId, targetScriptId) {
+export function jumpIfEnemyNotPoisoned(poisonId, targetScriptId, _3, ctx) {
   // 步骤 1：判断当前是否在战斗中且有存活敌人
-  if (enemies && enemies.length > 0) {
+  if (ctx.battle.enemies.length > 0) {
     const enemyIndex = (this && typeof this.index === 'number') ? this.index : 0;
-    const enemy = enemies[enemyIndex] || enemies.find(e => e && e.hp > 0);
+    const enemy = ctx.battle.enemies[enemyIndex] || ctx.battle.enemies.find(e => e && e.hp > 0);
     if (enemy) {
       // 步骤 2：检查该敌人是否具有指定的毒素
       const hasPoison = enemy.poisons && enemy.poisons.includes(poisonId);
@@ -2789,11 +2511,11 @@ export function jumpIfEnemyNotPoisoned(poisonId, targetScriptId) {
   console.log(`[0x5E jumpIfEnemyNotPoisoned] 敌人已被施加毒素 ID: ${poisonId}，不跳转`);
 }
 
-export function killEnemyImmediately() {
+export function killEnemyImmediately(_1, _2, _3, ctx) {
   // 步骤 1：寻找当前战斗中第一个存活的敌人
-  if (enemies && enemies.length > 0) {
+  if (ctx.battle.enemies.length > 0) {
     const enemyIndex = (this && typeof this.index === 'number') ? this.index : 0;
-    const enemy = enemies[enemyIndex] || enemies.find(e => e && e.hp > 0);
+    const enemy = ctx.battle.enemies[enemyIndex] || ctx.battle.enemies.find(e => e && e.hp > 0);
     if (enemy) {
       // 步骤 2：直接将该敌人 HP 归零实现即死效果
       enemy.hp = 0;
@@ -2804,11 +2526,11 @@ export function killEnemyImmediately() {
   }
 }
 
-export function jumpIfEnemyHpRatioGreaterThan(ratio, targetScriptId) {
+export function jumpIfEnemyHpRatioGreaterThan(ratio, targetScriptId, _3, ctx) {
   // 步骤 1：寻找当前战斗中第一个存活的敌人
-  if (enemies && enemies.length > 0) {
+  if (ctx.battle.enemies.length > 0) {
     const enemyIndex = (this && typeof this.index === 'number') ? this.index : 0;
-    const enemy = enemies[enemyIndex] || enemies.find(e => e && e.hp > 0);
+    const enemy = ctx.battle.enemies[enemyIndex] || ctx.battle.enemies.find(e => e && e.hp > 0);
     if (enemy) {
       // 步骤 2：对当前敌人的 HP 百分比与预设值 ratio 进行比较，如果当前比值大，返回跳转目标脚本 ID
       const maxHp = enemy.maxHp || 100;
@@ -2822,7 +2544,7 @@ export function jumpIfEnemyHpRatioGreaterThan(ratio, targetScriptId) {
   }
 }
 
-export async function throwWeaponToEnemy(animId, baseDamage) {
+export async function throwWeaponToEnemy(animId, baseDamage, _3, ctx) {
   // 步骤 1：确定当前行动角色的攻击力
   const activePlayer = state.activePlayer;
   const roleIndex = activePlayer ? activePlayer.index : 0;
@@ -2834,8 +2556,8 @@ export async function throwWeaponToEnemy(animId, baseDamage) {
   damage += attack * Math.floor(Math.random() * 4);
 
   // 步骤 3：扣减战斗中指定或第一个存活敌人的 HP
-  if (enemies && enemies.length > 0) {
-    const enemy = (this && typeof this.hp === 'number') ? this : enemies.find(e => e && e.hp > 0);
+  if (ctx.battle.enemies.length > 0) {
+    const enemy = (this && typeof this.hp === 'number') ? this : ctx.battle.enemies.find(e => e && e.hp > 0);
     if (enemy) {
       // 步骤 3.1：播放投掷法术特效动画，参考 handleMagicAction
       const itemObj = state.items[animId];
@@ -2844,8 +2566,8 @@ export async function throwWeaponToEnemy(animId, baseDamage) {
         const magic = state.magics[magicNumber];
         if (magic) {
           magic.id = animId;
-          const player = activePlayer || players[0];
-          await playMagicEffect(magic, player, enemy);
+          const player = activePlayer || ctx.battle.players[0];
+          await ctx.battle.playMagicEffect(magic, player, enemy);
         }
       }
 
@@ -2854,10 +2576,10 @@ export async function throwWeaponToEnemy(animId, baseDamage) {
       console.log(`[0x66 throwWeaponToEnemy] 投掷特效动画 ID: ${animId}，造成的伤害值: ${damage}，当前敌人 HP: ${enemy.hp}`);
 
       // 步骤 3.3：弹出伤害飘字
-      addDamagePopup(enemy, damage, false);
+      ctx.battle.addDamagePopup(enemy, damage, false);
 
       // 步骤 3.4：重绘战斗画面
-      draw();
+      ctx.battle.draw();
     }
   } else {
     console.log(`[0x66 throwWeaponToEnemy] 投掷特效动画 ID: ${animId}，无战斗目标敌人`);
@@ -2879,33 +2601,26 @@ export function jumpIfEnemyTurn(targetScriptId) {
   console.log(`[0x68 jumpIfEnemyTurn] 非敌方行动回合，不跳转`);
 }
 
-export async function enemyEscape() {
+export async function enemyEscape(_1, _2, _3, ctx) {
   // 步骤 1：寻找当前战斗中第一个存活的敌人以确保战斗有效
-  if (enemies && enemies.length > 0) {
-    const enemy = enemies.find(e => e && e.hp > 0);
+  if (ctx.battle.enemies.length > 0) {
+    const enemy = ctx.battle.enemies.find(e => e && e.hp > 0);
     if (enemy) {
-      // 步骤 2：调用战斗模块的逃跑动画并等待其完成
-      if (window.Battle && typeof window.Battle.enemyEscapeAnim === 'function') {
-        await window.Battle.enemyEscapeAnim();
-      } else {
-        // 降级使用原有同步状态设置
-        enemy.hp = 0;
-        enemy.escaped = true;
-        console.log('[0x69 enemyEscape] 降级执行：敌方逃跑，其 HP 被设为 0，并标记 escaped = true');
-      }
+      // 步骤 2：播放逃跑动画并等待其完成
+      await ctx.battle.enemyEscapeAnim();
     }
   } else {
     console.log('[0x69 enemyEscape] 敌方逃跑，当前不在战斗或无存活敌人');
   }
 }
 
-export function jumpIfEnemyNotFirstOfSameKind(targetScriptId) {
+export function jumpIfEnemyNotFirstOfSameKind(targetScriptId, _2, _3, ctx) {
   // 步骤 1：判断当前是否在战斗中且有存活敌人
-  if (enemies && enemies.length > 0) {
+  if (ctx.battle.enemies.length > 0) {
     // 步骤 2：比对当前敌人在 enemies 同类（相同 id）列表中的位置
     const currentEnemy = this;
     if (currentEnemy && typeof currentEnemy.id === 'number') {
-      const sameKindEnemies = enemies.filter(e => e && e.id === currentEnemy.id);
+      const sameKindEnemies = ctx.battle.enemies.filter(e => e && e.id === currentEnemy.id);
       const index = sameKindEnemies.indexOf(currentEnemy);
 
       // index 为 0 表示是同类中的第一个，若 > 0 表示不是同类中的第一个
@@ -2919,9 +2634,9 @@ export function jumpIfEnemyNotFirstOfSameKind(targetScriptId) {
   }
 }
 
-export async function enemyDivision(count, targetScriptId) {
+export async function enemyDivision(count, targetScriptId, _3, ctx) {
   // 步骤 1：统计当前存活的敌人数量
-  const aliveEnemies = enemies.filter(e => e && e.hp > 0);
+  const aliveEnemies = ctx.battle.enemies.filter(e => e && e.hp > 0);
 
   // 步骤 2：若存活敌人不唯一，或者唯一的敌人 HP 过低 (<= 1)，则无法分身，跳转至 targetScriptId
   if (aliveEnemies.length !== 1 || aliveEnemies[0].hp <= 1) {
@@ -2950,12 +2665,12 @@ export async function enemyDivision(count, targetScriptId) {
     const clone = JSON.parse(JSON.stringify(original));
     clone.spriteData = spriteData;
     clone.hp = newHp;
-    clone.index = enemies.length;
-    enemies.push(clone);
+    clone.index = ctx.battle.enemies.length;
+    ctx.battle.enemies.push(clone);
   }
 
   // 步骤 4：强行将所有活着的敌人的坐标设置为原主体的位置，开始展开拆分
-  enemies.forEach(e => {
+  ctx.battle.enemies.forEach(e => {
     if (e.hp > 0) {
       e.x = startX;
       e.y = startY;
@@ -2965,9 +2680,9 @@ export async function enemyDivision(count, targetScriptId) {
   // 步骤 5：加载各敌人在当前队伍大小下的理想战场排布位置坐标
   const posTable = loadEnemyPos();
   const allConfigs = loadEnemies();
-  const wMaxEnemyIndex = enemies.length - 1;
+  const wMaxEnemyIndex = ctx.battle.enemies.length - 1;
 
-  const targetPosList = enemies.map(enemy => {
+  const targetPosList = ctx.battle.enemies.map(enemy => {
     const cfg = allConfigs[enemy.id] || {};
     const yOffset = cfg.wYPosOffset || 0;
     const pos = posTable[enemy.index]?.[wMaxEnemyIndex] || { x: 50, y: 100 };
@@ -2977,37 +2692,34 @@ export async function enemyDivision(count, targetScriptId) {
     };
   });
 
-  // 辅助的睡眠 Promise，为了产生帧率延迟
-  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
   // 步骤 6：通过 10 帧的指数衰减插值动画将每个分身移动到目标坐标
   for (let step = 0; step < 10; step++) {
-    for (let j = 0; j < enemies.length; j++) {
-      const enemy = enemies[j];
+    for (let j = 0; j < ctx.battle.enemies.length; j++) {
+      const enemy = ctx.battle.enemies[j];
       if (enemy.hp <= 0) continue;
       const target = targetPosList[j];
       enemy.x = Math.round((enemy.x + target.x) / 2);
       enemy.y = Math.round((enemy.y + target.y) / 2);
     }
-    draw();
-    await sleep(40);
+    ctx.battle.draw();
+    await ctx.clock.wait(40);
   }
 
   // 步骤 7：强制精确对齐到目标物理坐标以消除插值累积计算的舍入误差
-  for (let j = 0; j < enemies.length; j++) {
-    const enemy = enemies[j];
+  for (let j = 0; j < ctx.battle.enemies.length; j++) {
+    const enemy = ctx.battle.enemies[j];
     if (enemy.hp <= 0) continue;
     const target = targetPosList[j];
     enemy.x = target.x;
     enemy.y = target.y;
   }
-  draw();
+  ctx.battle.draw();
 
-  console.log(`[0x9C enemyDivision] 成功分身，分身数量: ${count}，平分后的 HP: ${newHp}，当前战场敌人总数: ${enemies.length}`);
+  console.log(`[0x9C enemyDivision] 成功分身，分身数量: ${count}，平分后的 HP: ${newHp}，当前战场敌人总数: ${ctx.battle.enemies.length}`);
 }
 
-export function enemySummon(summonId, summonCount, targetScriptId) {
-  const aliveEnemies = enemies.filter(e => e && e.hp > 0);
+export function enemySummon(summonId, summonCount, targetScriptId, ctx) {
+  const aliveEnemies = ctx.battle.enemies.filter(e => e && e.hp > 0);
   const emptySlots = 5 - aliveEnemies.length;
 
   summonCount = summonCount <= 0 ? 1 : summonCount;
@@ -3060,25 +2772,25 @@ export function enemySummon(summonId, summonCount, targetScriptId) {
       const clone = JSON.parse(JSON.stringify(template));
       clone.spriteData = spriteData;
       clone.hp = clone.maxHp || 100;
-      clone.index = enemies.length;
+      clone.index = ctx.battle.enemies.length;
       
-      const pos = posTable[clone.index]?.[enemies.length] || { x: 50, y: 100 };
+      const pos = posTable[clone.index]?.[ctx.battle.enemies.length] || { x: 50, y: 100 };
       clone.x = pos.x;
       clone.y = pos.y;
       
-      enemies.push(clone);
+      ctx.battle.enemies.push(clone);
     }
-    console.log(`[0x9E enemySummon] 成功召唤了 ${summonCount} 个同类敌人，模板来源: ${enemyConfigId ? '指定配置' : '克隆施法者'}, 当前在场敌人总数: ${enemies.length}`);
+    console.log(`[0x9E enemySummon] 成功召唤了 ${summonCount} 个同类敌人，模板来源: ${enemyConfigId ? '指定配置' : '克隆施法者'}, 当前在场敌人总数: ${ctx.battle.enemies.length}`);
   } else {
     console.log('[0x9E enemySummon] 找不到召唤模板，召唤失败');
   }
 }
 
-export function enemyTransform(targetObjectId) {
+export function enemyTransform(targetObjectId, _2, _3, ctx) {
   // 步骤 1：判断当前是否在战斗中且有存活敌人
-  if (enemies && enemies.length > 0) {
+  if (ctx.battle.enemies.length > 0) {
     const enemyIndex = (this && typeof this.index === 'number') ? this.index : 0;
-    const enemy = enemies[enemyIndex] || enemies.find(e => e && e.hp > 0);
+    const enemy = ctx.battle.enemies[enemyIndex] || ctx.battle.enemies.find(e => e && e.hp > 0);
     if (enemy) {
       // 步骤 3：变身覆盖新敌人 ObjectID，重置部分状态且还原当前 HP 
       const prevHp = enemy.hp;
@@ -3102,10 +2814,10 @@ export function showEndingAnimation() {
   console.log('[0x96 showEndingAnimation] (免做) 播放结局动画');
 }
 
-export async function scrollFbpToScreen(fbpId, param2, scrollSpeed) {
+export async function scrollFbpToScreen(fbpId, param2, scrollSpeed, ctx) {
   // 步骤 1：处理特定 HACK，当 FBP ID 为 68 时，先展示背景图 69 作为前置背景
   if (fbpId === 68) {
-    showFbp(69, 0);
+    showFbp(69, 0, 0, ctx);
   }
 
   const mainCtx = state.contexts.main;
@@ -3145,13 +2857,13 @@ export async function scrollFbpToScreen(fbpId, param2, scrollSpeed) {
     }
 
     // 步骤 6：等待指定延时时间以控制滚动速度
-    await new Promise((resolve) => setTimeout(resolve, delay));
+    await ctx.clock.wait(delay);
   }
 
   // 步骤 7：动画结束后，确保屏幕绘制完整的最终背景，并刷新屏幕状态
   mainCtx.clearRect(0, 0, 320, 200);
   mainCtx.drawImage(fbpImg, 0, 0);
-  update();
+  ctx.screen.update();
 }
 
 export function removePlayerStatus(statusId) {
@@ -3184,8 +2896,8 @@ function getEventObject(objId, self) {
 
 // 统一包装单步动作指令调度，自动识别并分发 auto 漫游和 trigger/scene 阻塞式执行流
 // 统一包装单步动作指令调度，在当前指令中 await 循环，直至动作完成，走 stepAutoAndUpdate
-async function stepAction(context, actionFunc) {
-  if (context.type == 'auto') {
+async function stepAction(ctx, actionFunc) {
+  if (ctx.type == 'auto') {
     const res = actionFunc();
     if (res > 0) {
       // 返回 0 表示继续当前这一条，返回 null 就是下一条
@@ -3201,25 +2913,27 @@ async function stepAction(context, actionFunc) {
     if (res === 0) {
       break;
     }
-    await Script.stepAutoAndUpdate();
-    await new Promise(resolve => setTimeout(resolve, TICK_TIME));
+    await ctx.engine.stepAutoAndUpdate();
+    await ctx.clock.wait(ctx.clock.tick);
   }
 }
 
 // 执行N次
-async function timesAction(times, obj, actionFunc) {
+async function timesAction(ctx, times, obj, actionFunc) {
   for(let i = 0; i < times; i++) {
     const res = actionFunc(i, obj);
     if (res === 0) {
       break;
     }
 
-    await Script.stepAutoAndUpdate();
-    await new Promise(resolve => setTimeout(resolve, TICK_TIME));
+    await ctx.engine.stepAutoAndUpdate();
+    await ctx.clock.wait(ctx.clock.tick);
   }
 }
 
-
+export async function clearWithEffect(effectType, _2, _3, ctx) {
+  await ctx.screen.clearWithEffect(effectType);
+}
 
 // 脚本指令集注册表
 export const scriptCodes = [];
@@ -3399,6 +3113,3 @@ scriptCodes[0x3D] = { func: talkDown, desc: '在屏幕底部显示对话' };
 scriptCodes[0x3E] = { func: talkMessage, desc: '显示弹出框信息 alert' };
 scriptCodes[0x8E] = { func: clearTalk, desc: '清空/关闭对话框' };
 scriptCodes[0xFFFF] = { func: talk, desc: '展示剧情人物对话框' };
-
-
-window.scriptCodes = scriptCodes;

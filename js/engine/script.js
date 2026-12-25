@@ -1,18 +1,25 @@
 import { state } from './state.js';
-import { scriptCodes, performToggleScene } from './command.js';
+import { CIRCLE_SCRIPT, REPLACE_ENTRY, RESET_SCRIPT } from './scriptSignals.js';
 import { Hex } from '../utils/hex.js';
-import { update } from '../ui/draw.js';
-import { fadeIn, fadeOut } from '../ui/fade.js';
-
-export const RESET_SCRIPT = -1;   //返回最初的入口，下次触发从上次入口重新执行
-export const CIRCLE_SCRIPT = -2;  //返回当前的入口，下次循环从当前入口再次执行
-export const REPLACE_ENTRY = -3;  //将当前的入口替换为下一个脚本
-export const GOTO_SCRIPT = 'GOTO_SCRIPT';    //将当前的入口替换为下一个脚本
 
 export const Script = {
 
   activeThread: null,
   nextThreads: [],
+
+  commands: [],     // 指令表，下标为指令编号
+  services: null,   // 画面、界面、音频、时钟、战斗，见 context.js
+
+  // 启动时接入指令表与各项服务；引擎自身不依赖它们的实现
+  init(commands, services) {
+    Script.commands = commands;
+    Script.services = services;
+  },
+
+  // 指令执行时的上下文，type 为脚本来源（scene / trig / auto / item 等）
+  createContext(type) {
+    return { ...Script.services, engine: Script, type };
+  },
 
   startScene(scene) {
     Script.start(scene.enterScriptId, scene, 'scene');
@@ -31,7 +38,7 @@ export const Script = {
     Script.nextThreads.push({scriptId, obj, type})
   },
 
-  // 1. 「TICK_TIME」ms 周期性调用的游戏主循环入口
+  // 1. 每 clock.tick 毫秒调用一次的游戏主循环入口
   async mainLoop() {
     await Script.tick();
   },
@@ -40,8 +47,9 @@ export const Script = {
   async tick() {
     // 步骤 1.8：如果当前正处于对话模式，根据是否等待按键挂起更新闪烁箭头，并直接挂起逻辑帧
     if (state.uiMode === 'talk') {
-      if (window.Talk && window.Talk.isWaiting) {
-        window.Talk.tickArrow();
+      const { talk } = Script.services.ui;
+      if (talk.isWaiting) {
+        talk.tickArrow();
       }
       return;
     }
@@ -133,7 +141,57 @@ export const Script = {
     state.nextSceneId = -1;
     
     // 2. 这里不再执行淡入淡出，因为有些场景不fadeInOut，比如锁妖塔底关于赵灵儿的回忆，切换场景ID后是clearEffect过场，而不是fadeInOut
-    performToggleScene(targetSceneId);
+    Script.enterScene(targetSceneId);
+  },
+
+  // 立即进入指定场景：重绘首屏并启动它的进入脚本
+  enterScene(targetSceneId) {
+    // 步骤 1：重置剧情大图 ID 为无，恢复常规大地图场景
+    state.currentFbpId = -1;
+
+    const scene = state.scenes[targetSceneId];
+    if (!scene) {
+      console.warn('[enterScene] 未能匹配到目标场景配置: ' + targetSceneId);
+      return;
+    }
+
+    state.sceneId = targetSceneId;
+    state.mapId = scene.mapId;
+    state.startEventId = scene.startEventId;
+    state.endEventId = scene.endEventId;
+
+    console.log('切换场景: ' + targetSceneId + ' 地图: ' + state.mapId);
+
+    // 刷新出首屏，为淡入做准备
+    // 这里不再重绘，因为有些场景这个时候没有准备好，比如彩依的回忆剧情脚本26386
+    Script.services.screen.update(true); // 重绘画面
+
+    // 同步启动场景脚本
+    Script.startScene(scene);
+    state.nextSceneId = -1;
+  },
+
+  // 切换场景：脚本执行中只登记目标，由主循环切换；否则立即淡出、切换、淡入
+  async toggleScene(sceneId) {
+    // 步骤 1：仅设置目标场景 ID，不直接执行切换
+    if (sceneId !== undefined && sceneId !== null && sceneId !== -1) {
+      state.nextSceneId = sceneId;
+    }
+
+    // 步骤 2：如果是在非脚本线程环境（例如标题页开新故事），则立即在此执行过渡切换
+    if (!Script.isExec()) {
+      const targetSceneId = state.nextSceneId;
+      if (targetSceneId !== undefined && targetSceneId !== null && targetSceneId !== -1 && targetSceneId !== state.sceneId) {
+        state.nextSceneId = -1;
+
+        if (!state.needToFadeIn) {
+          await Script.services.screen.fadeOut();
+        }
+
+        await Script.enterScene(targetSceneId);
+        await Script.services.screen.fadeIn();
+      }
+    }
   },
 
   // 步进执行动画/步态进度。如果动画正在进行则返回剩余步数，全部执行完毕则返回 0
@@ -186,7 +244,7 @@ export const Script = {
         break;
       }
 
-      const code = scriptCodes[script.code];
+      const code = Script.commands[script.code];
       const desc = code ? code.desc : '未知指令';
 
       // 生成当前对象的简短标识标签，角色→R1~R6，场景→#N，NPC→NXXX，物品→IXXX
@@ -245,7 +303,7 @@ export const Script = {
       }
 
       let ret = -1;
-      let result = await code.func.call(obj, script.param1, script.param2, script.param3, { type });
+      let result = await code.func.call(obj, script.param1, script.param2, script.param3, Script.createContext(type));
       if (typeof result === 'object') {
         ret = result.nextScriptId;
         endFlag = result.endFlag;
@@ -292,7 +350,7 @@ export const Script = {
       return scriptId;
     }
 
-    const code = scriptCodes[script.code];
+    const code = Script.commands[script.code];
     const desc = code ? code.desc : '未知指令';
 
     // 生成 auto NPC 的对象标识标签
@@ -339,7 +397,7 @@ export const Script = {
     }
 
     let ret = -1;
-    let result = await code.func.call(obj, script.param1, script.param2, script.param3, { type: 'auto' });
+    let result = await code.func.call(obj, script.param1, script.param2, script.param3, Script.createContext(type));
     if (typeof result === 'object') {
       ret = result.nextScriptId;
     } else {
@@ -382,7 +440,7 @@ export const Script = {
     }
 
     // 步骤 3：重绘整个画面
-    await update();
+    await Script.services.screen.update();
   }
 
 };

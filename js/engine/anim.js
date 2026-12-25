@@ -1,5 +1,4 @@
-import { Script } from './script.js';
-import { refreshWalkFrame } from './command.js';
+import { refreshWalkFrame } from './actor.js';
 import { state } from './state.js';
 
 export function calcNpcDir(o, x, y) {

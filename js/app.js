@@ -1,10 +1,12 @@
 import { state } from './engine/state.js';
 import { ready, file_caches, loadMkf, load } from './resources/loader.js';
 import { loadSss, loadDat, fromCache, caches } from './resources/pal.js';
-import { setRolePos, setRoleTile, setTeamDir, setRoleGroup, toggleScene, calcMap } from './engine/command.js';
+import { setRolePos } from './engine/actor.js';
+import { clock } from './engine/clock.js';
+import { scriptCodes, setRoleTile, setRoleGroup } from './engine/command.js';
+import { services } from './engine/context.js';
 import { ESC } from './esc/esc.js';
 import { Hex } from './utils/hex.js';
-import { Talk } from './ui/talk.js';
 import { Script } from './engine/script.js';
 import { updateCount, update as updateGameScreen } from './ui/draw.js';
 import { loadArchive } from './esc/archive.js';
@@ -16,7 +18,6 @@ import { loadMagics } from './battle/battleData.js';
 
 // 获取 URL 参数是否为 debug 模式
 const DEBUG = location.search && location.search.indexOf('debug') !== -1;
-export let TICK_TIME = 80;  // 游戏主循环的 Tick 延时时间，默认 6 fps 对应 150ms
 export let lastMainLoopTime = -1;
 
 function initEventObject() {
@@ -342,7 +343,6 @@ function initContexts() {
   window.hex = Hex.toHex2;
   window.toHex = Hex.toHex2;
   window.toHex4 = Hex.toHex4;
-  window.Talk = Talk;
 
   // 1. 挂载渲染计数器、定时器时钟及资源缓存至全局 window 作用域，便于右侧面板实时监控分析
   window.updateCount = updateCount;
@@ -358,6 +358,8 @@ ready(() => {
   if (infoEl) {
     infoEl.style.display = 'none';
   }
+
+  Script.init(scriptCodes, services);
 
   // 初始化 Context 和游戏数据表
   initContexts();
@@ -377,7 +379,6 @@ ready(() => {
 
   // 挂载调试接口至 window 供右侧监视器一键操控
   window.state = state;
-  window.toggleScene = toggleScene;
   window.setRolePos = setRolePos;
   window.Battle = Battle;
 
@@ -414,7 +415,7 @@ ready(() => {
   setTimeout(executeMainLoop, 1);
 });
 
-// setInterval 驱动的主循环，[TICK_TIME」ms 周期执行一次
+// 主循环，每 clock.tick 毫秒执行一次
 async function executeMainLoop() {
   try {
     let loopIndex = 0;
@@ -426,10 +427,10 @@ async function executeMainLoop() {
       lastMainLoopTime = end - start;
       // console.log('执行一次主循环，' + lastMainLoopTime + 'ms');
 
-      if (end - start > TICK_TIME) {
+      if (end - start > clock.tick) {
         await sleep(1);
       } else {
-        await sleep(TICK_TIME - lastMainLoopTime);
+        await sleep(clock.tick - lastMainLoopTime);
       }
     }
   } catch (e) {
@@ -441,9 +442,4 @@ async function executeMainLoop() {
 function commonEnter() {
   setRoleTile(0, 0x2, 0);     // 李逍遥动作形象
   setRoleGroup(1);           // 队伍配置
-}
-
-export function setTickTime(newTickTime) {
-  // 步骤 1：同步更新全局的 TICK_TIME 变量值，使得后续的 setTimeout 延时及主循环延时全部生效
-  TICK_TIME = newTickTime;
 }

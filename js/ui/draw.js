@@ -1,6 +1,5 @@
 import { state } from '../engine/state.js';
 import { loadMap, loadGop, loadMgo, loadFon, u9s, u3s, loadFbp, loadMgoCount } from '../resources/pal.js';
-import { clearFade, fadeIn } from './fade.js';
 
 export const updateCount = [0, 0, 0];
 let tiles = [];
@@ -556,7 +555,9 @@ export function drawEventArea() {
 
 export async function checkNeedDraw() {
   if (state.needToFadeIn) {
-    await clearFade();
+    state.fadeAlpha = 0;
+    state.needToFadeIn = false;
+    state.isPaused = false;
     updateFadeInOut();
   } else {
     update(true);

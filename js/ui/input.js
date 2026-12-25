@@ -1,6 +1,6 @@
 import { state } from '../engine/state.js';
 import { Script } from '../engine/script.js';
-import { refreshWalkFrame, setRolePos, startEventTrig, adjustDirectionsForSearchTrigger, adjustDirectionsForTouchTrigger } from '../engine/command.js';
+import { refreshRoleFrame, refreshWalkFrame, setRolePos, startEventTrig } from '../engine/actor.js';
 import { canWalk, update } from './draw.js';
 import { ESC } from '../esc/esc.js';
 
@@ -354,4 +354,55 @@ export function onBlank() {
       }
     }
   }
+}
+
+// 按空格与 NPC 交互时，让双方互相面对
+function adjustDirectionsForSearchTrigger(leader, npc) {
+  // 步骤 1：判断 NPC 是否有可转向的朝向（若其帧数不足或处于特殊动作播放状态，则跳过转向）
+  if (!(npc.frameWalkCount * 4 > npc.frame)) {
+    return;
+  }
+
+  // 步骤 2：使 NPC 面对主角队伍（即设置为主角当前朝向的相反朝向，并将当前帧设为站立帧 0）
+  npc.frame = 0;
+  npc.dir = (leader.dir + 2) % 4;
+  refreshRoleFrame(npc);
+
+  // 步骤 3：使队伍中的所有角色朝向 NPC（即与主角 leader 当前的朝向一致，并重置为站立帧 0）
+  for (let i = 0; i < state.party.length; i++) {
+    const role = state.party[i];
+    if (role) {
+      role.dir = leader.dir;
+      role.frame = 0;
+      refreshRoleFrame(role);
+    }
+  }
+
+  // 步骤 4：强制刷新屏幕以使朝向变换生效
+  update(true);
+}
+
+// 走近触发 NPC 时，让 NPC 面向主角
+function adjustDirectionsForTouchTrigger(leader, npc) {
+  // 步骤 1：如果 NPC 本身没有任何移动朝向帧，则直接跳过朝向调整
+  if (!npc.frameWalkCount) {
+    return;
+  }
+
+  // 步骤 2：重置 NPC 帧为站立状态，并根据玩家与 NPC 的坐标相对偏移方向，调整 NPC 朝向使其面对玩家
+  npc.frame = 0;
+
+  const xOffset = leader.x - npc.x;
+  const yOffset = leader.y - npc.y;
+
+  if (xOffset > 0) {
+    npc.dir = (yOffset > 0) ? 3 : 2; // East (3) or North (2)
+  } else {
+    npc.dir = (yOffset > 0) ? 0 : 1; // South (0) or West (1)
+  }
+
+  refreshRoleFrame(npc);
+
+  // 步骤 3：强制刷新屏幕以使朝向变换生效
+  update(true);
 }
