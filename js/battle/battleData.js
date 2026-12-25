@@ -79,27 +79,27 @@ export function loadEnemies() {
   return list;
 }
 
-// 步骤 2：解析指定敌方队伍（data.mkf #2）
-// 每个 ENEMYTEAM 包含 5 个 WORD（每个 2 字节，总共 10 字节）的物体 ID
-export function loadEnemyTeam(teamId) {
+// 步骤 2：解析指定敌方队伍（data.mkf #2）的站位
+// 每个 ENEMYTEAM 包含 5 个 WORD（总共 10 字节）的物体 ID，遇到 0xFFFF 结束；0 是空位，影响其他敌人的站位，也供召唤使用
+export function loadEnemySlots(teamId) {
   const teamData = loadMkf('data.mkf', 2);
   if (!teamData) {
     console.error('无法加载 data.mkf #2 敌方队伍数据块');
     return [];
   }
 
-  const enemyObjIds = [];
-  const offset = teamId * 10;
-
+  const slots = [];
   for (let j = 0; j < 5; j++) {
-    const enemyObjId = teamData.getShort(offset + j * 2);
-    // 0xFFFF 或 0 表示没有敌人
-    if (enemyObjId !== 0 && enemyObjId !== 0xFFFF) {
-      enemyObjIds.push(enemyObjId);
-    }
+    const enemyObjId = teamData.getShort(teamId * 10 + j * 2);
+    if (enemyObjId === 0xFFFF) break;
+    slots.push(enemyObjId);
   }
+  return slots;
+}
 
-  return enemyObjIds;
+// 队伍中的敌人，不含空位
+export function loadEnemyTeam(teamId) {
+  return loadEnemySlots(teamId).filter((enemyObjId) => enemyObjId !== 0);
 }
 
 // 步骤 3：解析敌人战场原站位坐标（data.mkf #13）

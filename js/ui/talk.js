@@ -7,6 +7,9 @@ export let isTalking = false;
 
 let previousMode = 'operate';
 
+const WORD_OBTAIN = 42; // 词条“炼出”
+const COLOR_ITEM = 0xFFFF00;
+
 function enterTalkMode() {
   isTalking = true;
   if (state.uiMode !== 'talk') {
@@ -448,6 +451,20 @@ async function drawMessage(msgId) {
   await drawLineSync(texts, x + 8, y + 10, false); // talkMessage 不需要显示箭头
 }
 
+// 屏幕中央提示“获得某物”，按键后关闭
+async function showObtained(itemId) {
+  enterTalkMode();
+  const getChars = (wordId, charColor) => {
+    const word = state.words[wordId];
+    return Array.from({ length: word.length / 2 }, (_, i) => ({ charCode: word.getShort(i * 2), color: charColor }))
+      .filter(({ charCode }) => charCode !== 0x2020);
+  };
+  const texts = [...getChars(WORD_OBTAIN, null), ...getChars(itemId, COLOR_ITEM)];
+  const x = 160 - texts.length * 8;
+  await UI.drawSingleLineBox(x, 80, texts.length, state.contexts.talk);
+  await drawLineSync(texts, x + 8, 90);
+}
+
 async function drawTips(msgId) {
   enterTalkMode();
   const text = loadMsg(msgId);
@@ -530,6 +547,7 @@ export const Talk = {
   talkDown: showDown,
   talkTips: showTips,
   talkMessage: showMessage,
+  showObtained,
   drawTalk,
   clearTalk: forceScrollPage,
   resetTalk: resetTalk,

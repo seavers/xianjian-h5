@@ -8,6 +8,8 @@ export const field = {
   battleId: 0,
   isBoss: false,            // 首领战不能逃跑
   enemyBlow: 0,             // 下一个法术把敌人吹退的力度（0x6B），负数向左上方
+  hidingTime: 0,            // 我方隐身的剩余回合；负数表示刚用了隐蛊，等行动结束才生效（0x5C）
+  defeated: [],             // 站位已被召唤来的同伴占用的阵亡敌人，胜利时仍要计入经验与金钱
   turn: 0,
   phase: 'select',           // 'select' 选择指令 | 'action' 行动 | 'end' 结算
   showCommandUI: false,      // 是否显示左下角的指令菜单与右下角的角色状态栏

@@ -282,7 +282,7 @@ export function saveArchive(slotId, callback) {
   view.setUint16(18, state.battlefieldId || 0, true); // wNumBattleField
   view.setUint16(20, 0, true); // wScreenWave
   view.setUint16(22, 2, true); // wBattleSpeed
-  view.setUint16(24, 0, true); // wCollectValue
+  view.setUint16(24, state.collectValue, true); // wCollectValue
   view.setUint16(26, leader ? Math.floor(leader.layer / 8) : 0, true); // wLayer
   view.setUint16(28, state.chaseRange ?? 1, true); // wChaseRange
   view.setUint16(30, state.chasespeedChangeCycles || 0, true); // wChasespeedChangeCycles
@@ -827,6 +827,7 @@ function parseSaveData(byteArray) {
   state.sceneId = wNumScene;
   state.battlefieldId = wNumBattleField;
   state.chaseRange = wChaseRange;
+  state.collectValue = wCollectValue;
   state.chasespeedChangeCycles = wChasespeedChangeCycles;
   state.nFollower = nFollower;
   state.roleHistory = []; // 清空移动历史以便起步重新计算

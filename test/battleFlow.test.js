@@ -8,21 +8,24 @@ const { Script } = await import('../js/engine/script.js');
 const { scriptCodes } = await import('../js/engine/command.js');
 const battle = await import('../js/battle/battle.js');
 const { field } = await import('../js/battle/field.js');
-const { loadEnemyTeam } = await import('../js/battle/battleData.js');
+const { loadEnemies, loadEnemySlots } = await import('../js/battle/battleData.js');
 
 const realRandom = Math.random;
 const { enemies, players } = battle;
+const talkCalls = [];
 
 beforeEach(() => {
+  talkCalls.length = 0;
   Script.init(scriptCodes, { battle, audio: { playSound() {} }, screen: { canWalk: () => 0, checkNeedDraw() {}, update() {} },
-    ui: { talk: new Proxy({}, { get: () => () => {} }) }, clock: { wait: async () => {} } });
-  Object.assign(state, { currentMode: 'game', needToFadeIn: true, ownItems: [], money: 0, wNumMusic: 0, wNumBattleMusic: 0, battlefieldId: 1 });
+    ui: { talk: new Proxy({}, { get: (_, name) => (...args) => { talkCalls.push([name, ...args]); } }) }, clock: { wait: async () => {} } });
+  Object.assign(state, { currentMode: 'game', needToFadeIn: true, ownItems: [], money: 0, wNumMusic: 0, wNumBattleMusic: 0, battlefieldId: 1, collectValue: 0 });
   state.party = [state.roles[0], state.roles[1]].map((role, index) => Object.assign(role, {
     type: 'role', index, hp: 500, maxHp: 500, mp: 300, maxMp: 300, status: {}, poisons: [], fleeRate: 100
   }));
 });
 afterEach(() => {
   Math.random = realRandom;
+  field.showCommandUI = false;
   field.running = false; // 用例失败时也要停下战斗循环，否则进程不会退出
 });
 
@@ -40,14 +43,15 @@ async function playTurn(action) {
 async function begin(teamId, fleeScriptId) {
   const result = battle.start(teamId, 0, fleeScriptId);
   await until(() => field.showCommandUI);
-  const harmless = { hp: 9000, maxHp: 9000, attackStrength: 0, wMagic: 0, wScriptOnReady: 0, wScriptOnTurnStart: 0, wScriptOnBattleEnd: 0 };
+  const harmless = { hp: 9000, wAttackEquivItem: 0, maxHp: 9000, attackStrength: 0, wMagic: 0, wScriptOnReady: 0, wScriptOnTurnStart: 0, wScriptOnBattleEnd: 0 };
   enemies.forEach((enemy) => Object.assign(enemy, harmless));
   return { result };
 }
 
+const freezeEnemies = () => enemies.forEach((enemy) => { enemy.status = { 1: 99 }; }); // 定身，不再行动
 const losses = () => enemies.map((enemy) => 9000 - enemy.hp);
 const TEAM = (() => { // 任取一支三人以上的敌队
-  for (let id = 1; ; id++) if (loadEnemyTeam(id).length >= 3) return id;
+  for (let id = 1; ; id++) if (loadEnemySlots(id).filter(Boolean).length >= 3 && !loadEnemySlots(id).includes(0)) return id;
 })();
 const MAGIC = { heal: 296, windStorm: 314, swordArray: 346, warGod: 351, drunkGod: 370, slipAway: 392, throwMoney: 394 };
 const cast = (magicId, target = 0) => playTurn({ type: 'magic', magicId, target });
@@ -139,10 +143,11 @@ test('乾坤一掷：伤害随花掉的钱而定，至多 5000 文', async () =>
 
 test('治疗法术作用于目标，不作用于施法者', async () => {
   const { result } = await begin(TEAM);
+  freezeEnemies();
   for (const player of players) player.hp = state.roles[player.index].hp = 100;
   await cast(MAGIC.heal, 1);
-  assert.equal(players[0].hp <= 100, true);
-  assert.ok(players[1].hp >= 175);
+  assert.equal(players[0].hp, 100);
+  assert.equal(players[1].hp, 175, '只回复脚本给的 75 点，不再额外加灵力');
   await battle.setBattleResult(0);
   await result;
 });
@@ -172,4 +177,181 @@ test('战斗中只有消耗品会用掉', async () => {
   assert.deepEqual(state.ownItems, [263]);
   await battle.setBattleResult(0);
   await result;
+});
+
+// ---- 敌人的能力、状态与特殊道具 ----
+
+const finish = async (result) => { await battle.setBattleResult(0); await result; };
+const roleOf = (index) => state.roles[index];
+const setHp = (index, hp) => { roleOf(index).hp = players[index].hp = hp; };
+const giveStatus = (index, id, rounds) => { roleOf(index).status = { ...roleOf(index).status, [id]: rounds }; };
+const STATUS = { confused: 0, paralyzed: 1, sleep: 2, silence: 3, puppet: 4, protect: 6, haste: 7 };
+// 让第 index 个敌人用指定的脚本执行一条指令
+const runAsEnemy = (code, params, index = 0) => scriptCodes[code].func.call(enemies[index], ...params, { battle, type: 'enemy' });
+
+test('敌人带着原版的抗性、双动与附带效果上场，空站位保留', async () => {
+  const result = battle.start(44, 0, 1); // 0,469,0,0,0：一个敌人站在五人队的第二位
+  await until(() => field.showCommandUI);
+  assert.deepEqual(enemies.map((enemy) => enemy.objId || 0), [0, 469, 0, 0, 0]);
+  const cfg = loadEnemies()[enemies[1].id];
+  for (const key of ['wElemResistance', 'wPoisonResistance', 'wDualMove', 'wAttackEquivItem', 'wAttackEquivItemRate', 'wCollectValue', 'wCallSound']) {
+    assert.deepEqual(enemies[1][key], cfg[key], key);
+  }
+  await finish(result);
+});
+
+test('敌方法术执行脚本：鬼降使人昏睡，没有基础伤害的法术不会伤人', async () => {
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  Object.assign(enemies[0], { status: {}, wMagic: 303, wMagicRate: 10 }); // 基础伤害记为 -999
+  Math.random = () => 0; // 选中第一个人，几率判定全部成立
+  await playTurn({ type: 'defend' });
+  assert.deepEqual(roleOf(0).status, { [STATUS.sleep]: 2 }, '三回合，已过一回合');
+  assert.deepEqual(players.map(({ hp }) => hp), [499, 500], '脚本固定扣 1 点');
+  assert.equal(players[0].currentFrame, 1, '昏睡时蹲下');
+  await finish(result);
+});
+
+test('法术编号为 0xFFFF 的敌人这一回合什么也不做', async () => {
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  Object.assign(enemies[0], { status: {}, wMagic: 0xFFFF, wMagicRate: 10, attackStrength: 999 });
+  await playTurn({ type: 'defend' });
+  assert.deepEqual(players.map(({ hp }) => hp), [500, 500]);
+  await finish(result);
+});
+
+test('普通攻击附带的效果会作用在我方身上', async () => {
+  const { result } = await begin(TEAM);
+  enemies.slice(1).forEach((enemy) => { enemy.hp = 0; });
+  Object.assign(enemies[0], { wAttackEquivItem: 117, wAttackEquivItemRate: 10 }); // 117：赤毒
+  Math.random = () => 0.5; // 不格挡，命中附带效果
+  await playTurn({ type: 'defend' });
+  assert.deepEqual(players.map((player) => roleOf(player.index).poisons.length).sort(), [0, 1]);
+  await finish(result);
+});
+
+test('投掷武器按灵力公式结算，与敌人防御有关', async () => {
+  const { result } = await begin(TEAM);
+  const throwAt = async (defense) => {
+    Object.assign(enemies[0], { hp: 9000, defense, wElemResistance: [0, 0, 0, 0, 0] });
+    state.activePlayer = players[0];
+    Math.random = () => 0;
+    await scriptCodes[0x66].func.call(enemies[0], 344, 100, 0, { battle });
+    return 9000 - enemies[0].hp;
+  };
+  const weak = await throwAt(-(enemies[0].level + 6) * 4); // 有效防御为 0
+  const strong = await throwAt(9999);
+  assert.equal(weak - strong, 500 * 2 / 4, '灵力为威力 100 的五倍，高防御时只剩法术自身的伤害');
+  await finish(result);
+});
+
+test('隐蛊：我方隐身期间敌人不行动，期满恢复', async () => {
+  const { result } = await begin(TEAM);
+  state.ownItems = [141];
+  let attacks = 0;
+  enemies.forEach((enemy) => { enemy.wScriptOnReady = 0; });
+  const count = async (action) => {
+    const before = players.map((player) => player.hp);
+    enemies.forEach((enemy) => { enemy.attackStrength = 0; enemy.level = 1; });
+    Math.random = () => 0;
+    await playTurn(action);
+    attacks = players.some((player, i) => player.hp < before[i]) ? 1 : 0;
+    return [field.hidingTime, attacks];
+  };
+  roleOf(0).dexterity = 900; // 先于所有敌人出手
+  assert.deepEqual(await count({ type: 'useItem', itemId: 141, target: 0 }), [2, 0]);
+  assert.deepEqual(await count({ type: 'defend' }), [1, 0]);
+  assert.deepEqual(await count({ type: 'defend' }), [0, 0]);
+  assert.deepEqual(await count({ type: 'defend' }), [0, 1]);
+  roleOf(0).dexterity = 40;
+  await finish(result);
+});
+
+test('傀儡虫：只能给倒下的队友，之后继续攻击；全队只剩傀儡时战败', async () => {
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  state.ownItems = [152, 152];
+  await playTurn({ type: 'useItem', itemId: 152, target: 1 });
+  assert.equal(roleOf(1).status[STATUS.puppet], undefined, '活人不能成为傀儡');
+
+  setHp(1, 0);
+  const before = losses().reduce((sum, loss) => sum + loss);
+  await playTurn({ type: 'useItem', itemId: 152, target: 1 });
+  assert.equal(roleOf(1).status[STATUS.puppet], 8);
+  assert.ok(losses().reduce((sum, loss) => sum + loss) > before, '当回合就由傀儡出手');
+  assert.equal(players[1].currentFrame, 0, '傀儡站着');
+
+  setHp(0, 1);
+  Object.assign(enemies[0], { status: {}, attackStrength: 999 });
+  Math.random = () => 0;
+  await playTurn({ type: 'defend' });
+  assert.equal(await result, 1);
+});
+
+test('被封时仙术改为普通攻击，不耗真气', async () => {
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  players[0].lastAction = null;
+  giveStatus(0, STATUS.silence, 3);
+  await cast(MAGIC.swordArray);
+  assert.equal(players[0].mp, 300);
+  assert.equal(losses().filter((loss) => loss > 0).length, 1, '只打中一个目标');
+  await finish(result);
+});
+
+test('灵葫咒收妖计入点数，紫金葫芦按点数炼出丹药', async () => {
+  const { result } = await begin(TEAM);
+  enemies[0].wCollectValue = 5;
+  await runAsEnemy(0x33, [42088, 0, 0]);
+  assert.equal(state.collectValue, 5);
+  Math.random = () => 0.5;
+  const ctx = { battle, ui: Script.services.ui };
+  assert.equal(await scriptCodes[0x34].func(38793, 0, 0, ctx), undefined);
+  assert.deepEqual([state.collectValue, state.ownItems], [2, [95]], '用掉 3 点，得到第三种丹药');
+  assert.deepEqual(talkCalls, [['showObtained', 95]]);
+  state.collectValue = 0;
+  assert.equal(await scriptCodes[0x34].func(38793, 0, 0, ctx), 38793);
+  await finish(result);
+});
+
+test('变身：换成另一种敌人的能力与造型，体力与状态不变；不能行动时失败', async () => {
+  const { result } = await begin(TEAM);
+  Object.assign(enemies[0], { hp: 321, status: { [STATUS.silence]: 3 } });
+  const cfg = loadEnemies()[state.items[461].roleId];
+  await runAsEnemy(0x9F, [461, 0, 0]);
+  const { hp, status, objId, level, attackStrength, exp, maxIdleFrames, maxHp } = enemies[0];
+  assert.deepEqual({ hp, status, objId, level, attackStrength, exp, maxIdleFrames, maxHp }, {
+    hp: 321, status: { [STATUS.silence]: 3 }, objId: 461, level: cfg.wLevel, attackStrength: cfg.wAttackStrength,
+    exp: cfg.wExp, maxIdleFrames: cfg.wIdleFrames, maxHp: cfg.wHealth
+  });
+  enemies[1].status = { [STATUS.sleep]: 2 };
+  const before = enemies[1].objId;
+  await runAsEnemy(0x9F, [461, 0, 0], 1);
+  assert.equal(enemies[1].objId, before);
+  await finish(result);
+});
+
+test('召唤只占用空站位，被占位的阵亡敌人仍给经验', async () => {
+  const { result } = await begin(TEAM);
+  assert.equal(await runAsEnemy(0x9E, [442, 1, 77]), 77, '没有空位时失败');
+  const fallen = enemies[1];
+  fallen.hp = 0;
+  assert.equal(await runAsEnemy(0x9E, [442, 1, 77]), undefined);
+  assert.equal(enemies.length, 3);
+  assert.deepEqual([enemies[1].objId, enemies[1].hp], [442, enemies[1].maxHp]);
+  assert.equal(enemies[1].exp, loadEnemies()[enemies[1].id].wExp);
+  assert.deepEqual(field.defeated, [fallen]);
+  await finish(result);
+});
+
+test('分身：最后一个敌人与分身平分体力，至多五个', async () => {
+  const { result } = await begin(TEAM);
+  assert.equal(await runAsEnemy(0x9C, [1, 88, 0]), 88, '还有同伴时不能分身');
+  enemies[1].hp = enemies[2].hp = 0;
+  enemies[0].hp = 100;
+  await runAsEnemy(0x9C, [1, 88, 0]);
+  assert.deepEqual(enemies.map(({ hp }) => hp), [50, 50, 0]);
+  assert.notDeepEqual([enemies[0].x, enemies[0].y], [enemies[1].x, enemies[1].y]);
+  await finish(result);
 });

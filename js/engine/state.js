@@ -81,6 +81,9 @@ export const state = {
   chasespeedChangeCycles: 0,
   chaseRange: 1,
 
+  // 灵葫里收集的妖怪点数，用来炼丹（0x33、0x34）
+  collectValue: 0,
+
   // 跟随者数量
   nFollower: 0,
 

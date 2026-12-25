@@ -163,6 +163,8 @@ export function draw() {
         mainCtx.filter = 'none';
       }
 
+      // 隐身时看不见我方，只在选中目标或施法发光时显出来
+      if (item.type === 'player' && field.hidingTime > 0 && mainCtx.filter === 'none') return;
       mainCtx.drawImage(frameImg, dx, dy);
       mainCtx.filter = 'none';
       actor.width = frameImg.width;

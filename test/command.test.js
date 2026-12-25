@@ -129,7 +129,7 @@ test('对话进行时主循环挂起，只闪烁等待箭头', async () => {
 
 test('战斗伤害只作用于存活敌人，阵亡时播放音效', async () => {
   state.currentMode = 'battle';
-  const enemies = [{ hp: 30, wDeathSound: 7 }, { hp: 0 }, { hp: 100 }];
+  const enemies = [{ hp: 30, deathSound: 7 }, { hp: 0 }, { hp: 100 }];
   services.battle = recorder('battle', { enemies, players: [] });
   await run([row(0x21, 1, 40), END], { type: 'magic' });
   assert.deepEqual(enemies.map((enemy) => enemy.hp), [0, 0, 60]);

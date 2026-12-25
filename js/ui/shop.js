@@ -1,6 +1,6 @@
 import { state } from '../engine/state.js';
 import { loadBall, loadPic } from '../resources/pal.js';
-import { loadMkf } from '../resources/loader.js';
+import { loadStores } from '../data/stores.js';
 import { UI } from './panel.js';
 import { update } from './draw.js';
 import { Confirm } from './confirm.js';
@@ -20,9 +20,7 @@ export const Shop = {
 
   // 打开买入菜单，玩家退出后 Promise 完成
   async open(storeId) {
-    this.ensureStoresLoaded();
-
-    this.storeItems = state.stores[storeId] || [];
+    this.storeItems = loadStores()[storeId] || [];
     if (this.storeItems.length === 0) {
       console.warn(`[Shop] 商店 ID ${storeId} 内没有可售商品`);
       return;
@@ -43,29 +41,6 @@ export const Shop = {
     this.scrollIndex = 0;
     update(true); // 先把场景画到最新，菜单期间场景不再刷新
     return screens.open(this);
-  },
-
-  ensureStoresLoaded() {
-    if (!state.stores || state.stores.length === 0) {
-      const data = loadMkf('data.mkf', 0);
-      if (!data) return;
-
-      const view = data.toDataView();
-      const num = data.length / 18; // 每个商店 9 个 WORD (18 字节)
-      state.stores = [];
-
-      for (let i = 0; i < num; i++) {
-        const items = [];
-        for (let j = 0; j < 9; j++) {
-          const itemId = view.nextShort();
-          if (itemId !== 0) {
-            items.push(itemId);
-          }
-        }
-        state.stores.push(items);
-      }
-      console.log(`载入商店数据 ${state.stores.length} 个`);
-    }
   },
 
   draw() {

@@ -7,11 +7,10 @@ import { CIRCLE_SCRIPT, GOTO_SCRIPT, REPLACE_ENTRY, RESET_SCRIPT } from './scrip
 import { refreshRoleFrame, refreshWalkFrame, setRolePos, startEventTrig } from './actor.js';
 import { Npc } from './anim.js';
 import { getRoleAttr, setRoleAttr } from './role.js';
+import { getAddedRounds } from '../rules/battleRules.js';
 import { getRoleStats } from '../rules/roleStats.js';
+import { loadStores } from '../data/stores.js';
 import { loadMgoCount, loadMap, loadFbp } from '../resources/pal.js';
-import { loadMkf } from '../resources/loader.js';
-import { loadEnemies, loadEnemyPos } from '../battle/battleData.js';
-import { deyj } from '../utils/deyj.js';
 import { intToShort } from '../utils/number.js';
 
 const big5Decoder = new TextDecoder('big5');
@@ -1280,19 +1279,18 @@ export function setEnemyStatus(statusId, value, failScriptId, ctx) {
     // 步骤 2：参考 sdlpal 对抗性进行判定。如果敌人抗性较高，有概率判定状态附加失败，若失败则跳转到 failScriptId
     // 仙剑1中物体的 gold 属性在敌人类型中复用为 wResistanceToSorcery (范围 0-10)
     const resistance = state.items[enemy.objId]?.gold || 0;
-    const maxVal = statusId === 4 ? 14 : 9; // kStatusSlow = 4
-    const rand = Math.floor(Math.random() * (maxVal + 1));
+    const rand = Math.floor(Math.random() * 10);
 
     if (rand <= resistance) {
       console.log(`[0x2E setEnemyStatus] 敌人状态附加失败 (抗性高)，跳转至脚本: ${failScriptId}`);
-      return failScriptId || 0;
+      return failScriptId;
     }
 
     enemy.status = enemy.status || {};
     enemy.status[statusId] = value;
     console.log(`[0x2E setEnemyStatus] 设定敌人 (Index: ${enemyIndex}) 状态 ID ${statusId} ➔ 值 ${value}`);
   } else {
-    return failScriptId || 0;
+    return failScriptId;
   }
 }
 
@@ -1457,8 +1455,8 @@ export function inflictDamage(allEnemies, damage, _3, ctx) {
         if (e && e.hp > 0) {
           e.hp = Math.max(0, e.hp - damage);
           ctx.battle.addDamagePopup(e, damage, false);
-          if (e.hp <= 0 && e.wDeathSound > 0) {
-            ctx.audio.playSound(e.wDeathSound);
+          if (e.hp <= 0 && e.deathSound > 0) {
+            ctx.audio.playSound(e.deathSound);
           }
         }
       });
@@ -1468,8 +1466,8 @@ export function inflictDamage(allEnemies, damage, _3, ctx) {
       if (enemy && enemy.hp > 0) {
         enemy.hp = Math.max(0, enemy.hp - damage);
         ctx.battle.addDamagePopup(enemy, damage, false);
-        if (enemy.hp <= 0 && enemy.wDeathSound > 0) {
-          ctx.audio.playSound(enemy.wDeathSound);
+        if (enemy.hp <= 0 && enemy.deathSound > 0) {
+          ctx.audio.playSound(enemy.deathSound);
         }
       }
     }
@@ -1550,41 +1548,33 @@ export function collectEnemy(failScriptId, _2, _3, ctx) {
   const enemyIndex = (this && typeof this.index === 'number') ? this.index : 0;
   const enemy = ctx.battle.enemies[enemyIndex];
 
-  if (enemy && enemy.config && enemy.config.wCollectValue > 0) {
-    // 步骤 2：如果可以被收妖，累积妖物点数并令其倒地死亡
-    state.collectValue = (state.collectValue || 0) + enemy.config.wCollectValue;
-    enemy.hp = 0;
-    console.log(`[0x33 collectEnemy] 成功收妖敌人 (Index: ${enemyIndex}), 妖物价值 ${enemy.config.wCollectValue}, 当前累积妖值: ${state.collectValue}`);
+  if (enemy?.wCollectValue > 0) {
+    // 步骤 2：累积炼丹点数；让妖怪消失的是脚本里随后的 0x60 指令
+    state.collectValue += enemy.wCollectValue;
+    console.log(`[0x33 collectEnemy] 收妖成功 (Index: ${enemyIndex}), 点数 ${enemy.wCollectValue}, 累积: ${state.collectValue}`);
   } else {
     console.log(`[0x33 collectEnemy] 该敌人无法被收集, 跳转至脚本: ${failScriptId}`);
-    if (failScriptId) {
-      return failScriptId;
-    }
+    return failScriptId;
   }
 }
 
-export function transformEnemy() {
-  state.collectValue = state.collectValue || 0;
-
-  if (state.collectValue > 0) {
-    // 步骤 1：扣除当前累积的所有妖物值，并根据当前值随机赠送玩家一个药品/道具（例如给一个还神丹或行军丹）
-    const giftItemId = 10; // 基础的战斗消耗道具
-    state.ownItems.push(giftItemId);
-    console.log(`[0x34 transformEnemy] 成功炼化妖物点数 ${state.collectValue}，清空妖物值，获得物品 ID ${giftItemId}`);
-    state.collectValue = 0;
-  } else {
-    console.log('[0x34 transformEnemy] 当前没有可被炼化的妖物值');
+// 灵葫炼丹：随机用掉至多 9 点，点数越多得到的丹药越好（0 号商店依次列出 9 种丹药）
+export async function transformEnemy(failScriptId, _2, _3, ctx) {
+  if (!(state.collectValue > 0)) {
+    console.log(`[0x34 transformEnemy] 没有可以炼化的妖物，跳转至脚本: ${failScriptId}`);
+    return failScriptId;
   }
+  const cost = Math.min(9, Math.floor(Math.random() * state.collectValue) + 1);
+  const itemId = loadStores()[0][cost - 1];
+  state.collectValue -= cost;
+  state.ownItems.push(itemId);
+  console.log(`[0x34 transformEnemy] 用掉 ${cost} 点，剩余 ${state.collectValue}，获得物品 ID ${itemId}`);
+  await ctx.ui.talk.showObtained(itemId);
 }
 
-export function hideForAWhile(time) {
-  // 步骤 1：确定要隐蔽的对象（敌人或角色），并在其身上设定隐藏延迟 ticks
-  if (this && typeof this.index === 'number') {
-    this.hidingTime = -(time || 15);
-    console.log(`[0x5C hideForAWhile] 隐蔽当前战斗对象 (Index: ${this.index}) 持续时间 ${time} ticks`);
-  } else {
-    console.log(`[0x5C hideForAWhile] 无效的主体对象`);
-  }
+export function hideForAWhile(rounds, _2, _3, ctx) {
+  ctx.battle.hideParty(rounds);
+  console.log(`[0x5C hideForAWhile] 我方隐身 ${rounds} 回合`);
 }
 
 export function jumpIfPlayerNotPoisonedByKind(poisonId, targetScriptId) {
@@ -1850,31 +1840,13 @@ export async function sellMenu(_1, _2, _3, ctx) {
 }
 
 export function applyPoisonToEnemy(toAll, poisonId, _3, ctx) {
-  const target = toAll ? '全体敌人' : `当前敌人 (ID: ${this?.id || '未知'})`;
-  console.log(`[0x28 applyPoisonToEnemy] 附加毒素给敌人. 范围: ${target}, 毒素ID: ${poisonId}`);
-
-  if (state.currentMode === 'battle') {
-    if (toAll) {
-      if (ctx.battle.enemies.length > 0) {
-        ctx.battle.enemies.forEach(enemy => {
-          if (!enemy.poisons) {
-            enemy.poisons = [];
-          }
-          if (!enemy.poisons.includes(poisonId)) {
-            enemy.poisons.push(poisonId);
-          }
-        });
-      }
-    } else {
-      if (this) {
-        if (!this.poisons) {
-          this.poisons = [];
-        }
-        if (!this.poisons.includes(poisonId)) {
-          this.poisons.push(poisonId);
-        }
-      }
-    }
+  const targets = toAll ? ctx.battle.enemies : ctx.battle.enemies.filter((enemy) => enemy === this);
+  for (const enemy of targets) {
+    // 巫抗越高越不容易中毒，10 为免疫；与 0x2E 共用道具表中的同一个字段
+    const resistance = state.items[enemy.objId]?.gold || 0;
+    if (enemy.hp <= 0 || enemy.poisons.includes(poisonId) || Math.floor(Math.random() * 10) < resistance) continue;
+    enemy.poisons.push(poisonId);
+    console.log(`[0x28 applyPoisonToEnemy] 敌人 (Index: ${enemy.index}) 中毒, 毒素ID: ${poisonId}`);
   }
 }
 
@@ -2174,8 +2146,9 @@ export function setPlayerStatus(statusId, rounds, _3, ctx) {
   }
 
   if (role) {
-    if (!role.status) role.status = {};
-    role.status[statusId] = rounds;
+    const added = getAddedRounds(role.status, statusId, rounds, role.hp);
+    if (added === null) state.scriptSuccess = false;
+    else if (added > 0) role.status = { ...role.status, [statusId]: added };
   }
   console.log(`[0x2D setPlayerStatus] 角色 Index: ${roleIndex}, 状态ID: ${statusId}, 持续回合: ${rounds}`);
 }
@@ -2472,46 +2445,12 @@ export function jumpIfEnemyHpRatioGreaterThan(ratio, targetScriptId, _3, ctx) {
   }
 }
 
-export async function throwWeaponToEnemy(animId, baseDamage, _3, ctx) {
-  // 步骤 1：确定当前行动角色的攻击力
-  const activePlayer = state.activePlayer;
-  const roleIndex = activePlayer ? activePlayer.index : 0;
-  const role = state.roles[roleIndex];
-  const attack = role ? (getRoleStats(role, state).attackStrength || 10) : 10;
-
-  // 步骤 2：应用公式：基础伤害 * 5 + 攻击力 * 随机系数 [0, 3]
-  let damage = baseDamage * 5;
-  damage += attack * Math.floor(Math.random() * 4);
-
-  // 步骤 3：扣减战斗中指定或第一个存活敌人的 HP
-  if (ctx.battle.enemies.length > 0) {
-    const enemy = (this && typeof this.hp === 'number') ? this : ctx.battle.enemies.find(e => e && e.hp > 0);
-    if (enemy) {
-      // 步骤 3.1：播放投掷法术特效动画，参考 handleMagicAction
-      const itemObj = state.items[animId];
-      if (itemObj) {
-        const magicNumber = itemObj.roleId;
-        const magic = state.magics[magicNumber];
-        if (magic) {
-          magic.id = animId;
-          const player = activePlayer || ctx.battle.players[0];
-          await ctx.battle.playMagicEffect(magic, player, enemy);
-        }
-      }
-
-      // 步骤 3.2：执行扣减 HP
-      enemy.hp = Math.max(0, enemy.hp - damage);
-      console.log(`[0x66 throwWeaponToEnemy] 投掷特效动画 ID: ${animId}，造成的伤害值: ${damage}，当前敌人 HP: ${enemy.hp}`);
-
-      // 步骤 3.3：弹出伤害飘字
-      ctx.battle.addDamagePopup(enemy, damage, false);
-
-      // 步骤 3.4：重绘战斗画面
-      ctx.battle.draw();
-    }
-  } else {
-    console.log(`[0x66 throwWeaponToEnemy] 投掷特效动画 ID: ${animId}，无战斗目标敌人`);
-  }
+// 投掷武器：武器威力的 5 倍加上投掷者武术（不计装备）的 0 到 3 倍，作为灵力放出对应的法术
+export async function throwWeaponToEnemy(magicId, power, _3, ctx) {
+  const thrower = state.roles[state.activePlayer?.index ?? 0];
+  const strength = power * 5 + (thrower.attackStrength || 0) * Math.floor(Math.random() * 4);
+  console.log(`[0x66 throwWeaponToEnemy] 投掷武器, 仙术 ID: ${magicId}, 威力: ${strength}`);
+  await ctx.battle.simulateMagic(this.index, magicId, strength);
 }
 
 export function jumpIfEnemyTurn(targetScriptId) {
@@ -2563,173 +2502,21 @@ export function jumpIfEnemyNotFirstOfSameKind(targetScriptId, _2, _3, ctx) {
 }
 
 export async function enemyDivision(count, targetScriptId, _3, ctx) {
-  // 步骤 1：统计当前存活的敌人数量
-  const aliveEnemies = ctx.battle.enemies.filter(e => e && e.hp > 0);
-
-  // 步骤 2：若存活敌人不唯一，或者唯一的敌人 HP 过低 (<= 1)，则无法分身，跳转至 targetScriptId
-  if (aliveEnemies.length !== 1 || aliveEnemies[0].hp <= 1) {
-    if (targetScriptId) {
-      console.log(`[0x9C enemyDivision] 无法分身（敌人不唯一或 HP 过低），跳转至脚本: ${targetScriptId}`);
-      return targetScriptId;
-    }
-    console.log('[0x9C enemyDivision] 无法分身且未指定跳转脚本，不跳转');
-    return;
-  }
-
-  // 步骤 3：进行分身复制动作，将克隆的分身添加至战场上并平分 HP
-  const original = aliveEnemies[0];
-  count = count || 1; 
-
-  const newHp = Math.floor((original.hp + count) / (count + 1));
-  original.hp = newHp;
-
-  // 记录分身前原始对象的坐标，所有的分身（包括原主体）将从这里飞散开
-  const startX = original.x;
-  const startY = original.y;
-
-  for (let i = 0; i < count; i++) {
-    // 备份无法通过 JSON 序列化的 spriteData 属性以避免克隆后原型丢失
-    const spriteData = original.spriteData;
-    const clone = JSON.parse(JSON.stringify(original));
-    clone.spriteData = spriteData;
-    clone.hp = newHp;
-    clone.index = ctx.battle.enemies.length;
-    ctx.battle.enemies.push(clone);
-  }
-
-  // 步骤 4：强行将所有活着的敌人的坐标设置为原主体的位置，开始展开拆分
-  ctx.battle.enemies.forEach(e => {
-    if (e.hp > 0) {
-      e.x = startX;
-      e.y = startY;
-    }
-  });
-
-  // 步骤 5：加载各敌人在当前队伍大小下的理想战场排布位置坐标
-  const posTable = loadEnemyPos();
-  const allConfigs = loadEnemies();
-  const wMaxEnemyIndex = ctx.battle.enemies.length - 1;
-
-  const targetPosList = ctx.battle.enemies.map(enemy => {
-    const cfg = allConfigs[enemy.id] || {};
-    const yOffset = cfg.wYPosOffset || 0;
-    const pos = posTable[enemy.index]?.[wMaxEnemyIndex] || { x: 50, y: 100 };
-    return {
-      x: pos.x,
-      y: pos.y + yOffset
-    };
-  });
-
-  // 步骤 6：通过 10 帧的指数衰减插值动画将每个分身移动到目标坐标
-  for (let step = 0; step < 10; step++) {
-    for (let j = 0; j < ctx.battle.enemies.length; j++) {
-      const enemy = ctx.battle.enemies[j];
-      if (enemy.hp <= 0) continue;
-      const target = targetPosList[j];
-      enemy.x = Math.round((enemy.x + target.x) / 2);
-      enemy.y = Math.round((enemy.y + target.y) / 2);
-    }
-    ctx.battle.draw();
-    await ctx.clock.wait(40);
-  }
-
-  // 步骤 7：强制精确对齐到目标物理坐标以消除插值累积计算的舍入误差
-  for (let j = 0; j < ctx.battle.enemies.length; j++) {
-    const enemy = ctx.battle.enemies[j];
-    if (enemy.hp <= 0) continue;
-    const target = targetPosList[j];
-    enemy.x = target.x;
-    enemy.y = target.y;
-  }
-  ctx.battle.draw();
-
-  console.log(`[0x9C enemyDivision] 成功分身，分身数量: ${count}，平分后的 HP: ${newHp}，当前战场敌人总数: ${ctx.battle.enemies.length}`);
+  const isDivided = await ctx.battle.divideEnemy(this, count || 1);
+  console.log(`[0x9C enemyDivision] 敌人分身${isDivided ? '成功' : `失败，跳转至脚本: ${targetScriptId}`}`);
+  if (!isDivided && targetScriptId) return targetScriptId;
 }
 
-export function enemySummon(summonId, summonCount, targetScriptId, ctx) {
-  const aliveEnemies = ctx.battle.enemies.filter(e => e && e.hp > 0);
-  const emptySlots = 5 - aliveEnemies.length;
-
-  summonCount = summonCount <= 0 ? 1 : summonCount;
-
-  if (emptySlots < summonCount) {
-    if (targetScriptId) {
-      console.log(`[0x9E enemySummon] 战场空位不足 (${emptySlots} < ${summonCount})，召唤失败，跳转至脚本: ${targetScriptId}`);
-      return targetScriptId;
-    }
-    console.log('[0x9E enemySummon] 战场空位不足，召唤失败且未指定跳转脚本');
-    return;
-  }
-
-  let template = null;
-  const enemyConfigId = state.items[summonId]?.roleId;
-  if (enemyConfigId !== undefined && enemyConfigId !== null && enemyConfigId !== 0) {
-    const allEnemyConfigs = loadEnemies();
-    const cfg = allEnemyConfigs[enemyConfigId];
-    if (cfg) {
-      const spriteData = deyj(loadMkf('abc.mkf', enemyConfigId));
-      template = {
-        id: enemyConfigId,
-        objId: summonId,
-        name: `敌人 #${enemyConfigId}`,
-        maxHp: cfg.wHealth ?? 100,
-        hp: cfg.wHealth ?? 100,
-        // 使用 ?? 运算符代替 || 以免合法的 0 属性配置被错误覆盖为 10
-        defense: cfg.wDefense ?? 10,
-        dexterity: cfg.wDexterity ?? 10,
-        attackStrength: cfg.wAttackStrength ?? 10,
-        level: cfg.wLevel ?? 1,
-        physicalResistance: cfg.wPhysicalResistance ?? 0,
-        spriteData: spriteData,
-        currentFrame: 0,
-        poisons: [],
-        status: {}
-      };
-    }
-  }
-
-  if (!template) {
-    template = this && this.hp > 0 ? this : aliveEnemies[0];
-  }
-
-  if (template) {
-    const posTable = loadEnemyPos();
-    for (let i = 0; i < summonCount; i++) {
-      // 备份无法通过 JSON 序列化的 spriteData 属性以避免克隆后原型丢失
-      const spriteData = template.spriteData;
-      const clone = JSON.parse(JSON.stringify(template));
-      clone.spriteData = spriteData;
-      clone.hp = clone.maxHp || 100;
-      clone.index = ctx.battle.enemies.length;
-      
-      const pos = posTable[clone.index]?.[ctx.battle.enemies.length] || { x: 50, y: 100 };
-      clone.x = pos.x;
-      clone.y = pos.y;
-      
-      ctx.battle.enemies.push(clone);
-    }
-    console.log(`[0x9E enemySummon] 成功召唤了 ${summonCount} 个同类敌人，模板来源: ${enemyConfigId ? '指定配置' : '克隆施法者'}, 当前在场敌人总数: ${ctx.battle.enemies.length}`);
-  } else {
-    console.log('[0x9E enemySummon] 找不到召唤模板，召唤失败');
-  }
+export async function enemySummon(summonId, summonCount, targetScriptId, ctx) {
+  const objId = summonId === 0xFFFF ? 0 : summonId;
+  const isSummoned = await ctx.battle.summonEnemies(this, objId, Math.max(1, intToShort(summonCount)));
+  console.log(`[0x9E enemySummon] 召唤 ${objId || '同类'}${isSummoned ? '成功' : `失败，跳转至脚本: ${targetScriptId}`}`);
+  if (!isSummoned && targetScriptId) return targetScriptId;
 }
 
-export function enemyTransform(targetObjectId, _2, _3, ctx) {
-  // 步骤 1：判断当前是否在战斗中且有存活敌人
-  if (ctx.battle.enemies.length > 0) {
-    const enemyIndex = (this && typeof this.index === 'number') ? this.index : 0;
-    const enemy = ctx.battle.enemies[enemyIndex] || ctx.battle.enemies.find(e => e && e.hp > 0);
-    if (enemy) {
-      // 步骤 3：变身覆盖新敌人 ObjectID，重置部分状态且还原当前 HP 
-      const prevHp = enemy.hp;
-      enemy.id = targetObjectId;
-      enemy.maxHp = (enemy.maxHp || 100) + 100;
-      enemy.hp = prevHp; 
-      console.log(`[0x9F enemyTransform] 敌方变身完成，新目标 Object ID: ${targetObjectId}，保持 HP: ${enemy.hp}/${enemy.maxHp}`);
-    }
-  } else {
-    console.log(`[0x9F enemyTransform] 敌方变身失败，当前非战斗状态或无敌人，目标 ID: ${targetObjectId}`);
-  }
+export async function enemyTransform(targetObjectId, _2, _3, ctx) {
+  await ctx.battle.transformEnemy(this, targetObjectId);
+  console.log(`[0x9F enemyTransform] 敌方变身, 目标 ID: ${targetObjectId}`);
 }
 
 export function fadeFromToColor(colorIndex, duration) {

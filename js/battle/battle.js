@@ -11,9 +11,10 @@ import { loadMkf } from '../resources/loader.js';
 import { playMusic, stopMusic } from '../resources/music.js';
 import { playSound } from '../resources/sound.js';
 import {
-  STATUS, calcCoopStrength, calcRecovery, canControl, canCooperate, canRevive, getAliveIndexes, getForcedAction, hasStatus, hitsEveryone,
-  isAttackMagic, isGroupMagic, pickRandomTarget, retarget, rollConfusedAttack, rollEnemyAttack, rollEnemyMagicHits,
-  rollEnemyUsesMagic, rollFlee, rollMagicHits, rollPlayerAttack, rollTurnOrder, tickStatus
+  STATUS, calcConfusedAttack, calcCoopStrength, calcEnemyAttackOnAlly, canControl, canCooperate, canTargetFallen, getAliveIndexes,
+  getForcedAction, hasStatus, hitsEveryone, isAttackMagic, isDisabled, isDying, isGroupMagic, pickRandomTarget, resolveAction, retarget,
+  rollAttackEffect, rollEnemyAttack, rollEnemyMagicHits, rollEnemyUsesMagic, rollFlee, rollMagicGuards, rollMagicHits, rollPlayerAttack,
+  rollTurnOrder, tickStatus
 } from '../rules/battleRules.js';
 import { getRoleStats } from '../rules/roleStats.js';
 import { checkAndFadeOut, fadeIn } from '../ui/fade.js';
@@ -23,11 +24,12 @@ import { deyj } from '../utils/deyj.js';
 import { intToShort } from '../utils/number.js';
 import { sleep } from '../utils/timer.js';
 import {
-  blowEnemies, currentMagicEffect, playApproach, playConfusedLunge, playCoopReady, playEnemiesEscape, playEnemyChant, playEnemyLunge,
-  playEscapeFailure, playGuard, playMagicEffect, playPartyEscape, playRecoil, playSlash, playSoundIfAny, playSweep, playUseItem,
-  restorePlayerFrame, showPlayerPreMagicAnim
+  blowEnemies, currentMagicEffect, playApproach, playBlocked, playConfusedLunge, playCoopReady, playEnemiesEscape, playEnemyChant,
+  playEnemyFlash, playEnemyLunge, playEnemySpread, playEnemyWindup, playEscapeFailure, playGuard, playMagicEffect, playPartyEscape,
+  playRecoil, playSlash, playSoundIfAny, playSweep, playUseItem, restorePlayerFrame, showGuard, showPlayerPreMagicAnim
 } from './battleAnim.js';
-import { loadBattleFields, loadEnemies, loadEnemyPos, loadEnemyTeam, loadLevelUpMagics } from './battleData.js';
+import { loadBattleFields, loadEnemySlots, loadLevelUpMagics } from './battleData.js';
+import { createEmptySlot, createEnemy, getEnemyPosition, getEnemyTraits } from './createEnemy.js';
 import { addDamagePopup, draw, resetView } from './battleView.js';
 import { enemies, field, players } from './field.js';
 import { settleVictory } from './victory.js';
@@ -64,7 +66,7 @@ let battleResult = RESULT.undecided;
 const getStatus = (player) => state.roles[player.index]?.status;
 const isControllable = (player) => canControl(player.hp, getStatus(player));
 const isHealthy = (player) => canCooperate(player.hp, getStatus(player));
-const canReviveWith = (itemId) => canRevive(itemId, state);
+const canUseOnFallen = (itemId) => canTargetFallen(itemId, state);
 const getBattlefield = () => state.battleFields?.[state.battlefieldId || 0];
 
 // 仙术的物品编号换成仙术数据，并记下编号供特效显示名称
@@ -72,6 +74,19 @@ function getMagic(magicId) {
   const magic = state.magics[state.items[magicId]?.roleId];
   if (magic) magic.id = magicId;
   return magic;
+}
+
+const canCast = (player, magic) => player.mp >= magic.wCostMP && !hasStatus(getStatus(player), STATUS.silence);
+// 对己方使用的仙术：出手更快，被封时改为防御。以道具表中“可对敌使用”的标志为准
+const isSupportMagic = (magicId) => (state.items[magicId].flags & 8) === 0;
+
+// 脚本只修改角色数据，执行后同步回战斗成员
+function syncPlayers() {
+  players.forEach((player) => {
+    const { hp, mp } = state.roles[player.index];
+    Object.assign(player, { hp, mp });
+    restorePlayerFrame(player);
+  });
 }
 
 // 修改我方体力，同时写回大地图与存档使用的角色数据
@@ -125,6 +140,9 @@ export async function start(id, failScriptId, fleeScriptId) {
   state.fEnemyMoving = false;
   Object.assign(field, {
     running: true,
+    hidingTime: 0,
+    enemyBlow: 0,
+    defeated: [],
     turn: 1,
     phase: 'select',
     showCommandUI: false, // 战前脚本结束后才显示
@@ -138,64 +156,9 @@ export async function start(id, failScriptId, fleeScriptId) {
   resetView(state.battlefieldId);
 
   // 初始化敌人
-  const enemyPosTable = loadEnemyPos();
-  const allEnemyConfigs = loadEnemies();
-  const teamObjIds = loadEnemyTeam(id);
-  const wMaxEnemyIndex = teamObjIds.length - 1;
-
+  const slots = loadEnemySlots(id);
   enemies.length = 0;
-  for (let i = 0; i < teamObjIds.length; i++) {
-    const objId = teamObjIds[i];
-    const enemyConfigId = state.items[objId]?.roleId || 0;
-    const cfg = allEnemyConfigs[enemyConfigId] || {};
-    
-    // 从 abc.mkf 加载敌人战斗图片数据包并进行 deyj 解压
-    const spriteData = deyj(loadMkf('abc.mkf', enemyConfigId));
-
-    const pos = enemyPosTable[i]?.[wMaxEnemyIndex] || { x: 50, y: 100 };
-    const yPos = pos.y + (cfg.wYPosOffset || 0);
-
-    enemies.push({
-      id: enemyConfigId,
-      objId: objId,
-      index: enemies.length,
-      name: `敌人 #${enemyConfigId}`,
-      maxHp: cfg.wHealth ?? 100,
-      hp: cfg.wHealth ?? 100,
-      // 使用 ?? 运算符代替 || 以免合法的 0 属性配置被错误覆盖为 10
-      defense: cfg.wDefense ?? 10,
-      dexterity: cfg.wDexterity ?? 10,
-      attackStrength: cfg.wAttackStrength ?? 10,
-      level: cfg.wLevel ?? 1,
-      physicalResistance: cfg.wPhysicalResistance ?? 0,
-      x: pos.x,
-      y: yPos,
-      origX: pos.x,
-      origY: yPos,
-      spriteData: spriteData,
-      currentFrame: 0,
-      maxIdleFrames: cfg.wIdleFrames ?? 4,
-      wMagicFrames: cfg.wMagicFrames ?? 0,
-      wAttackFrames: cfg.wAttackFrames ?? 0,
-      wActWaitFrames: cfg.wActWaitFrames ?? 0,
-      animSpeed: cfg.wIdleAnimSpeed ?? 4,
-      animTick: 0,
-      attackSound: cfg.wAttackSound ?? 0,
-      deathSound: cfg.wDeathSound ?? 0,
-      wMagic: cfg.wMagic ?? 0,
-      wMagicRate: cfg.wMagicRate ?? 0,
-      wMagicStrength: cfg.wMagicStrength ?? 10,
-      wMagicSound: cfg.wMagicSound || 0,
-      wScriptOnTurnStart: state.items[objId]?.useScr || 0,
-      wScriptOnBattleEnd: state.items[objId]?.equScr || 0,
-      wScriptOnReady: state.items[objId]?.dropScr || 0,
-      exp: cfg.wExp || 0,
-      cash: cfg.wCash || 0,
-      // 从配置中拷贝敌人可偷窃物品 ID 和数量，以支持飞龙探云手等窃取指令
-      wStealItem: cfg.wStealItem || 0,
-      nStealItem: cfg.nStealItem || 0
-    });
-  }
+  slots.forEach((objId, i) => enemies.push(objId ? createEnemy(objId, i, slots.length) : createEmptySlot(i)));
 
   // 初始化玩家角色
   players.length = 0;
@@ -218,9 +181,9 @@ export async function start(id, failScriptId, fleeScriptId) {
       index: role.index,
       name: role.name || `角色 #${role.index}`,
       maxHp: roleStats.maxHp || 100,
-      hp: roleStats.hp || 100,
+      hp: roleStats.hp ?? 100,
       maxMp: roleStats.maxMp || 100,
-      mp: roleStats.mp || 100,
+      mp: roleStats.mp ?? 100,
       get defense() { return getStat('defense'); },
       get dexterity() { return getStat('dexterity'); },
       get attackStrength() { return getStat('attackStrength'); },
@@ -236,6 +199,9 @@ export async function start(id, failScriptId, fleeScriptId) {
       spriteData: loadPlayerSprite(spriteNum),
       currentFrame: 0,
       action: null, // 选择的指令
+      // 供动画决定姿势：成为傀儡的死者照常站立，濒死或昏睡时蹲下
+      get isFallen() { return this.hp <= 0 && !hasStatus(getStatus(this), STATUS.puppet); },
+      get isWeak() { return this.hp > 0 && (isDying(this) || hasStatus(getStatus(this), STATUS.sleep)); },
       mgoId: role.tileId || 0, // 保存大地图 MGO 图元 ID
       spriteNum: spriteNum, // 保存战斗贴图包 ID (f.mkf ID)
       attackSound: roleStats.attackSound || defSounds.attack || 0,
@@ -258,9 +224,9 @@ export async function start(id, failScriptId, fleeScriptId) {
     return;
   }
 
-  const enemyObjs = teamObjIds?.map(objId=>({battleId:id,enemyId:objId,abcId:state.items?.[objId]?.roleId}));
+  const enemyObjs = enemies.filter(e=>!e.isEmpty).map(e=>({battleId:id,enemyId:e.objId,abcId:e.id}));
   const roles = players.map(p=>({index:p.index,mgoId:p.mgoId,spriteNum:p.spriteNum}));
-  console.log(`战斗开启: 敌方队伍 ID ${id}, 成员 ${enemies.length} 个 ${JSON.stringify(enemyObjs)}; 我方成员 ${players.length} 个 ${JSON.stringify(roles)}。我方人员物理攻击动作从 f.mkf 的 spriteNum 精灵包读取，敌方人员物理攻击动作从 abc.mkf 的 abcId 精灵包读取。`);
+  console.log(`战斗开启: 敌方队伍 ID ${id}, 成员 ${enemyObjs.length} 个 ${JSON.stringify(enemyObjs)}; 我方成员 ${players.length} 个 ${JSON.stringify(roles)}。我方人员物理攻击动作从 f.mkf 的 spriteNum 精灵包读取，敌方人员物理攻击动作从 abc.mkf 的 abcId 精灵包读取。`);
 
   // 步骤 1.4：绘制战斗画面的第一帧并启动战斗时钟
   draw();
@@ -276,7 +242,7 @@ export async function start(id, failScriptId, fleeScriptId) {
   await fadeIn();
 
   // 运行敌人的回合开始脚本
-  for (const enemy of enemies) {
+  for (const enemy of [...enemies]) {
     if (checkBattleEnd()) break;
     await runEnemyTurnStartScript(enemy);
   }
@@ -308,7 +274,7 @@ function tickBattle() {
 
 // ---- 选择指令 ----
 
-// 开始一轮指令选择：异常状态的角色由系统代为决定。有人活着但全都无法操作时返回 false
+// 开始一轮指令选择：不能操作的角色由系统代为决定。有人活着但全都无法操作时返回 false
 function beginSelection() {
   players.forEach(p => { p.action = getForcedAction(p.hp, getStatus(p)); });
   const firstIndex = players.findIndex(isControllable);
@@ -480,8 +446,8 @@ export function onInput(input) {
                       valid = false;
                     }
                   } else {
-                    const isRevival = canReviveWith(magicId);
-                    if (act.target >= players.length || (players[act.target].hp <= 0 && !isRevival)) {
+                    const canTargetDead = canUseOnFallen(magicId);
+                    if (act.target >= players.length || (players[act.target].hp <= 0 && !canTargetDead)) {
                       act.target = field.activePlayerIndex;
                     }
                   }
@@ -506,8 +472,8 @@ export function onInput(input) {
                     valid = false;
                   }
                 } else {
-                  const isRevival = canReviveWith(itemId);
-                  if (act.target >= players.length || (players[act.target].hp <= 0 && !isRevival)) {
+                  const canTargetDead = canUseOnFallen(itemId);
+                  if (act.target >= players.length || (players[act.target].hp <= 0 && !canTargetDead)) {
                     act.target = field.activePlayerIndex;
                   }
                 }
@@ -873,14 +839,14 @@ export function onInput(input) {
     }
   } else if (field.menuState === 'target_player_magic') {
     // 治疗/状态类单体法术选择我方队员
-    const isRevival = canReviveWith(players[field.activePlayerIndex].pendingMagic);
+    const canTargetDead = canUseOnFallen(players[field.activePlayerIndex].pendingMagic);
     switch (input) {
       case 'left':
       case 'up': {
         let idx = field.targetPlayerIndex;
         do {
           idx = (idx - 1 + players.length) % players.length;
-        } while (players[idx].hp <= 0 && !isRevival && idx !== field.targetPlayerIndex);
+        } while (players[idx].hp <= 0 && !canTargetDead && idx !== field.targetPlayerIndex);
         field.targetPlayerIndex = idx;
         break;
       }
@@ -889,7 +855,7 @@ export function onInput(input) {
         let idx = field.targetPlayerIndex;
         do {
           idx = (idx + 1) % players.length;
-        } while (players[idx].hp <= 0 && !isRevival && idx !== field.targetPlayerIndex);
+        } while (players[idx].hp <= 0 && !canTargetDead && idx !== field.targetPlayerIndex);
         field.targetPlayerIndex = idx;
         break;
       }
@@ -983,14 +949,14 @@ export function onInput(input) {
     }
   } else if (field.menuState === 'target_player_item') {
     // 使用道具选择我方单体目标
-    const isRevival = canReviveWith(players[field.activePlayerIndex].pendingItem);
+    const canTargetDead = canUseOnFallen(players[field.activePlayerIndex].pendingItem);
     switch (input) {
       case 'left':
       case 'up': {
         let idx = field.targetPlayerIndex;
         do {
           idx = (idx - 1 + players.length) % players.length;
-        } while (players[idx].hp <= 0 && !isRevival && idx !== field.targetPlayerIndex);
+        } while (players[idx].hp <= 0 && !canTargetDead && idx !== field.targetPlayerIndex);
         field.targetPlayerIndex = idx;
         break;
       }
@@ -999,7 +965,7 @@ export function onInput(input) {
         let idx = field.targetPlayerIndex;
         do {
           idx = (idx + 1) % players.length;
-        } while (players[idx].hp <= 0 && !isRevival && idx !== field.targetPlayerIndex);
+        } while (players[idx].hp <= 0 && !canTargetDead && idx !== field.targetPlayerIndex);
         field.targetPlayerIndex = idx;
         break;
       }
@@ -1056,7 +1022,7 @@ export function onInput(input) {
 // ---- 行动 ----
 
 // 让命中结果生效：扣体力、飘字、音效，物理攻击还会打醒昏睡的目标。targets 为双方成员数组之一
-function applyHits(targets, hits, { isPhysical = false, deathSoundKey = 'deathSound' } = {}) {
+function applyHits(targets, hits, { isPhysical = false } = {}) {
   for (const { index, damage, hp } of hits) {
     const target = targets[index];
     const isPlayer = targets === players;
@@ -1069,14 +1035,14 @@ function applyHits(targets, hits, { isPhysical = false, deathSoundKey = 'deathSo
       console.log(`[Status] ${target.name} 受物理攻击，昏睡状态解除`);
     }
     addDamagePopup(target, damage, isPlayer);
-    if (hp <= 0) playSoundIfAny(target[deathSoundKey]);
+    if (hp <= 0) playSoundIfAny(target.deathSound);
   }
 }
 
 // 依次执行本回合所有行动，然后进入下一回合或结算
 async function runActionPhase() {
   players.forEach(p => {
-    if (p.hp > 0 && p.action) p.lastAction = { ...p.action }; // 供 R 键重复
+    if (isControllable(p) && p.action && p.action.type !== 'pass') p.lastAction = { ...p.action }; // 供 R 键重复
     p.isDefending = false;
   });
   field.showCommandUI = false;
@@ -1086,27 +1052,36 @@ async function runActionPhase() {
 
   await runPoisons();
 
-  for (const { type, index } of rollTurnOrder(players, enemies, Math.random)) {
+  const fighters = players.map((player) => ({
+    ...getCondition(player), dexterity: player.dexterity, action: player.action, isSupport: isSupportAction(player.action)
+  }));
+  for (const { type, index } of rollTurnOrder(fighters, enemies, Math.random)) {
     if (checkBattleEnd()) break;
-    if (type === 'enemy') {
-      if (enemies[index].hp > 0) await runEnemyAction(index);
-    } else if (players[index].hp > 0) {
-      await runPlayerAction(index); // 逃跑成功时已进入结算，下一次检查会结束循环
-    }
+    if (type === 'player') await runPlayerAction(index); // 逃跑成功时已进入结算，下一次检查会结束循环
+    else if (enemies[index].hp > 0 && field.hidingTime <= 0) await runEnemyAction(index); // 我方隐身时敌人不行动
   }
 
   if (!checkBattleEnd()) await beginNextTurn();
 }
 
+const getCondition = (player) => ({ hp: player.hp, maxHp: player.maxHp, status: getStatus(player) });
+const isSupportAction = (action) => action?.type === 'magic' && isSupportMagic(action.magicId);
+
 async function beginNextTurn() {
   players.forEach(p => {
     const status = getStatus(p);
-    if (p.hp > 0 && status) state.roles[p.index].status = tickStatus(status);
+    if (status) state.roles[p.index].status = tickStatus(status);
+    p.isDefending = false;
+    restorePlayerFrame(p); // 醒来、傀儡到期后换回相应的姿势
   });
   enemies.forEach(e => {
     if (e.hp > 0 && e.status) e.status = tickStatus(e.status);
   });
-  for (const enemy of enemies) await runEnemyTurnStartScript(enemy);
+  if (field.hidingTime > 0) field.hidingTime--;
+  if (field.hidingTime === 0) {
+    for (const enemy of [...enemies]) await runEnemyTurnStartScript(enemy);
+  }
+  if (checkBattleEnd()) return;
 
   field.phase = 'select';
   field.selectedAction = 0;
@@ -1163,13 +1138,12 @@ async function runPoisons() {
 
 // 我方受伤后：倒下时触发队友的脚本，体力首次低于两成时触发自己的濒死脚本
 async function runInjuryScripts(player, hpBefore) {
-  const dyingLine = player.maxHp / 5;
   if (player.hp <= 0 && hpBefore > 0) {
     for (const friend of players) {
       if (friend.index === player.index || friend.hp <= 0 || !friend.wScriptOnFriendDeath) continue;
       friend.wScriptOnFriendDeath = await Script.runTriggerScript(friend.wScriptOnFriendDeath, friend, 'player');
     }
-  } else if (player.hp > 0 && player.hp < dyingLine && hpBefore >= dyingLine && player.wScriptOnDying) {
+  } else if (player.hp > 0 && isDying(player) && hpBefore >= Math.floor(player.maxHp / 5) && player.wScriptOnDying) {
     player.wScriptOnDying = await Script.runTriggerScript(player.wScriptOnDying, player, 'player');
   }
 }
@@ -1185,8 +1159,11 @@ const rollTrainingAmount = () => Math.floor(Math.random() * 2) + 2;
 
 async function runPlayerAction(index) {
   const player = players[index];
-  const action = player.action;
-  switch (action?.type) {
+  const magic = player.action?.type === 'magic' && getMagic(player.action.magicId);
+  const action = resolveAction({
+    ...getCondition(player), action: player.action, canCast: magic && canCast(player, magic), isSupport: isSupportAction(player.action)
+  });
+  switch (action.type) {
     case 'confused':
       await runConfusedAttack(index);
       break;
@@ -1222,6 +1199,7 @@ async function runPlayerAction(index) {
       await runCoop(player, action);
       break;
   }
+  if (field.hidingTime < 0) field.hidingTime = -field.hidingTime; // 用完隐蛊后开始隐身
 }
 
 async function runPlayerAttack(player, targetIndex) {
@@ -1264,7 +1242,7 @@ async function runConfusedAttack(index) {
 
   const target = players[targetIndex];
   const hpBefore = target.hp;
-  const hit = rollConfusedAttack(player, players, targetIndex, Math.random);
+  const hit = calcConfusedAttack(player, players, targetIndex, getStatus(target));
   await playConfusedLunge(player, target);
   const recover = await playRecoil([target]);
   applyHits(players, [hit], { isPhysical: true });
@@ -1302,32 +1280,30 @@ async function runUseItem(player, { itemId, target }) {
   await playUseItem(player);
   if (item.useScr) await Script.runTriggerScript(item.useScr, state.roles[players[target].index], 'item');
 
-  players.forEach(p => {
-    const role = state.roles[p.index];
-    if (role) Object.assign(p, { hp: role.hp, mp: role.mp });
-    restorePlayerFrame(p);
-  });
+  syncPlayers();
   draw();
   await sleep(400);
 }
 
 async function runThrowItem(player, { itemId, target }) {
   const item = state.items[itemId];
-  if (!item) return;
+  const targetIndex = retarget(enemies, target);
+  if (!item || targetIndex === -1) return;
   removeOwnItem(itemId);
   state.activePlayer = player;
   await playUseItem(player);
-  if (item.dropScr) await Script.runTriggerScript(item.dropScr, enemies[target], 'item');
+  if (item.dropScr) await Script.runTriggerScript(item.dropScr, enemies[targetIndex], 'item');
   restorePlayerFrame(player);
   draw();
   await sleep(400);
 }
 
-// 仙术有两段脚本：equScr 在动画之前对施法者执行，检查并付出代价；useScr 在动画之后对目标执行，产生效果
+// 仙术有两段脚本：equScr 在动画之前执行，检查并付出代价；useScr 在动画之后对目标执行，产生效果
+// 我方施法时 equScr 的对象是施法者，敌方施法时是受到攻击的角色
 // 返回施法是否成功，例如“酒神”没有酒时失败
-async function runCastScript(player, { equScr }) {
+async function runCastScript(roleOwner, { equScr }) {
   state.scriptSuccess = true;
-  if (equScr > 0) await Script.runTriggerScript(equScr, state.roles[player.index], 'magic');
+  if (equScr > 0) await Script.runTriggerScript(equScr, state.roles[roleOwner.index], 'magic');
   return state.scriptSuccess !== false && field.running; // “金蝉脱壳”成功时战斗已经结束
 }
 
@@ -1370,38 +1346,25 @@ const getMagicTargets = (magic, targetIndex) =>
   getAliveIndexes(enemies).filter((index) => hitsEveryone(magic) || index === targetIndex);
 
 // 结算法术伤害并播放受击
-// 注意：敌人数据里并没有 wDeathSound（见 start），所以法术击倒敌人时一直没有死亡音效，这里保持原样
-async function hitEnemiesWithMagic(magic, targetIndexes, strength, { withLevel = false, deathSoundKey = 'wDeathSound' } = {}) {
-  const hits = rollMagicHits({ strength, enemies, targetIndexes, magic, battlefield: getBattlefield(), withLevel }, Math.random);
+async function hitEnemiesWithMagic(magic, targetIndexes, strength) {
+  const hits = rollMagicHits({ strength, enemies, targetIndexes, magic, battlefield: getBattlefield() }, Math.random);
   const recover = await playRecoil(targetIndexes.map((index) => enemies[index]));
-  applyHits(enemies, hits, { deathSoundKey });
+  applyHits(enemies, hits);
   recover();
 }
 
+// 治疗与辅助仙术的效果全在脚本里
 async function castOnPlayers(player, magic, target) {
   const item = state.items[magic.id];
-  const isRevival = canReviveWith(magic.id);
   const isGroup = magic.wType === 5;
-  const targetIndex = isRevival || isGroup ? target : retarget(players, target);
+  const targetIndex = isGroup || canUseOnFallen(magic.id) ? target : retarget(players, target);
   if (targetIndex === -1 || !await runCastScript(player, item)) return;
 
   await playMagicEffect(magic, player, players[targetIndex]);
   if (item.useScr > 0) await Script.runTriggerScript(item.useScr, state.roles[players[targetIndex].index], 'magic');
-
-  const canHeal = (index) => players[index].hp > 0 || isRevival;
-  const targetIndexes = isGroup ? getAliveIndexes(players) : [targetIndex].filter(canHeal);
-  healPlayers(targetIndexes, calcRecovery(player.magicStrength, magic.wBaseDamage));
+  syncPlayers();
   draw();
   await sleep(400);
-}
-
-function healPlayers(targetIndexes, amount) {
-  for (const index of targetIndexes) {
-    const player = players[index];
-    setPlayerHp(player, Math.min(player.maxHp, player.hp + amount));
-    restorePlayerFrame(player);
-    addDamagePopup(player, amount, true);
-  }
 }
 
 // 合击：所有健康的队员各消耗体力，合力放出一个法术；只剩一人时改为普通攻击
@@ -1422,7 +1385,7 @@ async function runCoop(player, { target }) {
   state.activeTargetIdx = targetIndex;
   if (targetIndex !== -1) {
     await playMagicEffect(magic, player, enemies[targetIndex]);
-    await hitEnemiesWithMagic(magic, getMagicTargets(magic, targetIndex), calcCoopStrength(contributors), { withLevel: true });
+    await hitEnemiesWithMagic(magic, getMagicTargets(magic, targetIndex), calcCoopStrength(contributors));
   }
   recover();
   draw();
@@ -1430,6 +1393,14 @@ async function runCoop(player, { target }) {
 }
 
 // ---- 敌方行动 ----
+
+const canEnemyMove = ({ status }) => !hasStatus(status, STATUS.paralyzed) && !hasStatus(status, STATUS.sleep);
+
+// 我方成员的防护数据，供规则计算格挡与抗性
+function getGuard(index) {
+  const role = state.roles[players[index].index];
+  return { status: role.status, coveredBy: role.coveredBy, stats: getRoleStats(role, state) };
+}
 
 async function runEnemyAction(index) {
   const enemy = enemies[index];
@@ -1439,7 +1410,7 @@ async function runEnemyAction(index) {
   // 准备脚本可能让敌人倒下或直接结束战斗
   if (enemy.hp <= 0 || checkBattleEnd()) return;
 
-  if (hasStatus(enemy.status, STATUS.paralyzed) || hasStatus(enemy.status, STATUS.sleep)) {
+  if (!canEnemyMove(enemy)) {
     console.log(`[Status] 敌人 #${index} 处于定身/昏睡状态，无法行动`);
     return;
   }
@@ -1456,24 +1427,38 @@ async function runEnemyAction(index) {
   }
 }
 
+const NO_ACTION = 0xFFFF; // 法术编号为此值时，敌人什么也不做
+
 async function runEnemyAttack(enemy, targetIndex) {
-  const magic = rollEnemyUsesMagic(enemy, Math.random) && getMagic(enemy.wMagic);
-  if (magic) {
-    await runEnemyMagic(enemy, magic, targetIndex);
+  if (rollEnemyUsesMagic(enemy, Math.random)) {
+    const magic = enemy.wMagic !== NO_ACTION && getMagic(enemy.wMagic);
+    if (magic) await runEnemyMagic(enemy, magic, targetIndex);
     return;
   }
 
   const target = players[targetIndex];
   const hpBefore = target.hp;
-  const hit = rollEnemyAttack(enemy, players, targetIndex, Math.random);
-  const reset = await playEnemyLunge(enemy, target);
-  const recover = await playRecoil([target]);
-  applyHits(players, [hit], { isPhysical: true });
-  recover();
-  restorePlayerFrame(target);
+  const { coverIndex, isGuarded, hit } = rollEnemyAttack({ enemy, players, targetIndex, getGuard }, Math.random);
+  const guard = isGuarded ? players[coverIndex] || target : null;
+  const reset = await playEnemyLunge(enemy, target, guard);
+
+  if (guard) {
+    playSoundIfAny(state.roles[guard.index].coverSound);
+    await playBlocked(enemy, guard, target);
+  } else {
+    playSoundIfAny(enemy.wCallSound);
+    const recover = await playRecoil([target]);
+    applyHits(players, [hit], { isPhysical: true });
+    recover();
+    restorePlayerFrame(target);
+  }
   draw();
   await sleep(250);
 
+  if (hit && target.hp > 0 && rollAttackEffect(enemy, getGuard(targetIndex).stats.poisonResistance, Math.random)) {
+    await Script.runTriggerScript(state.items[enemy.wAttackEquivItem].useScr, state.roles[target.index], 'role');
+    syncPlayers();
+  }
   await runInjuryScripts(target, hpBefore);
   reset();
   draw();
@@ -1482,7 +1467,7 @@ async function runEnemyAttack(enemy, targetIndex) {
 
 async function runEnemyAttackOnAlly(enemy, targetIndex) {
   const target = enemies[targetIndex];
-  const hit = rollEnemyAttack(enemy, enemies, targetIndex, Math.random);
+  const hit = calcEnemyAttackOnAlly(enemy, enemies, targetIndex);
   const reset = await playEnemyLunge(enemy, target);
   const recover = await playRecoil([target]);
   applyHits(enemies, [hit], { isPhysical: true });
@@ -1493,23 +1478,38 @@ async function runEnemyAttackOnAlly(enemy, targetIndex) {
 }
 
 async function runEnemyMagic(enemy, magic, targetIndex) {
-  const reset = await playEnemyChant(enemy, magic);
-  await playMagicEffect(magic, enemy, players[targetIndex]);
+  const hpBefore = players.map(({ hp }) => hp);
+  const targetIndexes = getAliveIndexes(players).filter((index) => magic.wType !== 0 || index === targetIndex);
+  const target = players[targetIndex];
+  const item = state.items[magic.id];
 
-  const targetIndexes = getAliveIndexes(players).filter((index) => hitsEveryone(magic) || index === targetIndex);
-  const getGuard = (index) => {
-    const role = state.roles[players[index].index];
-    return { status: role.status, stats: getRoleStats(role, state) };
-  };
-  const hits = rollEnemyMagicHits({ enemy, players, targetIndexes, getGuard, magic, battlefield: getBattlefield() }, Math.random);
-  const targets = targetIndexes.map((index) => players[index]);
-  const recover = await playRecoil(targets);
-  applyHits(players, hits);
-  recover();
-  targets.forEach(restorePlayerFrame);
+  const reset = await playEnemyChant(enemy, magic);
+  const guardIndexes = rollMagicGuards(targetIndexes, getGuard, Math.random);
+  guardIndexes.forEach((index) => showGuard(players[index]));
+
+  if (await runCastScript(target, item)) {
+    await playMagicEffect(magic, enemy, target);
+    // 鬼降、夺魂、回梦等没有基础伤害，效果全在脚本里
+    if (item.useScr > 0) await Script.runTriggerScript(item.useScr, state.roles[target.index], 'magic');
+    syncPlayers();
+    if (intToShort(magic.wBaseDamage) > 0) await hitPlayersWithMagic(enemy, magic, targetIndexes, guardIndexes);
+  }
   reset();
   draw();
   await sleep(400);
+  for (const [index, player] of players.entries()) await runInjuryScripts(player, hpBefore[index]);
+}
+
+async function hitPlayersWithMagic(enemy, magic, targetIndexes, guardIndexes) {
+  const survivors = targetIndexes.filter((index) => players[index].hp > 0);
+  const hits = rollEnemyMagicHits(
+    { enemy, players, targetIndexes: survivors, guardIndexes, getGuard, magic, battlefield: getBattlefield() }, Math.random
+  ).filter(({ damage }) => damage > 0);
+  const targets = hits.map(({ index }) => players[index]);
+  const recover = await playRecoil(targets);
+  applyHits(players, hits);
+  recover();
+  players.forEach(restorePlayerFrame);
 }
 
 // ---- 剧情指令触发的行动 ----
@@ -1525,33 +1525,69 @@ export async function enemyEscapeAnim() {
   await setBattleResult(RESULT.terminated);
 }
 
+// 我方隐身若干回合（0x5C），当前行动结束后生效
+export function hideParty(rounds) {
+  field.hidingTime = -rounds;
+}
+
+// 新敌人占用已经空出来的站位；阵亡的敌人另外记下，胜利时仍要计入
+function replaceEnemy(index, enemy) {
+  if (enemies[index]) field.defeated.push(enemies[index]);
+  enemies[index] = enemy;
+}
+
+const canUseSkill = (enemy) => field.hidingTime <= 0 && !isDisabled(enemy.status);
+
+// 召唤同伴到空出来的站位，objId 为 0 时召唤同类；站位不够或自身不能行动时返回 false
+export async function summonEnemies(summoner, objId, count) {
+  await playEnemyWindup(summoner);
+  const slots = enemies.flatMap(({ hp }, index) => hp <= 0 ? [index] : []).slice(0, count);
+  if (slots.length < count || !canUseSkill(summoner)) return false;
+
+  slots.forEach((index) => replaceEnemy(index, createEnemy(objId || summoner.objId, index, enemies.length)));
+  playSound(212);
+  await playEnemyFlash(slots.map((index) => enemies[index]));
+  return true;
+}
+
+// 变成另一种敌人：能力与造型全部更换，体力、状态与脚本不变
+export async function transformEnemy(enemy, objId) {
+  if (!canUseSkill(enemy)) return;
+  await playEnemyFlash([enemy]);
+  Object.assign(enemy, getEnemyTraits(objId), getEnemyPosition(objId, enemy.index, enemies.length));
+  playSound(47);
+  draw();
+}
+
+const MAX_ENEMIES = 5;
+
+// 最后一个敌人分身，与分身平分体力；还有其他敌人或体力过低时返回 false
+export async function divideEnemy(enemy, count) {
+  if (getAliveIndexes(enemies).length !== 1 || enemy.hp <= 1) return false;
+  enemy.hp = Math.floor((enemy.hp + count) / (count + 1));
+
+  // 分身不受原来的站位数限制，最多五个
+  const isFree = (index) => !enemies[index] || enemies[index].hp <= 0;
+  const slots = Array.from({ length: MAX_ENEMIES }, (_, index) => index).filter(isFree).slice(0, count);
+  for (const index of slots) {
+    for (let i = enemies.length; i < index; i++) enemies.push(createEmptySlot(i));
+    replaceEnemy(index, { ...enemy, index, status: {}, poisons: [], poisonScripts: undefined });
+  }
+  await playEnemySpread(enemies.map(({ objId, isEmpty }, index) => isEmpty ? null : getEnemyPosition(objId, index, enemies.length)));
+  return true;
+}
+
 // 模拟施法：不消耗真气，也不运行施法脚本（还原自 sdlpal 的 PAL_BattleSimulateMagic）
-// index 既是施法者也是优先的目标；value 大于 0 时代替仙术的基础伤害
-export async function simulateMagic(index, magicId, value) {
+// index 是优先攻击的敌人；strength 代替施法者的灵力，为 0 时只计仙术自身的基础伤害
+export async function simulateMagic(index, magicId, strength) {
   const magic = field.running && getMagic(magicId);
   if (!magic) return;
 
-  const isAttack = isAttackMagic(magic);
-  const side = isAttack ? enemies : players;
-  const isRevival = !isAttack && canReviveWith(magicId);
-  const canTarget = (actor) => actor.hp > 0 || isRevival;
-  const findTarget = () => {
-    if (side[index] && canTarget(side[index])) return index;
-    const fallen = isRevival ? side.findIndex(actor => actor.hp <= 0) : -1;
-    return fallen !== -1 ? fallen : side.findIndex(actor => actor.hp > 0);
-  };
-
-  const isGroup = isAttack ? hitsEveryone(magic) : magic.wType === 5;
-  const targetIndexes = isGroup ? side.flatMap((actor, i) => canTarget(actor) ? [i] : []) : [findTarget()].filter(i => i !== -1);
-  if (targetIndexes.length === 0) return;
-
-  const actor = players[index] || players[0];
-  await playMagicEffect(magic, actor, side[targetIndexes[0]]);
-
-  const power = value > 0 ? value : magic.wBaseDamage;
-  if (intToShort(magic.wBaseDamage) > 0 || value > 0) {
-    if (isAttack) await hitEnemiesWithMagic(magic, targetIndexes, power, { deathSoundKey: 'deathSound' });
-    else healPlayers(targetIndexes, calcRecovery(actor.magicStrength || 10, power));
+  const targetIndex = enemies[index]?.hp > 0 ? index : getAliveIndexes(enemies)[0] ?? -1;
+  if (targetIndex === -1) return;
+  await playMagicEffect(magic, state.activePlayer || players[0], enemies[targetIndex]);
+  if (intToShort(magic.wBaseDamage) > 0 || strength > 0) {
+    await hitEnemiesWithMagic(magic, getMagicTargets(magic, targetIndex), strength);
   }
   draw();
   await sleep(400);
@@ -1590,7 +1626,7 @@ async function endBattle(result) {
 
   if (result === RESULT.won || result === true) {
     if (!state.levelUpMagic) loadLevelUpMagics();
-    await showVictory(settleVictory({ players, enemies }, state, Math.random));
+    await showVictory(settleVictory({ players, enemies: [...field.defeated, ...enemies] }, state, Math.random));
   }
 
   // 只清空战斗用到的画面层。不在这里淡入，因为许多战后脚本自己会淡入（如腐尸战斗 40653）
@@ -1646,7 +1682,7 @@ export function getBattleState() {
       mgoId: p.mgoId,
       spriteNum: p.spriteNum
     })),
-    enemies: enemies.map(e => ({
+    enemies: enemies.filter(e => !e.isEmpty).map(e => ({
       id: e.id,
       objId: e.objId,
       name: e.name,

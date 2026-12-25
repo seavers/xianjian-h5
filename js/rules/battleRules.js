@@ -4,7 +4,7 @@
 // 命中结果统一为 { index: 目标序号, damage: 伤害, hp: 受击后的体力 }，由战斗流程在动画命中的那一刻生效。
 
 // 异常与增益状态编号，对应 status 的键，值为剩余回合数
-export const STATUS = { confused: 0, paralyzed: 1, sleep: 2, silence: 3, bravery: 5, protect: 6, dualAttack: 8 };
+export const STATUS = { confused: 0, paralyzed: 1, sleep: 2, silence: 3, puppet: 4, bravery: 5, protect: 6, haste: 7, dualAttack: 8 };
 
 export const hasStatus = (status, id) => status?.[id] > 0;
 const isAlive = (actor) => actor.hp > 0;
@@ -12,22 +12,46 @@ const roll = (rng, count) => Math.floor(rng() * count); // 0 到 count - 1 的�
 
 // ---- 行动能力 ----
 
+// 处于乱、定、眠之一
+export const isDisabled = (status) => [STATUS.confused, STATUS.paralyzed, STATUS.sleep].some((id) => hasStatus(status, id));
+
 // 未死亡，且没有处于乱、定、眠
-export function canControl(hp, status) {
-  return hp > 0 && ![STATUS.confused, STATUS.paralyzed, STATUS.sleep].some((id) => hasStatus(status, id));
-}
+export const canControl = (hp, status) => hp > 0 && !isDisabled(status);
+
+// 濒死：体力不足两成，且不到 100
+export const isDying = ({ hp, maxHp }) => hp < Math.min(100, Math.floor(maxHp / 5));
 
 // 可参与合击：在 canControl 的基础上还不能被封
 export function canCooperate(hp, status) {
   return canControl(hp, status) && !hasStatus(status, STATUS.silence);
 }
 
-// 异常状态下系统代为决定的行动；可以自由行动时返回 null
+// 不能自己选择时预先安排普通攻击，到出手时恢复了就照常出手；可以自由选择时返回 null
 export function getForcedAction(hp, status) {
-  if (hp <= 0) return null;
-  if (hasStatus(status, STATUS.confused)) return { type: 'confused' };
-  if (hasStatus(status, STATUS.paralyzed) || hasStatus(status, STATUS.sleep)) return { type: 'pass' };
-  return null;
+  return canControl(hp, status) ? null : { type: 'attack', target: 0 };
+}
+
+// 轮到出手时实际执行的行动：选好指令之后，体力、真气和状态可能又变了
+// canCast 表示没有被封且真气足够，isSupport 表示所选仙术是对己方使用的
+export function resolveAction({ hp, maxHp, status, action, canCast = true, isSupport = false }) {
+  const pass = { type: 'pass' };
+  if (hp <= 0) return hasStatus(status, STATUS.puppet) ? { type: 'attack', target: 0 } : pass; // 傀儡只会普通攻击
+  if (hasStatus(status, STATUS.sleep) || hasStatus(status, STATUS.paralyzed)) return pass;
+  if (hasStatus(status, STATUS.confused)) return isDying({ hp, maxHp }) ? pass : { type: 'confused' };
+  if (action?.type === 'magic' && !canCast) return isSupport ? { type: 'defend' } : { type: 'attack', target: action.target };
+  return action || pass;
+}
+
+const HARMFUL_STATUSES = [STATUS.confused, STATUS.paralyzed, STATUS.sleep, STATUS.silence];
+
+// 给我方附加状态，返回新的回合数；null 表示附加失败
+// 异常状态不会叠加；增益只给活人，傀儡只给死者，都取较长的回合
+export function getAddedRounds(status, id, rounds, hp) {
+  const current = status?.[id] || 0;
+  if (HARMFUL_STATUSES.includes(id)) return current || rounds;
+  if (id === STATUS.puppet && hp > 0) return null;
+  if (id !== STATUS.puppet && hp <= 0) return current;
+  return Math.max(current, rounds);
 }
 
 // 过了一回合后的状态：回合数减一，减到 0 的消失
@@ -42,18 +66,32 @@ export function tickStatus(status) {
 
 // ---- 出手与目标 ----
 
-// 本回合的出手顺序：身法带 ±10% 波动，由快到慢；双动的敌人出手两次
+const MAX_DEXTERITY = 999;
+const ACTION_SPEED = { coop: 10, defend: 5, useItem: 3, flee: 0.5 }; // 各种指令对身法的倍数，未列出的为 1
+const SUPPORT_MAGIC_SPEED = 3;
+
+// 我方出手的身法：随指令与状态而变；倒下、昏睡、定身的排在最后，那时已经恢复就还能出手
+export function getPlayerSpeed({ hp, maxHp, dexterity, status, action, isSupport = false }) {
+  if (hp <= 0 || hasStatus(status, STATUS.sleep) || hasStatus(status, STATUS.paralyzed)) return 0;
+  let speed = hasStatus(status, STATUS.haste) ? Math.min(MAX_DEXTERITY, dexterity * 3) : dexterity;
+  if (!hasStatus(status, STATUS.confused)) {
+    speed = Math.floor(speed * (action?.type === 'magic' && isSupport ? SUPPORT_MAGIC_SPEED : ACTION_SPEED[action?.type] ?? 1));
+  }
+  return isDying({ hp, maxHp }) ? Math.floor(speed / 2) : speed;
+}
+
+// 本回合的出手顺序：身法带 ±10% 波动，由快到慢；敌人的等级计入身法，双动的敌人出手两次
+// players 的每一项为 getPlayerSpeed 的参数
 export function rollTurnOrder(players, enemies, rng) {
   const order = [];
-  const enter = (type, index, dexterity) => order.push({ type, index, speed: Math.floor(dexterity * (0.9 + rng() * 0.2)) });
-  players.forEach((player, index) => {
-    if (isAlive(player)) enter('player', index, player.dexterity);
-  });
+  const enter = (type, index, speed) => order.push({ type, index, speed: Math.floor(speed * (0.9 + rng() * 0.2)) });
   enemies.forEach((enemy, index) => {
     if (!isAlive(enemy)) return;
-    enter('enemy', index, enemy.dexterity);
-    if (enemy.wDualMove) enter('enemy', index, enemy.dexterity);
+    const speed = enemy.dexterity + (enemy.level + 6) * 3;
+    enter('enemy', index, speed);
+    if (enemy.wDualMove) enter('enemy', index, speed);
   });
+  players.forEach((player, index) => enter('player', index, getPlayerSpeed(player)));
   return order.sort((a, b) => b.speed - a.speed);
 }
 
@@ -69,7 +107,7 @@ export function pickRandomTarget(actors, rng, excludedIndex = -1) {
 
 // 目标已倒下时顺延到第一个活着的；全部倒下时返回 -1
 export function retarget(actors, index) {
-  return isAlive(actors[index]) ? index : actors.findIndex(isAlive);
+  return actors[index]?.hp > 0 ? index : actors.findIndex(isAlive);
 }
 
 // ---- 法术分类（wType：0 敌单体 1 敌全体 2 敌整队 3 战场 4 我单体 5 我全体 9 召唤） ----
@@ -78,13 +116,13 @@ export const isAttackMagic = (magic) => [0, 1, 2, 3, 9].includes(magic.wType);
 export const isGroupMagic = (magic) => [1, 2, 3, 5, 9].includes(magic.wType); // 选择时不需要指定目标
 export const hitsEveryone = (magic) => [1, 2, 3, 6, 9].includes(magic.wType); // 结算时伤害对方全体
 
-// 仙术或道具能否复活队友：其使用脚本中含有 0x22 复活指令
-export function canRevive(itemId, { items, scripts }) {
+// 仙术或道具能否对倒下的队友使用：其使用脚本中含有复活（0x22）或傀儡（0x2D）指令
+export function canTargetFallen(itemId, { items, scripts }) {
   const start = items[itemId]?.useScr;
   if (!start) return false;
   for (let i = start; i < start + 50; i++) {
-    if (scripts[i]?.code === 0x22) return true;
     if (!scripts[i]?.code) return false;
+    if (scripts[i].code === 0x22 || (scripts[i].code === 0x2D && scripts[i].param1 === STATUS.puppet)) return true;
   }
   return false;
 }
@@ -113,8 +151,8 @@ export function calcMagicDamage(strength, defense, resistance, magic, battlefiel
   return bonus === undefined ? resisted : Math.floor(resisted * (10 + bonus) / 10);
 }
 
-const toHit = (index, hp, rawDamage) => {
-  const damage = Math.max(1, rawDamage);
+const toHit = (index, hp, rawDamage, minDamage = 1) => {
+  const damage = Math.max(minDamage, rawDamage);
   return { index, damage, hp: Math.max(0, hp - damage) };
 };
 
@@ -173,36 +211,59 @@ export function rollPlayerAttack({ player, status, attackAll, enemies, targetInd
   return strikes;
 }
 
-// 混乱的我方角色误伤队友
-export function rollConfusedAttack(player, targets, targetIndex, rng) {
+// 混乱的我方角色误伤队友，status 为队友的状态
+export function calcConfusedAttack(player, targets, targetIndex, status) {
   const target = targets[targetIndex];
-  const damage = calcBaseDamage(player.attackStrength, target.defense * (target.isDefending ? 2 : 1));
-  return toHit(targetIndex, target.hp, damage + roll(rng, 2) + 1);
+  let damage = Math.floor(calcBaseDamage(player.attackStrength, target.defense * (target.isDefending ? 2 : 1)) / 2);
+  if (hasStatus(status, STATUS.protect)) damage = Math.floor(damage / 2);
+  return toHit(targetIndex, target.hp, damage);
 }
 
-// 敌人的物理攻击，目标可以是我方，也可以是混乱时的同伴
-export function rollEnemyAttack(enemy, targets, targetIndex, rng) {
-  const target = targets[targetIndex];
+// 敌人对我方的物理攻击，返回 { coverIndex: 掩护者序号或 -1, isGuarded: 是否挡下, hit: 挡下时为 null }
+// 目标有 7/17 的机会自动挡下。乱、定、眠时自己挡不了，濒死时也可以由指定的队友（coveredBy）上前掩护
+// getGuard(index) 返回该角色的 { status, coveredBy: 掩护者的角色编号 }
+export function rollEnemyAttack({ enemy, players, targetIndex, getGuard }, rng) {
+  const target = players[targetIndex];
+  const { status, coveredBy } = getGuard(targetIndex);
+  const canCover = (player, index) => player.index === coveredBy && index !== targetIndex && player.hp > 0
+    && !isDying(player) && !isDisabled(getGuard(index).status);
+
+  let isGuarded = roll(rng, 17) >= 10;
+  const coverIndex = isGuarded && (isDying(target) || isDisabled(status)) ? players.findIndex(canCover) : -1;
+  if (coverIndex === -1 && isDisabled(status)) isGuarded = false;
+  if (isGuarded) return { coverIndex, isGuarded, hit: null };
+
   const strength = levelAttack(enemy, enemy.attackStrength) + roll(rng, 3);
-  let damage = Math.floor(calcBaseDamage(strength, target.defense) / 2);
-  if (target.isDefending) damage = Math.floor(damage / 2);
-  return toHit(targetIndex, target.hp, damage + roll(rng, 2));
+  let damage = Math.floor(calcBaseDamage(strength, target.defense * (target.isDefending ? 2 : 1)) / 2) + roll(rng, 2);
+  if (hasStatus(status, STATUS.protect)) damage = Math.floor(damage / 2);
+  return { coverIndex, isGuarded, hit: toHit(targetIndex, target.hp, damage) };
+}
+
+// 混乱的敌人攻击同伴
+export function calcEnemyAttackOnAlly(enemy, allies, targetIndex) {
+  const target = allies[targetIndex];
+  const damage = calcBaseDamage(levelAttack(enemy, enemy.attackStrength), levelDefense(target)) * 2;
+  return toHit(targetIndex, target.hp, Math.floor(damage / (target.physicalResistance || 1)));
+}
+
+// 敌人的普通攻击命中后，是否附带中毒、昏睡等效果；避毒越高越不容易中招
+export function rollAttackEffect(enemy, poisonResistance, rng) {
+  return !!enemy.wAttackEquivItem && enemy.wAttackEquivItemRate > roll(rng, 10) && poisonResistance < roll(rng, 100) + 1;
 }
 
 // ---- 法术 ----
 
-// 敌人本次行动是否施法
+// 敌人本次行动是否施法，被封时不能施法
 export function rollEnemyUsesMagic(enemy, rng) {
-  return !!enemy.wMagic && roll(rng, 10) < (enemy.wMagicRate || 10);
+  return !!enemy.wMagic && !hasStatus(enemy.status, STATUS.silence) && roll(rng, 10) < enemy.wMagicRate;
 }
 
-// 我方法术命中敌人；withLevel 表示敌人的等级计入防御（合击如此，单人施法不计）
-export function rollMagicHits({ strength, enemies, targetIndexes, magic, battlefield, withLevel = false }, rng) {
+// 法术命中敌人，敌人的等级计入防御
+export function rollMagicHits({ strength, enemies, targetIndexes, magic, battlefield }, rng) {
   return targetIndexes.map((index) => {
     const enemy = enemies[index];
     const resistance = { elemental: enemy.wElemResistance, poison: enemy.wPoisonResistance || 0, scale: 1 };
-    const defense = withLevel ? levelDefense(enemy) : enemy.defense;
-    return toHit(index, enemy.hp, calcMagicDamage(strength, defense, resistance, magic, battlefield, rng));
+    return toHit(index, enemy.hp, calcMagicDamage(strength, levelDefense(enemy), resistance, magic, battlefield, rng));
   });
 }
 
@@ -211,9 +272,15 @@ export function calcCoopStrength(contributors) {
   return Math.floor(contributors.reduce((sum, player) => sum + player.attackStrength + player.magicStrength, 0) / 4);
 }
 
-// 敌方法术命中我方；getGuard(index) 返回该角色的 { status, stats }，stats 为 getRoleStats 的结果
-export function rollEnemyMagicHits({ enemy, players, targetIndexes, getGuard, magic, battlefield }, rng) {
-  const strength = levelAttack(enemy, enemy.wMagicStrength || 10);
+// 敌方施法时，行动自如的目标有三分之一的机会自动防御，返回这些目标的序号
+export function rollMagicGuards(targetIndexes, getGuard, rng) {
+  return targetIndexes.filter((index) => !isDisabled(getGuard(index).status) && roll(rng, 3) === 0);
+}
+
+// 敌方法术命中我方；guardIndexes 为自动防御的目标
+// getGuard(index) 返回该角色的 { status, stats }，stats 为 getRoleStats 的结果。抗性满时可以完全免伤
+export function rollEnemyMagicHits({ enemy, players, targetIndexes, guardIndexes = [], getGuard, magic, battlefield }, rng) {
+  const strength = levelAttack(enemy, enemy.wMagicStrength);
   return targetIndexes.map((index) => {
     const player = players[index];
     const { status, stats } = getGuard(index);
@@ -222,15 +289,10 @@ export function rollEnemyMagicHits({ enemy, players, targetIndexes, getGuard, ma
       poison: 100 + stats.poisonResistance,
       scale: 20
     };
-    const divisor = (player.isDefending ? 2 : 1) * (hasStatus(status, STATUS.protect) ? 2 : 1);
+    const divisor = (player.isDefending ? 2 : 1) * (hasStatus(status, STATUS.protect) ? 2 : 1) + (guardIndexes.includes(index) ? 1 : 0);
     const damage = calcMagicDamage(strength, player.defense, resistance, magic, battlefield, rng);
-    return toHit(index, player.hp, Math.floor(damage / divisor));
+    return toHit(index, player.hp, Math.floor(damage / divisor), 0);
   });
-}
-
-// 治疗法术的回复量
-export function calcRecovery(magicStrength, baseValue) {
-  return Math.max(1, Math.floor(magicStrength * 1.5 + baseValue));
 }
 
 // ---- 逃跑 ----

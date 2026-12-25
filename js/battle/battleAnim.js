@@ -24,15 +24,15 @@ async function drawAndWait(ms) {
   await sleep(ms);
 }
 
-// 恢复站位与姿势：死亡、虚弱、防御、正常。防御中的角色不移动位置
+// 恢复站位与姿势：死亡、虚弱（濒死或昏睡）、防御、正常。防御中的角色不移动位置
 export function restorePlayerFrame(player) {
   if (player.origX !== undefined && player.origY !== undefined && !player.isDefending) {
     player.x = player.origX;
     player.y = player.origY;
   }
 
-  if (player.hp <= 0) player.currentFrame = POSE.dead;
-  else if (player.hp < player.maxHp * 0.2) player.currentFrame = POSE.weak;
+  if (player.isFallen) player.currentFrame = POSE.dead;
+  else if (player.isWeak) player.currentFrame = POSE.weak;
   else if (player.isDefending) player.currentFrame = POSE.guard;
   else player.currentFrame = POSE.normal;
 }
@@ -94,8 +94,12 @@ export async function playUseItem(player) {
   await drawAndWait(200);
 }
 
-export async function playGuard(player) {
+export function showGuard(player) {
   player.currentFrame = POSE.guard;
+}
+
+export async function playGuard(player) {
+  showGuard(player);
   await drawAndWait(200);
 }
 
@@ -202,7 +206,8 @@ function beginEnemyAction(enemy) {
 }
 
 // 扑向目标并出手，返回复位函数。目标是混乱时的同伴则没有前摇
-export async function playEnemyLunge(enemy, target) {
+// guard 是挡下这一击的角色，可以是目标自己，也可以是上前掩护的队友
+export async function playEnemyLunge(enemy, target, guard = null) {
   const isAlly = enemies.includes(target);
   const windupFrames = isAlly ? 0 : enemy.wMagicFrames;
   const reset = beginEnemyAction(enemy);
@@ -217,9 +222,10 @@ export async function playEnemyLunge(enemy, target) {
   playSoundIfAny(enemy.wActionSound);
   await sleep(80);
 
-  const side = isAlly ? 1 : -1;
-  enemy.x = target.x + 30 * side;
-  enemy.y = target.y + 10 * side;
+  if (guard) showGuard(guard);
+  if (guard && guard !== target) Object.assign(guard, { x: target.x - 24, y: target.y - 12 });
+  enemy.x = target.x + (isAlly ? 30 : -44);
+  enemy.y = target.y + (isAlly ? 10 : -16);
   if (enemy.wAttackFrames === 0) {
     enemy.currentFrame = enemy.maxIdleFrames - 1;
     await drawAndWait(160);
@@ -227,6 +233,18 @@ export async function playEnemyLunge(enemy, target) {
     await playEnemyFrames(enemy, enemy.maxIdleFrames + windupFrames - 1, enemy.wAttackFrames + 1);
   }
   return reset;
+}
+
+// 攻击被挡下：掩护的队友稍微后退、敌人被弹开；自己挡下时只是后退一步
+export async function playBlocked(enemy, guard, target) {
+  await sleep(80);
+  const isCovered = guard !== target;
+  if (isCovered) Object.assign(enemy, { x: enemy.x - 10, y: enemy.y - 8 });
+  guard.x += isCovered ? 4 : 8;
+  guard.y += isCovered ? 2 : 4;
+  await drawAndWait(150);
+  Object.assign(guard, { x: guard.origX, y: guard.origY });
+  restorePlayerFrame(guard);
 }
 
 // 敌人施法的前摇动作，返回复位函数
@@ -246,6 +264,35 @@ export async function playEnemyChant(enemy, magic) {
     await playEnemyFrames(enemy, enemy.maxIdleFrames + enemy.wMagicFrames - 1, enemy.wAttackFrames + 1);
   }
   return reset;
+}
+
+// 召唤同伴前的动作
+export async function playEnemyWindup(enemy) {
+  const reset = beginEnemyAction(enemy);
+  await playEnemyFrames(enemy, enemy.maxIdleFrames, enemy.wMagicFrames);
+  reset();
+}
+
+// 召唤出来或正在变身的敌人发亮
+export async function playEnemyFlash(actors) {
+  for (let i = 0; i < 6; i++) {
+    actors.forEach((enemy) => { enemy.filter = `brightness(${1 + i * 0.25})`; });
+    await drawAndWait(40);
+  }
+  actors.forEach((enemy) => { delete enemy.filter; });
+  draw();
+}
+
+// 分身从原来的位置散开；positions 与 enemies 一一对应，空位为 null
+export async function playEnemySpread(positions) {
+  for (let step = 0; step < 10; step++) {
+    positions.forEach((pos, i) => {
+      if (pos) Object.assign(enemies[i], { x: Math.round((enemies[i].x + pos.x) / 2), y: Math.round((enemies[i].y + pos.y) / 2) });
+    });
+    await drawAndWait(40);
+  }
+  positions.forEach((pos, i) => { if (pos) Object.assign(enemies[i], pos); });
+  draw();
 }
 
 // 存活的敌人向左滑出画面

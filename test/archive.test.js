@@ -82,7 +82,7 @@ test('每一个存档字段修改后都能存下来', async () => {
   Object.assign(state.roles[0], { hp: 0, mp: 0 });
   Object.assign(state, {
     money: 123456, ownItems: [61, 100, 100], fNightPalette: true, paletteId: 3,
-    battlefieldId: 7, chaseRange: 4, chasespeedChangeCycles: 9
+    battlefieldId: 7, chaseRange: 4, chasespeedChangeCycles: 9, collectValue: 12
   });
   Object.assign(state.party[0], { x: 640, y: 480 });
 
@@ -92,7 +92,7 @@ test('每一个存档字段修改后都能存下来', async () => {
   const snapshot = () => structuredClone({
     roles: roleFields(), exp: state.exp, scenes: sceneFields(), items: state.items, eventObjects: state.eventObjects,
     money: state.money, ownItems: state.ownItems, night: state.fNightPalette, paletteId: state.paletteId,
-    battlefieldId: state.battlefieldId, chaseRange: state.chaseRange, chaseCycles: state.chasespeedChangeCycles,
+    battlefieldId: state.battlefieldId, chaseRange: state.chaseRange, chaseCycles: state.chasespeedChangeCycles, collectValue: state.collectValue,
     position: [state.party[0].x, state.party[0].y], sceneId: state.sceneId
   });
 
