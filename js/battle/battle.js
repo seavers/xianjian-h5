@@ -12,7 +12,7 @@ import { playMusic, stopMusic } from '../resources/music.js';
 import { playSound } from '../resources/sound.js';
 import {
   STATUS, calcConfusedAttack, calcCoopStrength, calcEnemyAttackOnAlly, canControl, canCooperate, canTargetFallen, getAliveIndexes,
-  getForcedAction, hasStatus, hitsEveryone, isAttackMagic, isDisabled, isDying, isGroupMagic, pickRandomTarget, resolveAction, retarget,
+  getForcedAction, hasStatus, hitsEveryone, isAttackMagic, isDisabled, isDying, isGroupMagic, isSummonMagic, pickRandomTarget, resolveAction, retarget,
   rollAttackEffect, rollEnemyAttack, rollEnemyMagicHits, rollEnemyUsesMagic, rollFlee, rollMagicGuards, rollMagicHits, rollPlayerAttack,
   rollTurnOrder, tickStatus
 } from '../rules/battleRules.js';
@@ -25,8 +25,8 @@ import { intToShort } from '../utils/number.js';
 import { sleep } from '../utils/timer.js';
 import {
   blowEnemies, currentMagicEffect, playApproach, playBlocked, playConfusedLunge, playCoopReady, playEnemiesEscape, playEnemyChant,
-  playEnemyFlash, playEnemyLunge, playEnemySpread, playEnemyWindup, playEscapeFailure, playGuard, playMagicEffect, playPartyEscape,
-  playRecoil, playSlash, playSoundIfAny, playSweep, playUseItem, restorePlayerFrame, showGuard, showPlayerPreMagicAnim
+  dismissSummon, playAllySlash, playEnemyFlash, playEnemyLunge, playEnemySpread, playEnemyWindup, playEscapeFailure, playGuard, playMagicEffect, playPartyEscape,
+  playRecoil, playSlash, playSoundIfAny, playSummon, playSweep, playUseItem, restorePlayerFrame, showGuard, showPlayerPreMagicAnim
 } from './battleAnim.js';
 import { loadBattleFields, loadEnemySlots, loadLevelUpMagics } from './battleData.js';
 import { createEmptySlot, createEnemy, getEnemyPosition, getEnemyTraits } from './createEnemy.js';
@@ -300,6 +300,13 @@ function selectEnemyTarget(menuState) {
     : menuState === 'coop_target' && !!coopMagic && isGroupMagic(coopMagic);
 }
 
+// 合击由全队合力放出，后面的队员本回合不再行动
+function commitCoop(target) {
+  players[field.activePlayerIndex].action = { type: 'coop', target };
+  players.slice(field.activePlayerIndex + 1).filter(isControllable).forEach((player) => { player.action = { type: 'pass' }; });
+  runActionPhase();
+}
+
 function advanceToNextPlayer() {
   const nextIndex = players.findIndex((p, i) => i > field.activePlayerIndex && isControllable(p));
   if (nextIndex === -1) {
@@ -428,7 +435,7 @@ export function onInput(input) {
           let valid = true;
           const act = { ...activePlayer.lastAction };
           
-          if (act.type === 'attack') {
+          if (act.type === 'attack' || act.type === 'coop') { // 合击时若只剩一人健康，会改为普通攻击
             if (act.target >= enemies.length || enemies[act.target].hp <= 0) {
               act.target = enemies.findIndex(e => e.hp > 0);
             }
@@ -498,8 +505,12 @@ export function onInput(input) {
           
           if (valid) {
             playSound(29);
-            activePlayer.action = act;
-            advanceToNextPlayer();
+            if (act.type === 'coop') {
+              commitCoop(act.target);
+            } else {
+              activePlayer.action = act;
+              advanceToNextPlayer();
+            }
           } else {
             playSound(31);
           }
@@ -715,18 +726,8 @@ export function onInput(input) {
         break;
       }
       case 'blank': { // 确认释放合击
-        players[field.activePlayerIndex].action = {
-          type: 'coop',
-          target: field.targetEnemyIndex
-        };
-        // 扣除本回合其他队员的行动权
-        for (let j = field.activePlayerIndex + 1; j < players.length; j++) {
-          if (players[j].hp > 0 && isControllable(players[j])) {
-            players[j].action = { type: 'pass' };
-          }
-        }
         playSound(29);
-        runActionPhase();
+        commitCoop(field.targetEnemyIndex);
         break;
       }
       case 'ESC':
@@ -1225,12 +1226,13 @@ async function runPlayerAttack(player, targetIndex) {
   if (!attackAll) await playApproach(player, enemies[targetIndex]);
 
   for (const { critical, hits } of strikes) {
-    if (attackAll) await playSweep(player);
-    else playSlash(player, enemies[targetIndex]);
+    const targets = hits.map(({ index }) => enemies[index]);
+    if (critical && !attackAll) playSoundIfAny(player.criticalSound);
+    if (attackAll) await playSweep(player, targets);
+    else await playSlash(player, enemies[targetIndex]);
     if (hits.length === 0) continue;
 
-    if (critical && !attackAll) playSoundIfAny(player.criticalSound);
-    const recover = await playRecoil(hits.map(({ index }) => enemies[index]));
+    const recover = await playRecoil(targets);
     if (critical && attackAll) playSoundIfAny(player.criticalSound);
     applyHits(enemies, hits, { isPhysical: true });
     recover();
@@ -1331,12 +1333,13 @@ async function runPlayerMagic(index, { magicId, target }) {
   const role = state.roles[player.index];
   if (role) role.mp = player.mp;
 
-  await showPlayerPreMagicAnim(index);
+  await showPlayerPreMagicAnim(index, isSummonMagic(magic));
   if (isAttackMagic(magic)) await castOnEnemies(player, magic, retarget(enemies, target));
   else await castOnPlayers(player, magic, target);
 
   Object.assign(player, { x, y });
   restorePlayerFrame(player);
+  await dismissSummon();
   draw();
 }
 
@@ -1345,6 +1348,7 @@ async function castOnEnemies(player, magic, targetIndex) {
   state.activeTargetIdx = targetIndex;
   if (targetIndex === -1 || !await runCastScript(player, item)) return;
 
+  if (isSummonMagic(magic)) await playSummon(magic);
   await playMagicEffect(magic, player, enemies[targetIndex]);
   if (item.useScr > 0) await Script.runTriggerScript(item.useScr, enemies[targetIndex], 'magic');
 
@@ -1395,15 +1399,19 @@ async function runCoop(player, { target }) {
   }
 
   contributors.forEach(p => setPlayerHp(p, Math.max(1, p.hp - magic.wCostMP)));
-  const recover = await playCoopReady(contributors);
+  let recover = () => restorePlayerFrame(player);
+  if (isSummonMagic(magic)) await showPlayerPreMagicAnim(players.indexOf(player), true);
+  else recover = await playCoopReady(contributors);
   state.activeTargetIdx = targetIndex;
   if (targetIndex !== -1) {
+    if (isSummonMagic(magic)) await playSummon(magic);
     await playMagicEffect(magic, player, enemies[targetIndex]);
     await hitEnemiesWithMagic(magic, getMagicTargets(magic, targetIndex), calcCoopStrength(contributors));
   }
   recover();
   draw();
   await sleep(400);
+  await dismissSummon();
 }
 
 // ---- 敌方行动 ----
@@ -1483,6 +1491,7 @@ async function runEnemyAttackOnAlly(enemy, targetIndex) {
   const target = enemies[targetIndex];
   const hit = calcEnemyAttackOnAlly(enemy, enemies, targetIndex);
   const reset = await playEnemyLunge(enemy, target);
+  await playAllySlash(enemy, target);
   const recover = await playRecoil([target]);
   applyHits(enemies, [hit], { isPhysical: true });
   recover();

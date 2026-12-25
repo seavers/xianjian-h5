@@ -8,19 +8,44 @@ import { enemies, field, players } from './field.js';
 
 const images = { background: null, border: null, attack: null, magic: null, coop: null, more: null };
 let damagePopups = [];
+let summon = null; // 场上的神将：{ spriteData, currentFrame, x, y }，出现时代替我方全队
+let fade = null; // 正在淡出的旧画面：{ image, alpha }
+let battlefield = 0;
 let activeEffects = []; // 正在播放的法术特效帧：{ spriteData, frameIndex, x, y }
 
 const ENEMY_TARGET_MENUS = ['target', 'target_magic', 'target_enemy_item', 'coop_target'];
 
 // 进入战斗时载入背景与菜单图标，并清空上一场的飘字
 export function resetView(battlefieldId) {
-  images.background = loadFbp(battlefieldId);
+  battlefield = battlefieldId;
+  setSummon(null);
+  fade = null;
   images.border = loadPic(19);
   images.attack = loadPic(41);
   images.magic = loadPic(42);
   images.coop = loadPic(43);
   images.more = loadPic(44);
   damagePopups = [];
+}
+
+// 神将上场或离场（null）；backgroundShift 是神将在场时背景的明暗变化
+export function setSummon(actor, backgroundShift = 0) {
+  summon = actor;
+  images.background = loadFbp(battlefield, backgroundShift);
+}
+
+export function setFade(value) {
+  fade = value;
+}
+
+// 当前画面（背景与人物）的快照，用于淡入淡出
+export function captureScene() {
+  const image = document.createElement('canvas');
+  Object.assign(image, { width: 320, height: 200 });
+  const ctx = image.getContext('2d');
+  ctx.drawImage(state.contexts.back.canvas, 0, 0);
+  ctx.drawImage(state.contexts.main.canvas, 0, 0);
+  return image;
 }
 
 export function setActiveEffects(effects) {
@@ -133,7 +158,8 @@ export function draw() {
     }
   });
 
-  players.forEach(p => {
+  if (summon) renderQueue.push({ type: 'summon', actor: summon });
+  else players.forEach(p => {
     // 即使死亡也不要隐藏我方角色，以显示其倒地状态并支持复活法术的目标选择
     renderQueue.push({ type: 'player', actor: p });
   });
@@ -186,6 +212,12 @@ export function draw() {
       mainCtx.drawImage(frameImg, dx, dy);
     }
   });
+
+  if (fade) {
+    mainCtx.globalAlpha = fade.alpha;
+    mainCtx.drawImage(fade.image, 0, 0);
+    mainCtx.globalAlpha = 1;
+  }
 
   // 4. 指令选择阶段 UI 绘制
   if (field.showCommandUI && field.phase === 'select') {

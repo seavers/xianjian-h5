@@ -114,6 +114,7 @@ export function retarget(actors, index) {
 
 export const isAttackMagic = (magic) => [0, 1, 2, 3, 9].includes(magic.wType);
 export const isGroupMagic = (magic) => [1, 2, 3, 5, 9].includes(magic.wType); // 选择时不需要指定目标
+export const isSummonMagic = (magic) => magic.wType === 9; // 先请出神将，画面与伤害随后结算
 export const hitsEveryone = (magic) => [1, 2, 3, 6, 9].includes(magic.wType); // 结算时伤害对方全体
 
 // 仙术或道具能否对倒下的队友使用：其使用脚本中含有复活（0x22）或傀儡（0x2D）指令

@@ -250,6 +250,92 @@ test('装备灵珠后，合击改用灵珠的法术', async () => {
   await finish(result);
 });
 
+test('R 键重复上回合的合击，不用再选；只剩一人健康时改为普通攻击', async () => {
+  const { result } = await begin(TEAM);
+  const role = roleOf(0);
+  const { equipments } = role;
+  const cost = state.magics[state.items[386].roleId].wCostMP;
+  await hitWith({}, 'right');
+  const repeat = async () => {
+    const turn = field.turn;
+    enemies.forEach((enemy) => { enemy.hp = 9000; });
+    battle.onInput('r');
+    await until(() => field.phase === 'select' && field.turn > turn);
+  };
+
+  await repeat();
+  assert.deepEqual([role.hp, roleOf(1).hp], [500 - cost * 2, 500 - cost * 2]);
+  assert.ok(losses()[0] > 0);
+
+  roleOf(1).status = { 3: 99 }; // 队友被封，不能合击
+  await repeat();
+  assert.deepEqual([role.hp, roleOf(1).hp], [500 - cost * 2, 500 - cost * 2], '普通攻击不耗体力');
+  assert.ok(losses()[0] > 0);
+
+  role.equipments = equipments;
+  await finish(result);
+});
+
+// 记录 action 期间画到人物层的贴图，每次清屏算新的一帧
+async function recordFrames(action) {
+  const { main } = state.contexts;
+  const frames = [[]];
+  main.clearRect = () => { frames.push([]); };
+  main.drawImage = (image, x, y) => { frames.at(-1).push({ size: `${image.width}x${image.height}`, x: x + image.width / 2, y: y + image.height }); };
+  try {
+    await action();
+  } finally {
+    main.clearRect = main.drawImage = () => {};
+  }
+  return frames;
+}
+
+test('普通攻击有刀光：单体划过目标，鞭子在每个敌人身上，图案随武器而变', async () => {
+  const { result } = await begin(TEAM);
+  const { equipments } = roleOf(0);
+  const flashes = async (weapon, size) => {
+    const frames = await recordFrames(() => hitWith({ 3: weapon }));
+    return frames.map((frame) => frame.filter((image) => image.size === size)).filter((frame) => frame.length > 0);
+  };
+
+  const slash = (await flashes(0, '62x63')).map(([{ x, y }]) => [x, y]);
+  assert.deepEqual([...new Set(slash.map(String))].map((point) => point.split(',')[0] - enemies[0].x), [0, -16, -32]);
+  assert.equal(slash.at(-1)[1] - slash[0][1], 32);
+
+  roleOf(0).equipments = { 3: 163 };
+  battle.refreshPlayerSprite(0);
+  const sweep = await flashes(163, '90x63');
+  assert.ok(sweep.length >= 3);
+  const toKeys = (points) => points.map(({ x, y }) => `${x},${y}`).sort();
+  sweep.forEach((frame) => assert.deepEqual(toKeys(frame), toKeys(enemies)));
+
+  roleOf(0).equipments = equipments;
+  await finish(result);
+});
+
+test('召唤时神将代替全队出场，结算后离场，全队归位', async () => {
+  const { result } = await begin(TEAM);
+  const { equipments } = roleOf(0);
+  const GOD = '203x138'; // 风神
+  const positions = () => players.map(({ x, y, currentFrame }) => [x, y, currentFrame]);
+  const before = positions();
+  const isPlayerDrawn = (frame) => frame.some(({ x, y }) => x === before[1][0] && y === before[1][1]);
+
+  const frames = await recordFrames(() => hitWith({ 5: 263 }, 'right'));
+  const withGod = frames.filter((frame) => frame.some(({ size }) => size === GOD));
+  assert.ok(withGod.length > 24);
+  withGod.forEach((frame) => {
+    assert.equal(isPlayerDrawn(frame), false);
+    assert.deepEqual(frame.filter(({ size }) => size === GOD).map(({ x, y }) => [x, y]), [[240 - 16, 165 + 16]]);
+  });
+  assert.ok(isPlayerDrawn(frames.at(-1)));
+  assert.deepEqual(positions(), before);
+  assert.ok(losses().every((loss) => loss > 0));
+
+  roleOf(0).equipments = equipments;
+  await finish(result);
+});
+
 test('战斗造型随武器改变，变身优先于武器', async () => {
   const role = roleOf(0);
   const { equipments } = role;

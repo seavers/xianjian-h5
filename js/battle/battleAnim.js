@@ -6,12 +6,15 @@ import { playSound } from '../resources/sound.js';
 import { state } from '../engine/state.js';
 import { UI } from '../ui/panel.js';
 import { deyj } from '../utils/deyj.js';
+import { intToShort } from '../utils/number.js';
 import { sleep } from '../utils/timer.js';
-import { draw, drawWordToCtx, setActiveEffects } from './battleView.js';
+import { loadSpriteFrame, loadWeaponFlash } from './battleData.js';
+import { captureScene, draw, drawWordToCtx, setActiveEffects, setFade, setSummon } from './battleView.js';
 import { enemies, field, players } from './field.js';
 
 // 我方姿势在战斗图包中的帧号
 const POSE = { normal: 0, weak: 1, dead: 2, guard: 3, item: 4, chant: 5, cast: 6, raise: 7, ready: 8, strike: 9 };
+const FRAME_TIME = 40; // 原版战斗画面每秒 25 帧
 
 export let currentMagicEffect = null; // 正在播放的仙术，供面板的战斗监测显示
 
@@ -55,13 +58,27 @@ export async function playRecoil(actors) {
 
 // ---- 我方动作 ----
 
-// 群攻武器：原地挥击
-export async function playSweep(player) {
+// 刀光闪过三帧，getPoints(step) 返回这一帧各处刀光底边中点的位置；被打中的敌人同时发亮
+async function playFlash({ spriteData, firstFrame }, getPoints, litEnemies = []) {
+  litEnemies.forEach((enemy) => { enemy.filter = 'brightness(1.8)'; });
+  for (let step = 0; step < 3; step++) {
+    setActiveEffects(getPoints(step).map(({ x, y }) => ({ spriteData, frameIndex: firstFrame + step, x, y })));
+    await drawAndWait(FRAME_TIME);
+  }
+  setActiveEffects([]);
+  litEnemies.forEach((enemy) => { delete enemy.filter; });
+}
+
+// 单体攻击的刀光落在敌人身体中部
+const getBodyY = (enemy) => enemy.y - Math.floor((loadSpriteFrame(enemy.spriteData, enemy.currentFrame)?.height || 0) / 3) + 10;
+
+// 群攻武器：原地挥击，每个敌人身上都有刀光
+export async function playSweep(player, targets) {
   player.currentFrame = POSE.raise;
   await drawAndWait(150);
   player.currentFrame = POSE.strike;
   playSoundIfAny(player.weaponSound);
-  draw();
+  await playFlash(loadWeaponFlash(player.spriteNum), () => targets, targets);
 }
 
 // 单体攻击：先跳到敌人身前，再出手
@@ -70,9 +87,12 @@ export async function playApproach(player, enemy) {
   await drawAndWait(150);
 }
 
-export function playSlash(player, enemy) {
+// 出手，刀光从右上划向左下
+export async function playSlash(player, enemy) {
   Object.assign(player, { x: enemy.x + 28, y: enemy.y + 8, currentFrame: POSE.strike });
   playSoundIfAny(player.weaponSound);
+  const y = getBodyY(enemy);
+  await playFlash(loadWeaponFlash(player.spriteNum), (step) => [{ x: enemy.x - 16 * step, y: y + 16 * step }], [enemy]);
 }
 
 // 混乱：原地乱跳两下，再冲到队友面前
@@ -119,7 +139,8 @@ export async function playCoopReady(contributors) {
 }
 
 // 施法前摇：前倾、全队发光、出手（还原自 sdlpal 的 0x92 指令）
-export async function showPlayerPreMagicAnim(playerIndex) {
+// 召唤神将时发光属于召唤动画，这里只前倾与吟唱
+export async function showPlayerPreMagicAnim(playerIndex, isSummoning = false) {
   const player = players[playerIndex];
   if (!field.running || !player) return;
 
@@ -133,6 +154,7 @@ export async function showPlayerPreMagicAnim(playerIndex) {
   player.currentFrame = POSE.chant;
   playSoundIfAny(player.magicSound);
   draw();
+  if (isSummoning) return;
   for (let i = 0; i < 5; i++) {
     players.forEach((p) => {
       if (p.hp > 0) p.filter = `brightness(${1.0 + i * 0.25}) saturate(${1.0 + i * 0.15})`;
@@ -235,6 +257,12 @@ export async function playEnemyLunge(enemy, target, guard = null) {
   return reset;
 }
 
+// 混乱的敌人打中同伴时的刀光，位于两者之间
+export async function playAllySlash(enemy, target) {
+  const point = { x: Math.trunc((enemy.x + target.x) / 2), y: getBodyY(target) };
+  await playFlash({ ...loadWeaponFlash(0), firstFrame: 9 }, () => [point]);
+}
+
 // 攻击被挡下：掩护的队友稍微后退、敌人被弹开；自己挡下时只是后退一步
 export async function playBlocked(enemy, guard, target) {
   await sleep(80);
@@ -308,6 +336,53 @@ export async function playEnemiesEscape() {
     }
     await drawAndWait(10);
   }
+}
+
+// ---- 召唤神将 ----
+
+const SUMMON_SPRITE_BASE = 10; // f.mkf 中第一个神将的编号
+const FADE_STEPS = 24; // 全程约 1.15 秒
+let isSummoned = false;
+
+// 从当前画面渐变到 change 之后的画面
+async function crossFade(change) {
+  const image = captureScene();
+  change();
+  for (let step = 0; step < FADE_STEPS && field.running; step++) {
+    setFade({ image, alpha: 1 - step / FADE_STEPS });
+    await drawAndWait(48);
+  }
+  setFade(null);
+  draw();
+}
+
+// 全队发亮后隐去，神将现身做完动作，停在最后一帧等待法术放完，由 dismissSummon 送走
+export async function playSummon(magic) {
+  for (let i = 1; i <= 10; i++) {
+    players.forEach((player) => { player.filter = `brightness(${1 + i * 0.15})`; });
+    await drawAndWait(FRAME_TIME);
+  }
+
+  const spriteData = deyj(loadMkf('f.mkf', SUMMON_SPRITE_BASE + magic.sLayerOffset));
+  const lastFrame = spriteData.getShort(0) - 2; // 首字比帧数多 1
+  const god = { spriteData, currentFrame: 0, x: 240 + magic.wXOffset, y: 165 + magic.wYOffset };
+  isSummoned = true;
+  await crossFade(() => {
+    players.forEach((player) => { delete player.filter; });
+    setSummon(god, intToShort(magic.wEffectTimes)); // 召唤类的 wEffectTimes 是背景的明暗变化
+  });
+
+  while (god.currentFrame < lastFrame && field.running) {
+    await drawAndWait((magic.wSpeed + 5) * 10);
+    god.currentFrame++;
+  }
+}
+
+// 神将淡出，全队重新现身；没有神将在场时什么也不做
+export async function dismissSummon() {
+  if (!isSummoned) return;
+  isSummoned = false;
+  await crossFade(() => setSummon(null));
 }
 
 // ---- 法术特效 ----

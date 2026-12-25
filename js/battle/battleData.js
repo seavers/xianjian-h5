@@ -154,6 +154,13 @@ export function loadSpriteFrame(spriteData, frameIndex) {
   return createRleImage(frameData);
 }
 
+// 刀光贴图（data.mkf #10）与各战斗造型使用的刀光（data.mkf #11，每个造型两个编号：施法、普通攻击）
+// 每种刀光三帧，返回贴图与第一帧的帧号
+export function loadWeaponFlash(battleSprite) {
+  const firstFrame = loadMkf('data.mkf', 11).getShort(battleSprite * 4 + 2) * 3;
+  return { spriteData: loadMkf('data.mkf', 10), firstFrame };
+}
+
 // 步骤 5：解析法术属性表（data.mkf #4）
 // 每个 MAGIC 记录在 DOS 版本中为 32 字节 (16 个 WORD/SHORT)
 let cachedMagics = null;

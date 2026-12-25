@@ -161,7 +161,8 @@ export function loadRgm(rgmId) {
   });
 }
 
-export function loadFbp(fbpId) {
+// colorShift 让整张图变亮或变暗：调色板每 16 色为一组由暗到亮，在组内移动
+export function loadFbp(fbpId, colorShift = 0) {
   // 步骤 1：针对无效的大图 ID（65535 或 -1）进行防御，直接返回 320x200 纯黑 Canvas
   if (fbpId === 65535 || fbpId === -1) {
     const canvas = document.createElement('canvas');
@@ -174,11 +175,11 @@ export function loadFbp(fbpId) {
   }
 
   // 步骤 2：对合法的剧情大图从缓存或 fbp.mkf 资源包加载并解码
-  const key = 'fbp_' + fbpId + '_' + state.paletteId + '_' + state.fNightPalette;
+  const key = 'fbp_' + fbpId + '_' + state.paletteId + '_' + state.fNightPalette + '_' + colorShift;
   return fromCache(key, () => {
     const fbp = loadMkf('fbp.mkf', fbpId);
     const dfbp = deyj(fbp);
-    const img = createPalImage(dfbp, 320, 200); 
+    const img = createPalImage(dfbp, 320, 200, colorShift); 
     return img;
   });
 }
@@ -223,15 +224,16 @@ export function createRleImage(data, isPal) {
   return createImage(result, width, height);
 }
 
-export function createPalImage(data, width, height) {
+const shiftColor = (palId, shift) => (palId & 0xF0) | Math.max(0, Math.min(15, (palId & 0x0F) + shift));
+
+export function createPalImage(data, width, height, colorShift = 0) {
   if (!data) return;
 
   const palette = loadPal(state.paletteId);
 
   const result = [];
   for (let i = 0; i < width * height; i++) {
-    const palId = data.getByte(i);
-    result.push(palette[palId]);
+    result.push(palette[shiftColor(data.getByte(i), colorShift)]);
   }
 
   return createImage(result, width, height);
