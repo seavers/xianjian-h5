@@ -11,6 +11,7 @@ const MAX_RESISTANCE = 100;
 const STAT_ID = { attackStrength: 17, magicStrength: 18, defense: 19, dexterity: 20, fleeRate: 21, poisonResistance: 22 };
 const FIRST_ELEMENT_STAT = 23;
 const ELEMENT_COUNT = 5;
+const DUAL_ATTACK_STATUS = 8;
 
 const toSigned16 = (value) => (value > 0x7FFF ? value - 0x10000 : value);
 
@@ -33,10 +34,27 @@ export function getEquipPart(itemId, data) {
 const getEquippedCommands = (role, data) =>
   Object.values(role.equipments || {}).flatMap((itemId) => getEquipScript(itemId, data));
 
-// 身上装备带来的每回合效果，返回毒的编号：寿葫芦借用中毒机制（0x29），每回合回复体力与真气
-export function getEquipPoisons(role, data) {
-  return getEquippedCommands(role, data).filter(({ code }) => code === 0x29).map(({ param2 }) => param2);
+// 装备在属性加成之外的特效，没有时各项为空
+export function getEquipEffects(role, data) {
+  const effects = {
+    battleSprite: 0, // 战斗造型编号（f.mkf），拿不同武器时换用
+    attackAll: false, // 普通攻击打敌方全体：鞭子
+    dualAttack: false, // 普通攻击连打两次：双剑、双刀
+    cooperativeMagic: 0, // 合击时使用的法术：灵珠
+    poisons: [] // 每回合结算的毒：寿葫芦借用中毒机制回复体力与真气
+  };
+  for (const { code, param1, param2 } of getEquippedCommands(role, data)) {
+    if (code === 0x1A && param1 === 1) effects.battleSprite = param2;
+    else if (code === 0x1A && param1 === 4) effects.attackAll = param2 !== 0;
+    else if (code === 0x1A && param1 === 65) effects.cooperativeMagic = param2;
+    else if (code === 0x2D && param1 === DUAL_ATTACK_STATUS) effects.dualAttack = true;
+    else if (code === 0x29) effects.poisons.push(param2);
+  }
+  return effects;
 }
+
+export const canAttackAll = (role, data) => !!role.attackAll || getEquipEffects(role, data).attackAll;
+export const getCooperativeMagic = (role, data) => getEquipEffects(role, data).cooperativeMagic || role.cooperativeMagic;
 
 // 角色的实际属性 = 基础属性 + 身上装备的加成 + 战斗中的临时加成
 export function getRoleStats(role, data) {

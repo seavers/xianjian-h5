@@ -24,5 +24,6 @@ export const field = {
   selectedMagicIndex: 0,
   magicScrollRow: 0,
   targetEnemyIndex: 0,
+  targetsAll: false,         // 攻击或合击针对敌方全体，选择目标时所有敌人一起闪烁
   targetPlayerIndex: 0
 };

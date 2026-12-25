@@ -16,7 +16,7 @@ import {
   rollAttackEffect, rollEnemyAttack, rollEnemyMagicHits, rollEnemyUsesMagic, rollFlee, rollMagicGuards, rollMagicHits, rollPlayerAttack,
   rollTurnOrder, tickStatus
 } from '../rules/battleRules.js';
-import { getEquipPoisons, getRoleStats } from '../rules/roleStats.js';
+import { canAttackAll, getCooperativeMagic, getEquipEffects, getRoleStats } from '../rules/roleStats.js';
 import { checkAndFadeOut, fadeIn } from '../ui/fade.js';
 import { Talk } from '../ui/talk.js';
 import { UseItemMenu } from '../ui/useItemMenu.js';
@@ -99,7 +99,7 @@ function setPlayerHp(player, hp) {
 // 角色当前的战斗造型编号（f.mkf）
 function getPlayerSpriteNum(roleIndex) {
   const role = state.roles[roleIndex] || {};
-  const spriteNum = role.tempEffects?.battleSprite ?? role.spriteNumInBattle;
+  const spriteNum = role.tempEffects?.battleSprite ?? (getEquipEffects(role, state).battleSprite || role.spriteNumInBattle);
 
   // 读档或初始造型为 0，且角色不是李逍遥时，换成该角色的专属造型
   if (spriteNum === undefined || (spriteNum === 0 && roleIndex !== 0)) {
@@ -291,6 +291,15 @@ function showCommands() {
 }
 
 // 轮到下一个可以操作的角色；都选完后开始行动
+// 进入选择敌人目标的菜单。持鞭子等武器的攻击、部分合击针对全体，不分目标
+function selectEnemyTarget(menuState) {
+  const role = state.roles[players[field.activePlayerIndex].index];
+  const coopMagic = getMagic(getCooperativeMagic(role, state));
+  field.menuState = menuState;
+  field.targetsAll = menuState === 'target' ? canAttackAll(role, state)
+    : menuState === 'coop_target' && !!coopMagic && isGroupMagic(coopMagic);
+}
+
 function advanceToNextPlayer() {
   const nextIndex = players.findIndex((p, i) => i > field.activePlayerIndex && isControllable(p));
   if (nextIndex === -1) {
@@ -334,7 +343,7 @@ function openItemMenuForActivePlayer(filterBit) {
           advanceToNextPlayer();
         } else {
           field.targetEnemyIndex = enemies.findIndex(e => e.hp > 0);
-          field.menuState = 'target_enemy_item';
+          selectEnemyTarget('target_enemy_item');
           draw();
         }
       }
@@ -549,7 +558,7 @@ export function onInput(input) {
               activePlayer.pendingMagic = bestMagicId;
               field.targetEnemyIndex = enemies.findIndex(e => e.hp > 0);
               if (field.targetEnemyIndex !== -1) {
-                field.menuState = 'target_magic';
+                selectEnemyTarget('target_magic');
               }
             }
             draw();
@@ -561,7 +570,7 @@ export function onInput(input) {
         playSound(29);
         field.targetEnemyIndex = enemies.findIndex(e => e.hp > 0);
         if (field.targetEnemyIndex !== -1) {
-          field.menuState = 'target';
+          selectEnemyTarget('target');
         }
         draw();
         return;
@@ -589,7 +598,7 @@ export function onInput(input) {
           // 进入选择目标敌人状态，初始化为第一个活着的敌人
           field.targetEnemyIndex = enemies.findIndex(e => e.hp > 0);
           if (field.targetEnemyIndex !== -1) {
-            field.menuState = 'target';
+            selectEnemyTarget('target');
             playSound(29);
           }
         } else if (field.selectedAction === 1) {
@@ -617,7 +626,7 @@ export function onInput(input) {
           if (isHealthy(player) && healthyNumber > 1) {
             field.targetEnemyIndex = enemies.findIndex(e => e.hp > 0);
             if (field.targetEnemyIndex !== -1) {
-              field.menuState = 'coop_target';
+              selectEnemyTarget('coop_target');
               playSound(29);
             }
           } else {
@@ -795,7 +804,7 @@ export function onInput(input) {
           if (isToEnemy) {
             field.targetEnemyIndex = enemies.findIndex(e => e.hp > 0);
             if (field.targetEnemyIndex !== -1) {
-              field.menuState = 'target_magic';
+              selectEnemyTarget('target_magic');
             }
           } else {
             // 对我单体：进入我方单体选择状态，初始化为施法者自己
@@ -1126,7 +1135,7 @@ async function runPoisons() {
     if (player.hp <= 0 || !role) continue;
     const hpBefore = player.hp;
     role.poisons ??= [];
-    await runAll(role, 'role', [...role.poisons, ...getEquipPoisons(role, state)]);
+    await runAll(role, 'role', [...role.poisons, ...getEquipEffects(role, state).poisons]);
     player.hp = role.hp;
     if (player.hp === hpBefore) continue;
     await showChange(player);
@@ -1208,8 +1217,9 @@ async function runPlayerAction(index) {
 
 async function runPlayerAttack(player, targetIndex) {
   const role = state.roles[player.index];
-  const attackAll = !!role?.attackAll;
-  const strikes = rollPlayerAttack({ player, status: role?.status, attackAll, enemies, targetIndex }, Math.random);
+  const attackAll = canAttackAll(role, state);
+  const status = getEquipEffects(role, state).dualAttack ? { ...role.status, [STATUS.dualAttack]: 1 } : role.status;
+  const strikes = rollPlayerAttack({ player, status, attackAll, enemies, targetIndex }, Math.random);
 
   playSoundIfAny(player.attackSound);
   if (!attackAll) await playApproach(player, enemies[targetIndex]);
@@ -1373,7 +1383,7 @@ async function castOnPlayers(player, magic, target) {
 
 // 合击：所有健康的队员各消耗体力，合力放出一个法术；只剩一人时改为普通攻击
 async function runCoop(player, { target }) {
-  const magic = getMagic(state.roles[player.index]?.cooperativeMagic);
+  const magic = getMagic(getCooperativeMagic(state.roles[player.index], state));
   if (!magic) return;
   state.activePlayer = player;
 

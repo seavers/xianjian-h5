@@ -10,6 +10,8 @@ const images = { background: null, border: null, attack: null, magic: null, coop
 let damagePopups = [];
 let activeEffects = []; // 正在播放的法术特效帧：{ spriteData, frameIndex, x, y }
 
+const ENEMY_TARGET_MENUS = ['target', 'target_magic', 'target_enemy_item', 'coop_target'];
+
 // 进入战斗时载入背景与菜单图标，并清空上一场的飘字
 export function resetView(battlefieldId) {
   images.background = loadFbp(battlefieldId);
@@ -146,8 +148,8 @@ export function draw() {
       const dy = actor.y - frameImg.height;
 
       // 选中敌人目标时高亮闪烁（对应 sdlpal PAL_RLEBlitWithColorShift(sprite, ..., colorShift=7)）
-      if (field.phase === 'select' && (field.menuState === 'target' || field.menuState === 'target_magic' || field.menuState === 'target_enemy_item') && item.type === 'enemy') {
-        const isTarget = enemies.indexOf(actor) === field.targetEnemyIndex;
+      if (field.phase === 'select' && ENEMY_TARGET_MENUS.includes(field.menuState) && item.type === 'enemy') {
+        const isTarget = field.targetsAll || enemies.indexOf(actor) === field.targetEnemyIndex;
         if (isTarget && Math.floor(Date.now() / 250) % 2 === 1) {
           mainCtx.filter = 'brightness(2.5) saturate(0.2)';
         } else {

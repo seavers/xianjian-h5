@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { savedSlots } from './helpers/browserEnv.js';
 
 const { state } = await import('../js/engine/state.js');
-const { getRoleStats, getEquipPart, getEquipPoisons } = await import('../js/rules/roleStats.js');
+const { getRoleStats, getEquipPart, getEquipEffects } = await import('../js/rules/roleStats.js');
 const { loadArchive, saveArchive } = await import('../js/esc/archive.js');
 
 // 直接从原版资源读出物品表与脚本表
@@ -55,9 +55,16 @@ test('避毒与五灵抗性也受装备影响，上限 100', () => {
   assert.deepEqual(getRoleStats(createRole({ equipments: { 5: 265 } }), data).elementalResistance, [0, 0, 50, 0, 0]);
 });
 
-test('只有寿葫芦带来每回合的回复效果', () => {
-  assert.deepEqual(getEquipPoisons(createRole({ equipments: { 3: 166, 5: 269 } }), data), [563, 564]);
-  assert.deepEqual(getEquipPoisons(createRole({ equipments: { 3: 166, 5: 262 } }), data), []);
+test('装备特效：造型、全体攻击、连击、合击法术与每回合回复', () => {
+  const effects = (...itemIds) => getEquipEffects(createRole({ equipments: { ...itemIds } }), data);
+  const none = { battleSprite: 0, attackAll: false, dualAttack: false, cooperativeMagic: 0, poisons: [] };
+  assert.deepEqual(effects(166, 262), none);
+  for (const whip of [163, 164, 165]) assert.deepEqual(effects(whip), { ...none, battleSprite: 6, attackAll: true });
+  for (const swords of [170, 176, 177, 181]) assert.deepEqual(effects(swords), { ...none, dualAttack: true });
+  for (const blade of [179, 185, 188]) assert.deepEqual(effects(blade), { ...none, battleSprite: 7 });
+  assert.deepEqual(effects(187), { ...none, battleSprite: 7, attackAll: true, dualAttack: true }); // 玄冥宝刀
+  assert.deepEqual([260, 263, 264, 265, 266, 267, 274].map((pearl) => effects(pearl).cooperativeMagic), [351, 315, 320, 325, 389, 336, 383]);
+  assert.deepEqual(effects(163, 269), { ...none, battleSprite: 6, attackAll: true, poisons: [563, 564] }); // 长鞭与寿葫芦
 });
 
 test('战斗中的临时加成与装备叠加，去掉后恢复', () => {
