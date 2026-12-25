@@ -1,6 +1,8 @@
 // 地图：看整张场景地图，点哪里就到哪里；地点书签与精确坐标也在这里
-import { findSceneEntries } from '../../../js/debug/index.js';
+import { findSceneEntries, game } from '../../../js/debug/index.js';
 import { describeNpc, describeScene, formatTile, toPixel, toTile } from '../../../js/data/world.js';
+import { describePurpose, listEntrances } from '../../../js/data/xref.js';
+import { useStatic } from '../../ui/links.js';
 import { React, html } from '../../ui/react.js';
 import { MAP_OFFSET, getMapImage } from '../../ui/mapImage.js';
 import { Button, Check, Popover, blurInput } from '../../ui/widgets.js';
@@ -10,7 +12,7 @@ import { runCommand, useGame } from '../useGame.js';
 
 const { useEffect, useRef, useState } = React;
 
-const COLOR = { person: '#ffd666', thing: '#ff8f8f', hidden: '#8ea0b8', leader: '#5dff9d', entry: '#5cdbd3', place: '#c9a6ff', selected: '#ff7a45' };
+const COLOR = { person: '#ffd666', thing: '#ff8f8f', hidden: '#8ea0b8', leader: '#5dff9d', entry: '#5cdbd3', exit: '#82b6ff', place: '#c9a6ff', selected: '#ff7a45' };
 const ZOOM = { min: 0.15, max: 4 };
 const MAP_CENTER = { x: 1024, y: 1024 };
 const PICK_RADIUS = 8; // 屏幕像素，离标记这么近算点中它
@@ -19,20 +21,51 @@ const DRAG_THRESHOLD = 4;
 const TILE_RESULT = { wall: '，那里是障碍', blank: '，那里没有画面' };
 export const describeLanding = (tile) => TILE_RESULT[tile] ?? '';
 
+// 场景的入口：从别处过来会落在哪里
+function getEntryMarks(sceneId, scripts) {
+  const sources = new Map(findSceneEntries(scripts, sceneId).map((tile) => [formatTile(tile), { tile, from: new Set() }]));
+  for (const { sceneId: from, landing } of listEntrances(sceneId)) {
+    if (landing) sources.get(formatTile(landing))?.from.add(from);
+  }
+  return [...sources.values()].map(({ tile, from }) => ({
+    ...toPixel(tile), label: from.size > 0 ? `从${[...from].slice(0, 2).map(formatScene).join('、')}${from.size > 2 ? '等处' : ''}来` : '入口', color: COLOR.entry
+  }));
+}
+
+// 物件的标记：看不见而又通往别处的，就是出口
+function getObjectMark({ id, x, y, state, mgoId }) {
+  const { speaker, scenes } = describePurpose(id);
+  const isExit = !mgoId && scenes.length > 0;
+  const color = !(state > 0) ? COLOR.hidden : isExit ? COLOR.exit : mgoId ? COLOR.person : COLOR.thing;
+  return { id, x, y, label: isExit ? `→${formatScene(scenes[0])}` : `${speaker}#${id}`, color, isExit };
+}
+
 // 场景里要标出来的东西，位置为地图像素
-function getMarks(sceneId, scripts, places, showHidden) {
+function getMarks(sceneId, places, showHidden) {
   const objects = describeScene(sceneId).objectIds.map(describeNpc)
     .filter(({ state, nouse }) => showHidden || (state > 0 && nouse === 0))
-    .map((npc) => ({ id: npc.id, x: npc.x, y: npc.y, label: `#${npc.id}`, color: !(npc.state > 0) ? COLOR.hidden : npc.mgoId ? COLOR.person : COLOR.thing }));
-  const entries = new Map(findSceneEntries(scripts, sceneId).map((tile) => [formatTile(tile), tile]));
+    .map(getObjectMark);
   return [
-    ...[...entries.values()].map((tile) => ({ ...toPixel(tile), label: '入口', color: COLOR.entry })),
     ...places.filter((place) => place.sceneId === sceneId).map((place) => ({ ...toPixel(place), label: place.name, color: COLOR.place })),
     ...objects
   ];
 }
 
-function drawMark(ctx, mark, [x, y], { isChosen, showLabel }) {
+const LABEL_HEIGHT = 14;
+
+// 写出标签；会压住已经写好的标签时不写，放大后自然就有空位
+function drawLabel(ctx, { label, color }, [x, y], written) {
+  const box = { left: x + 8, right: x + 8 + ctx.measureText(label).width, top: y - LABEL_HEIGHT / 2, bottom: y + LABEL_HEIGHT / 2 };
+  if (written.some((other) => box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom)) return;
+  written.push(box);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#10141a';
+  ctx.fillStyle = color;
+  ctx.strokeText(label, box.left, y + 4);
+  ctx.fillText(label, box.left, y + 4);
+}
+
+function drawMark(ctx, mark, [x, y], isChosen) {
   ctx.lineWidth = 2;
   ctx.strokeStyle = '#10141a';
   ctx.fillStyle = isChosen ? COLOR.selected : mark.color;
@@ -40,10 +73,6 @@ function drawMark(ctx, mark, [x, y], { isChosen, showLabel }) {
   ctx.arc(x, y, isChosen || mark.isLeader ? 6 : 4, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  if (!showLabel) return;
-  ctx.lineWidth = 3;
-  ctx.strokeText(mark.label, x + 8, y + 4);
-  ctx.fillText(mark.label, x + 8, y + 4);
 }
 
 function MapView({ sceneId, isCurrent, showHidden, isFollowing, setIsFollowing }) {
@@ -57,7 +86,9 @@ function MapView({ sceneId, isCurrent, showHidden, isFollowing, setIsFollowing }
   const { mapId, paletteKey, leader } = useGame((state) => ({
     mapId: state.scenes[sceneId].mapId, paletteKey: `${state.paletteId}${state.fNightPalette ? ' 夜' : ''}`, leader: { x: state.mapX, y: state.mapY }
   }));
-  const marks = useGame((state) => getMarks(sceneId, state.scripts, places, showHidden));
+  const entries = useStatic(() => game.read((state) => getEntryMarks(sceneId, state.scripts)), [sceneId, places]);
+  const objects = useGame(() => getMarks(sceneId, places, showHidden));
+  const marks = [...entries, ...objects];
   const selection = getSelection();
   const isPinned = isCurrent && isFollowing;
 
@@ -91,11 +122,15 @@ function MapView({ sceneId, isCurrent, showHidden, isFollowing, setIsFollowing }
 
     ctx.font = '600 11px -apple-system, "PingFang SC", sans-serif';
     const leaderMark = isCurrent ? [{ ...leader, label: '主角', color: COLOR.leader, isLeader: true }] : [];
-    for (const mark of [...marks, ...leaderMark]) {
-      const position = toScreen(mark);
-      const isChosen = mark.id !== undefined && selection?.kind === 'npc' && selection.id === mark.id;
-      // 缩得很小时，物件编号会糊成一片
-      drawMark(ctx, mark, position, { isChosen, showLabel: isChosen || zoom >= 0.4 || mark.id === undefined });
+    const isChosen = (mark) => mark.id !== undefined && selection?.kind === 'npc' && selection.id === mark.id;
+    const all = [...marks, ...leaderMark];
+    all.forEach((mark) => drawMark(ctx, mark, toScreen(mark), isChosen(mark)));
+
+    // 重要的先写；缩得很小时不写普通物件的名字
+    const getRank = (mark) => (isChosen(mark) || mark.isLeader ? 0 : mark.isExit ? 1 : mark.id === undefined ? 2 : zoom >= 0.4 ? 3 : null);
+    const written = [];
+    for (const rank of [0, 1, 2, 3]) {
+      for (const mark of all) if (getRank(mark) === rank) drawLabel(ctx, isChosen(mark) ? { ...mark, color: COLOR.selected } : mark, toScreen(mark), written);
     }
   };
 

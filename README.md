@@ -56,7 +56,10 @@ xianjian-h5/
 │   │   ├── objects.js       #    物品、仙术、敌人、毒的资料
 │   │   ├── world.js         #    场景、物件、角色的资料与坐标换算
 │   │   ├── stores.js        #    商店货物表
-│   │   └── gameData/        #    指令的说明文字
+│   │   ├── instructions.js  #    每种脚本指令的含义、参数与引用的对象
+│   │   ├── scriptFlow.js    #    脚本的走向：下一条、跳到哪
+│   │   ├── xref.js          #    反向引用：脚本属于谁、谁用到了它、场景出入口
+│   │   └── search.js        #    按名字、编号、台词搜索
 │   ├── engine/             # 🎯 游戏引擎核心
 │   │   ├── state.js        #    全局状态管理（角色、场景、地图坐标等）
 │   │   ├── script.js       #    脚本执行引擎（线程调度、主循环驱动、场景切换），不依赖界面
@@ -81,7 +84,8 @@ xianjian-h5/
 │   ├── rules/              # 📐 规则（纯函数，不碰画布与全局状态）
 │   │   ├── battleRules.js   #    战斗：伤害、出手顺序、目标、逃跑、异常状态
 │   │   ├── battleReward.js  #    战后：升级、修行、领悟法术、休整
-│   │   └── roleStats.js     #    角色实际属性 = 基础属性 + 装备 + 战斗临时加成
+│   │   ├── roleStats.js     #    角色实际属性 = 基础属性 + 装备 + 战斗临时加成
+│   │   └── estimate.js      #    伤害预估：用同一套规则反复试算
 │   ├── ui/                 # 🖼️ 界面绘制
 │   │   ├── draw.js          #    地图与场景渲染（Tile 绘制、遮挡层级）
 │   │   ├── panel.js         #    通用 UI 面板（画卷贴图框架）
@@ -121,6 +125,7 @@ xianjian-h5/
 │   │   ├── rixplayer.js     #    RIX 音乐格式播放器
 │   │   ├── timer.js         #    异步计时器
 │   │   ├── number.js        #    数值转换工具
+│   │   ├── random.js        #    可以重现的随机数
 │   │   └── lang.js          #    语言工具函数
 │   └── vendor/             # 📚 第三方依赖
 │       ├── react.production.min.js
@@ -132,6 +137,7 @@ xianjian-h5/
     │   ├── shell.js         #      组装顶栏、工作区、检查器
     │   ├── store.js         #      界面自己的状态（工作区、选中对象、选项）
     │   ├── useGame.js       #      组件读取游戏数据、执行命令
+    │   ├── search.js        #      顶栏搜索：对象与命令
     │   ├── topbar.js        #      当前状态、暂停与单步、变速、存档、性能
     │   ├── timeline.js      #      时间线
     │   ├── inspector.js     #      检查器：选中对象的卡片与操作
@@ -143,7 +149,7 @@ xianjian-h5/
     ├── imageExplorer.js     #    图片与音乐（MKF 全量解包展示）
     ├── cards/               #    各种对象的卡片，检查器与资料库共用
     ├── places.js            #    地点书签（场景的名字与落点）
-    └── ui/                  #    通用小组件、对象链接、贴图播放
+    └── ui/                  #    通用小组件、对象链接、搜索框、贴图播放
 ```
 
 ---

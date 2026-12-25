@@ -134,3 +134,35 @@ textarea.input { width: 100%; font-family: ui-monospace, Menlo, monospace; font-
 .card-head h2 { font-size: 17px; line-height: 1.35; font-weight: 600; }
 .card-kind { font-size: 12px; color: var(--ui-dim); }
 .breakdown { display: flex; flex-wrap: wrap; gap: 2px 6px; font-size: 12px; color: var(--ui-dim); }
+.meter { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 8px; font-size: 12px; }
+
+/* 指令列表 */
+.log { flex: 1; min-height: 0; overflow: auto; }
+.log-line { display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 2px 10px; }
+.log-line:hover { background: var(--ui-hover); }
+.log-line.is-current { background: var(--ui-gold-soft); }
+.log-line.is-on { box-shadow: inset 2px 0 var(--ui-gold); }
+.log-id { flex-shrink: 0; min-width: 52px; font-size: 12px; }
+.log-who { flex-shrink: 0; width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 脚本卡片 */
+.script-lines { border: 1px solid var(--ui-line); border-radius: var(--ui-radius); overflow: hidden; }
+.script-line { display: flex; gap: 4px; align-items: baseline; padding: 2px 8px; }
+.script-line:hover { background: var(--ui-hover); }
+.script-line.is-on { background: var(--ui-gold-soft); }
+.script-line.is-talk { color: #f1e6c8; white-space: pre-line; }
+.script-mark { width: 14px; flex-shrink: 0; color: var(--ui-gold); }
+.script-break { margin: 4px 8px; border-top: 1px dashed var(--ui-line); font-size: 12px; color: var(--ui-dim); text-align: center; }
+
+/* 反向引用 */
+.reference-list { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.reference { display: flex; gap: 8px; align-items: baseline; width: 100%; }
+
+/* 全局搜索 */
+.search { position: relative; flex: 1; min-width: 160px; max-width: 420px; margin: 0 auto; }
+.search > .input { width: 100%; }
+.search-results { position: absolute; top: calc(100% + 6px); left: 0; z-index: 200; width: max(100%, 420px); max-height: min(560px, 70vh); overflow-y: auto; padding: 4px; background: var(--ui-raised); border: 1px solid #3b4656; border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
+.search-result { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px; background: none; border: 0; border-radius: 4px; cursor: pointer; text-align: left; }
+.search-result.is-on { background: var(--ui-hover); }
+.search-result .tag { background: var(--ui-bg); }
+.search-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

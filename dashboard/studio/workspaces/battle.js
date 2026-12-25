@@ -11,6 +11,7 @@ import { Ref } from '../../ui/links.js';
 import { Facts, Section, Sprite, Tag } from '../../ui/widgets.js';
 import { isSelected, openObject, useStudio } from '../store.js';
 import { useGame } from '../useGame.js';
+import { DamageEstimates } from './estimates.js';
 
 const { useMemo } = React;
 
@@ -114,6 +115,7 @@ function BattleBoard({ battle }) {
     <${Section} title="我方">
       <div class="fighters">${battle.players.map((fighter) => html`<${Fighter} key=${fighter.id} fighter=${fighter} getSprite=${getSprite} />`)}</div>
     </${Section}>
+    <${DamageEstimates} />
   `;
 }
 

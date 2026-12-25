@@ -85,6 +85,7 @@ export function describeRole(index) {
     poisons: [...(role.poisons ?? [])],
     attacksAll: !!role.attackAll || attackAll, attacksTwice: dualAttack, coopMagic,
     coveredBy: role.coveredBy,
+    friendDownScript: state.items[role.nameId]?.useScr ?? 0, dyingScript: state.items[role.nameId]?.equScr ?? 0,
     sounds: SOUNDS.map(([key, label]) => ({ label, id: role[key] ?? 0 })).filter(({ id }) => id > 0)
   };
 }

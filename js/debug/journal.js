@@ -18,9 +18,7 @@ export function describeActor(obj, type) {
 }
 
 const TO_ENTRY = {
-  instruction: ({ scriptId, script, desc, type, obj }) => ({
-    scriptId, desc, code: script.code, params: [script.param1, script.param2, script.param3], source: type, actor: describeActor(obj, type)
-  }),
+  instruction: ({ scriptId, script, type, obj }) => ({ scriptId, script: { ...script }, source: type, actor: describeActor(obj, type) }),
   scene: ({ sceneId, fromSceneId }) => ({ sceneId, fromSceneId }),
   battleStart: ({ teamId }) => ({ teamId }),
   battleTurn: ({ turn }) => ({ turn }),

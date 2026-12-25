@@ -9,6 +9,7 @@ import { OBJECT_PAGES, emptyVisit, formatRoute, parseRoute, visit } from './libr
 import { formatScene, usePlaces } from './places.js';
 import { LinkContext } from './ui/links.js';
 import { React, ReactDOM, html } from './ui/react.js';
+import { SearchBox, searchEntries } from './ui/searchBox.js';
 import { FLASH_FILE } from './ui/spritePack.js';
 
 const { useEffect, useMemo, useReducer } = React;
@@ -39,6 +40,8 @@ const openHash = (visited, hash) => visit(visited, parseRoute(hash));
 // 卡片里的链接跳到对应的页面；这里的数据不会变，取一次即可
 const links = { open: (kind, id) => go(...OBJECT_PAGES[kind], id), useData: (read, deps) => useMemo(read, deps), formatScene };
 
+const search = (text) => searchEntries(text, links.open);
+
 function LibraryApp() {
   const [visited, open] = useReducer(openHash, openHash(emptyVisit, location.hash));
   usePlaces();
@@ -56,7 +59,7 @@ function LibraryApp() {
     <nav id="library-nav">
       <h1>仙剑奇侠传 资料库</h1>
       ${Object.entries(SECTIONS).map(([key, { label }]) => html`<a key=${key} href=${formatRoute(key)} class=${section === key ? 'is-on' : ''}>${label}</a>`)}
-      <span class="grow"></span>
+      <${SearchBox} search=${search} placeholder="搜索名字、编号、台词" />
       <a href="play.html" target="_blank">开始游戏</a>
       <a href="studio.html" target="_blank">研究工作台</a>
     </nav>

@@ -55,22 +55,12 @@ body {
 .popover-anchor { position: relative; }
 .popover { position: absolute; top: calc(100% + 6px); right: 0; z-index: 200; min-width: 260px; padding: 12px; background: var(--ui-raised); border: 1px solid #3b4656; border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
 
-/* 指令列表 */
-.log { flex: 1; min-height: 0; overflow: auto; }
-.log-line { display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 2px 10px; }
-.log-line:hover { background: var(--ui-hover); }
-.log-line.is-current { background: var(--ui-gold-soft); }
-.log-line.is-on { box-shadow: inset 2px 0 var(--ui-gold); }
-.log-id { flex-shrink: 0; min-width: 52px; font-size: 12px; }
-.log-who { flex-shrink: 0; width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
 /* 角色与敌人 */
 .fighters { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
 .fighter { padding: 10px; background: var(--ui-raised); border: 1px solid var(--ui-line); border-radius: 8px; }
 .fighter.is-on { border-color: var(--ui-gold); }
 .fighter.is-down { opacity: 0.55; }
 .fighter-head { display: flex; gap: 10px; align-items: center; }
-.meter { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 8px; font-size: 12px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 2px 10px; }
 .stat { display: flex; justify-content: space-between; gap: 6px; padding: 0; background: none; border: 0; cursor: pointer; }
 .stat:hover { color: var(--ui-gold); }
@@ -92,3 +82,6 @@ body {
 #toasts { position: fixed; left: 50%; bottom: 24px; z-index: 300; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
 .toast { padding: 7px 14px; background: var(--ui-hover); border: 1px solid #3b4656; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
 .toast.is-bad { border-color: var(--ui-bad); }
+
+/* 伤害预估 */
+.estimate-note { font-size: 12px; white-space: nowrap; }

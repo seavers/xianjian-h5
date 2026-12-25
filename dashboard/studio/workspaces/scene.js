@@ -3,10 +3,12 @@ import { DIRECTIONS, getObjectStateName, getTriggerModeName } from '../../../js/
 import { describeNpc, describeScene, formatTile } from '../../../js/data/world.js';
 import { loadMgo } from '../../../js/resources/pal.js';
 import { React, html } from '../../ui/react.js';
-import { Ref } from '../../ui/links.js';
+import { Ref, useStatic } from '../../ui/links.js';
 import { Check, Facts, Section, Sprite, Tag } from '../../ui/widgets.js';
+import { describePurpose } from '../../../js/data/xref.js';
+import { getObjectName } from '../../../js/data/objects.js';
 import { matchesFilter } from '../overlay.js';
-import { getSceneName, usePlaces } from '../../places.js';
+import { formatScene, getSceneName, usePlaces } from '../../places.js';
 import { isSelected, openObject, setStudio, useStudio } from '../store.js';
 import { runCommand, useGame } from '../useGame.js';
 
@@ -46,6 +48,16 @@ export function OverlayOptions({ keys }) {
     <${Check} key=${key} checked=${overlay[key]} onChange=${(value) => setStudio({ overlay: { ...overlay, [key]: value } })}>${label}</${Check}>`);
 }
 
+// 表格里的一句话：是谁，或者碰它会发生什么
+function PurposeText({ id }) {
+  const { speaker, items, teams, scenes } = useStatic(() => describePurpose(id), [id]);
+  const effects = [
+    items.length > 0 && `得到${getObjectName(items[0])}${items.length > 1 ? `等 ${items.length} 种` : ''}`,
+    teams.length > 0 && `战斗：敌队 #${teams[0]}`, scenes.length > 0 && `通往${formatScene(scenes[0])}${scenes.length > 1 ? `等 ${scenes.length} 处` : ''}`
+  ].filter(Boolean);
+  return html`<span>${speaker}${speaker && effects.length > 0 && html`<span class="dim">，</span>`}<span class="dim">${effects.join('，')}</span></span>`;
+}
+
 function ObjectTable() {
   const { overlay } = useStudio();
   const objects = useGame((state) => {
@@ -64,13 +76,14 @@ function ObjectTable() {
       ${modes.length > 0 && html`<div class="row">${modes.map((mode) => html`
         <${Tag} key=${mode}>${getTriggerModeName(mode)} ${objects.filter((npc) => npc.trigScr > 0 && npc.trigMode === mode).length}</${Tag}>`)}</div>`}
       <table class="table">
-        <thead><tr><th>物件</th><th>状态</th><th>触发</th><th>格子</th><th class="num">距离</th><th title="NPC 的自动脚本每帧都在执行，默认不记录">自动脚本</th></tr></thead>
+        <thead><tr><th>物件</th><th>是谁／做什么</th><th>状态</th><th>触发</th><th>格子</th><th class="num">距离</th><th title="NPC 的自动脚本每帧都在执行，默认不记录">自动脚本</th></tr></thead>
         <tbody>
           ${shown.map((npc) => html`
             <tr key=${npc.id} class=${`is-link ${isSelected('npc', npc.id) ? 'is-on' : ''}`} onClick=${() => openObject('npc', npc.id)}>
               <td><span class="row-tight">
                 <${Sprite} width=${32} imageKey=${`${npc.mgoId}-${npc.frame}`} image=${() => (npc.mgoId ? loadMgo(npc.mgoId, npc.frame) : null)} />
                 <span>#${npc.id}</span></span></td>
+              <td><${PurposeText} id=${npc.id} /></td>
               <td class=${npc.isVisible ? 'nowrap' : 'nowrap dim'}>${npc.nouse !== 0 ? `消失中（${Math.abs(npc.nouse)} 帧）` : getObjectStateName(npc.state)}</td>
               <td class="nowrap">${npc.trigScr > 0 ? getTriggerModeName(npc.trigMode) : html`<span class="dim">无脚本</span>`}</td>
               <td class="nowrap">${formatTile(npc.tile)}</td>

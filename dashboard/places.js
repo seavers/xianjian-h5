@@ -47,6 +47,7 @@ const subscribe = (listener) => {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 };
+export const getPlaces = () => places;
 export const usePlaces = () => React.useSyncExternalStore(subscribe, () => places);
 
 // 场景的名字，取第一个书签；没有时返回空字符串

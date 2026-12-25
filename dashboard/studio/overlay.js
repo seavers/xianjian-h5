@@ -2,6 +2,7 @@
 // 自己有一张画布，不碰游戏的画面；游戏每画一帧就跟着重画一次
 import { game } from '../../js/debug/index.js';
 import { describeNpc } from '../../js/data/world.js';
+import { describePurpose } from '../../js/data/xref.js';
 import { getSearchPoints, getSearchReach, getTouchDistance } from '../../js/engine/walk.js';
 import { loadMgo } from '../../js/resources/pal.js';
 import { getStudio, isSelected, openObject, subscribeStudio } from './store.js';
@@ -119,7 +120,7 @@ export function initOverlay() {
         ctx.strokeRect(left, top, width, height);
       }
       if (mode === 'scene' && (isChosen || isHovered || (isMarked && overlay.labels))) {
-        drawLabel(ctx, `#${object.id}`, object.x, object.box[1], isChosen ? COLOR.selected : object.npc.isVisible ? COLOR.normal : COLOR.hidden);
+        drawLabel(ctx, `${describePurpose(object.id).speaker}#${object.id}`, object.x, object.box[1], isChosen ? COLOR.selected : object.npc.isVisible ? COLOR.normal : COLOR.hidden);
       }
     }
   }

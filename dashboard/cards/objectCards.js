@@ -11,11 +11,14 @@ import { React, html } from '../ui/react.js';
 import { openSpritePack } from '../ui/spritePack.js';
 import { Ref, useLinks } from '../ui/links.js';
 import { Facts, Section, Sprite, Tag } from '../ui/widgets.js';
+import { References } from './references.js';
 import { CardHead, Elements, ObjectRef, ScriptRef, SoundButton, signed } from './parts.js';
 
 const percent = (tenths) => `${tenths * 10}%`;
 
 // ---- 物品 ----
+
+const EQUIP_CODES = [0x18]; // 装备自己的脚本，不算被用到
 
 function Equipment({ equip }) {
   const { part, roles, bonuses, effects } = equip;
@@ -50,6 +53,7 @@ export function ItemCard({ id }) {
       ]} />
     </${Section}>
     ${item.equip && html`<${Equipment} equip=${item.equip} />`}
+    <${References} kind="item" id=${id} except=${EQUIP_CODES} />
   `;
 }
 
@@ -79,6 +83,7 @@ export function MagicCard({ id }) {
       <${FramePlayer} frameKey=${`fire${config.wEffect}`} frames=${openSpritePack('fire.mkf', config.wEffect)} width=${200} height=${150} speed=${100} />
       <p class="dim">fire.mkf #${config.wEffect}</p>
     </${Section}>
+    <${References} kind="magic" id=${id} hidden=${['谁升级时学会']} />
   `;
 }
 
@@ -129,6 +134,7 @@ export function EnemyCard({ id }) {
       <${FramePlayer} frameKey=${`abc${configId}`} frames=${openSpritePack('abc.mkf', configId)} width=${200} height=${150} />
       <div class="row">${ENEMY_SOUNDS.filter(([key]) => config[key] > 0).map(([key, label]) => html`<${SoundButton} key=${key} id=${config[key]}>${label}</${SoundButton}>`)}</div>
     </${Section}>
+    <${References} kind="enemy" id=${id} />
   `;
 }
 
@@ -152,6 +158,7 @@ export function TeamCard({ id }) {
       </tbody></table>
     </${Section}>
     <${Section} title="合计"><${Facts} items=${[['体力', sum('hp')], ['经验', sum('exp')], ['金钱', `${sum('cash')} 文`]]} /></${Section}>
+    <${References} kind="team" id=${id} />
   `;
 }
 
@@ -168,6 +175,7 @@ export function PoisonCard({ id }) {
         ['每回合对敌方', poison.enemyScript > 0 && html`<${ScriptRef} id=${poison.enemyScript} />`]
       ]} />
     </${Section}>
+    <${References} kind="poison" id=${id} />
   `;
 }
 
@@ -186,5 +194,6 @@ export function StoreCard({ id }) {
           </tr>`)}
       </tbody></table>
     </${Section}>
+    <${References} kind="store" id=${id} />
   `;
 }

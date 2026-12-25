@@ -8,8 +8,10 @@ import { openSpritePack } from '../ui/spritePack.js';
 import { React, html } from '../ui/react.js';
 import { Ref, useLinks } from '../ui/links.js';
 import { Facts, Section, Sprite, Tag } from '../ui/widgets.js';
-import { CardHead, Conditions, Meter, ObjectRef, SoundButton, StatRow } from './parts.js';
+import { CardHead, Conditions, Meter, ObjectRef, ScriptRef, SoundButton, StatRow } from './parts.js';
+import { References } from './references.js';
 
+const LOOK_CODES = [0x65, 0x75]; // 换造型、设定队伍的指令上百条，看不出什么
 const FIRST_RESISTANCE = 22; // 避毒，之后是五灵抗性
 
 export function RoleCard({ id }) {
@@ -50,6 +52,8 @@ export function RoleCard({ id }) {
         ['普通攻击', (role.attacksAll || role.attacksTwice) && [role.attacksAll && '打敌方全体', role.attacksTwice && '连打两次'].filter(Boolean).join('，')],
         ['合击仙术', role.coopMagic > 0 && html`<${ObjectRef} kind="magic" id=${role.coopMagic} />`],
         ['濒死时由谁掩护', role.coveredBy < 6 && html`<${Ref} kind="role" id=${role.coveredBy}>${getRoleName(role.coveredBy)}</${Ref}>`],
+        ['队友倒下时', role.friendDownScript > 0 && html`<${ScriptRef} id=${role.friendDownScript} />`],
+        ['自己濒死时', role.dyingScript > 0 && html`<${ScriptRef} id=${role.dyingScript} />`],
         ['头像', `rgm.mkf #${role.avatar}`], ['战斗造型', `f.mkf #${role.spriteNumInBattle}`], ['行走图', `mgo.mkf #${role.tileId}`]
       ]} />
       <${FramePlayer} frameKey=${`f${role.spriteNumInBattle}`} frames=${openSpritePack('f.mkf', role.spriteNumInBattle)} width=${110} height=${100} />
@@ -58,5 +62,6 @@ export function RoleCard({ id }) {
     <${Section} title="音效">
       <div class="row">${role.sounds.map(({ label, id: soundId }) => html`<${SoundButton} key=${label} id=${soundId}>${label}</${SoundButton}>`)}</div>
     </${Section}>
+    <${References} kind="role" id=${id} except=${LOOK_CODES} />
   `;
 }

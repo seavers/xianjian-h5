@@ -4,6 +4,7 @@ import { formatTile } from '../../js/data/world.js';
 import { React, html } from '../ui/react.js';
 import { Button, Facts, NumberForm, Popover } from '../ui/widgets.js';
 import { formatScene, usePlaces } from '../places.js';
+import { Search } from './search.js';
 import { runCommand, useGame } from './useGame.js';
 
 const { useEffect, useState } = React;
@@ -95,7 +96,7 @@ function PerformancePanel() {
 export function Topbar() {
   return html`
     <${Status} />
-    <span class="grow"></span>
+    <${Search} />
     <${RunControls} />
     <${SpeedSelect} />
     <${Popover} label="存档">${(close) => html`<${SavePanel} close=${close} />`}</${Popover}>

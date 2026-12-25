@@ -5,7 +5,7 @@ import { createJournal } from '../js/debug/journal.js';
 
 let probes, journal;
 const instruction = (scriptId, type = 'trig', obj = { type: 'npc', id: 5 }) =>
-  probes.instruction({ scriptId, script: { code: 1, param1: 2, param2: 3, param3: 4 }, desc: '说明', type, obj });
+  probes.instruction({ scriptId, script: { id: scriptId, code: 1, param1: 2, param2: 3, param3: 4 }, type, obj });
 
 beforeEach(() => {
   probes = {};
@@ -19,7 +19,7 @@ test('记下指令、执行者与参数，连续重复的合并计数', () => {
   instruction(10);
   const entries = journal.getEntries();
   assert.deepEqual(entries.map(({ scriptId, count }) => [scriptId, count]), [[10, 2], [11, 1], [10, 1]]);
-  assert.deepEqual(entries[0].params, [2, 3, 4]);
+  assert.deepEqual(entries[0].script, { id: 10, code: 1, param1: 2, param2: 3, param3: 4 });
   assert.deepEqual(entries.map(({ actor }) => actor), [{ kind: 'npc', id: 5 }, { kind: 'role', id: 2 }, { kind: 'npc', id: 5 }]);
 });
 

@@ -2,14 +2,15 @@
 import { loadEnemyTeam } from '../../js/battle/battleData.js';
 import { describeEnemy, describeItem, describeMagic, getObjectName, getRoleName, listObjects, ROLE_COUNT } from '../../js/data/objects.js';
 import { loadStores } from '../../js/data/stores.js';
+import { describeInstruction, toPlainText } from '../../js/data/instructions.js';
 import { getElementName } from '../../js/data/labels.js';
 import { describeNpc } from '../../js/data/world.js';
+import { describePurpose, getTeamCount } from '../../js/data/xref.js';
 import { state } from '../../js/engine/state.js';
-import { loadMkf } from '../../js/resources/loader.js';
 import { loadBall, loadMgo, loadRgm } from '../../js/resources/pal.js';
 import { ObjectCard } from '../cards/index.js';
 import { loadEnemyImage } from '../cards/objectCards.js';
-import { getSceneName } from '../places.js';
+import { formatScene, getSceneName } from '../places.js';
 import { React, html } from '../ui/react.js';
 import { Button, Sprite } from '../ui/widgets.js';
 import { VirtualList } from '../ui/virtualList.js';
@@ -18,16 +19,26 @@ const { useDeferredValue, useMemo, useState } = React;
 
 const ROW_HEIGHT = 36;
 const range = (first, last) => Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
-const TEAM_BYTES = 10;
 const MAGIC_ELEMENTS = range(0, 7);
+
+// 有名字的写名字，其余的写它做什么用
+function describeNpcName(id) {
+  const { speaker, items, teams, scenes } = describePurpose(id);
+  if (speaker) return speaker;
+  if (items.length > 0) return `得到${getObjectName(items[0])}`;
+  if (teams.length > 0) return `战斗：敌队 #${teams[0]}`;
+  if (scenes.length > 0) return `通往${formatScene(scenes[0])}`;
+  const { isPerson, mgoId } = describeNpc(id);
+  return isPerson ? '人物' : mgoId ? '人物或物品' : '触发点';
+}
 
 // 每种对象怎样列出来：list 全部编号，name 名字，meta 右侧小字，image 小图，filters 可选的分类
 const LISTS = {
   role: { list: () => range(0, ROLE_COUNT - 1), name: getRoleName, meta: (id) => `${state.roles[id].level} 级`, image: (id) => loadRgm(state.roles[id].avatar) },
   npc: {
     list: () => range(1, state.eventObjects.length - 1),
-    name: (id) => (describeNpc(id).isPerson ? '人物' : describeNpc(id).mgoId ? '人物或物品' : '触发点'),
-    meta: (id) => `场景 ${describeNpc(id).sceneId}`,
+    name: describeNpcName,
+    meta: (id) => formatScene(describeNpc(id).sceneId),
     image: (id) => { const { mgoId, frame } = describeNpc(id); return mgoId ? loadMgo(mgoId, frame) : null; }
   },
   item: {
@@ -42,13 +53,13 @@ const LISTS = {
     list: () => listObjects('enemy'), name: getObjectName, meta: (id) => `${describeEnemy(id).config.wLevel} 级`, image: (id) => loadEnemyImage(describeEnemy(id).configId)
   },
   team: {
-    list: () => range(0, Math.floor(loadMkf('data.mkf', 2).length / TEAM_BYTES) - 1),
+    list: () => range(0, getTeamCount() - 1),
     name: (id) => loadEnemyTeam(id).map(getObjectName).join('、') || '（空）'
   },
   poison: { list: () => listObjects('poison'), name: getObjectName },
   store: { list: () => range(0, loadStores().length - 1), name: (id) => loadStores()[id].map(getObjectName).join('、') || '（空）' },
   scene: { list: () => range(1, state.scenes.length - 1), name: (id) => getSceneName(id) || `场景 ${id}`, meta: (id) => `地图 ${state.scenes[id].mapId}` },
-  script: { list: () => range(1, state.scripts.length - 1), name: (id) => `脚本 ${id}` }
+  script: { list: () => range(1, state.scripts.length - 1), name: (id) => toPlainText(describeInstruction(state.scripts[id])) }
 };
 
 const hasFlag = (id, flag) => describeItem(id).flags.includes(flag);
