@@ -7,7 +7,7 @@
 //   instructionEnd  这条指令执行完毕，参数同上
 //   scene           进入场景，{ sceneId }
 //   battleStart / battleTurn / battleEnd    战斗开始、新回合、结束
-//   action / actionEnd                      战斗中一次行动的前后，{ side, index, action }
+//   action / actionEnd                      战斗中一次行动的前后，{ side, index, action }；敌人的 action 在它出手时才填上
 //   input           处理完一次按键，{ input }
 //   hits                                    命中结果，{ side, hits, isPhysical }，side 为受击方
 //

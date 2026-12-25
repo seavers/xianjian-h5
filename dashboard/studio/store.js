@@ -3,7 +3,7 @@ import { React } from '../ui/react.js';
 
 const { useSyncExternalStore } = React;
 const SAVED_KEY = 'PAL_STUDIO';
-const SAVED_FIELDS = ['workspace', 'isLocked', 'overlay', 'sizes'];
+const SAVED_FIELDS = ['workspace', 'isLocked', 'overlay', 'sizes', 'timeline', 'watches', 'breakpoints', 'autoSnapshot'];
 
 const initial = {
   workspace: 'scene',
@@ -12,6 +12,12 @@ const initial = {
   position: -1,           // 正在看 history 中的第几个
   overlay: { labels: false, ranges: false, onlyPeople: false, onlyVisible: true, onlyTriggers: false },
   sizes: { scale: null, right: null },
+  timeline: { stats: true, story: true, battle: true }, // 时间线显示哪几类
+  watches: [],            // 盯住的数值与断点，改动一律经 attention.js
+  breakpoints: [],
+  autoSnapshot: true,     // 进入新场景时自动存快照
+  storyPage: 'log',       // “剧情”里正在看哪一页
+  valueMenu: null,        // 点数值弹出的菜单：{ key, x, y }
   toasts: []
 };
 

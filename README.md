@@ -113,8 +113,12 @@ xianjian-h5/
 │   │   ├── index.js         #    对外导出 game，接上真实引擎
 │   │   ├── createGame.js    #    read / run / on，统一检查时机并通知变化
 │   │   ├── commands.js      #    全部调试命令（传送、获得、存读档、变速等）
-│   │   ├── pauser.js        #    暂停、单步
-│   │   ├── journal.js       #    日志：剧情指令、战斗、场景与命令
+│   │   ├── pauser.js        #    暂停、单步、停在断点
+│   │   ├── journal.js       #    日志：剧情指令、战斗、场景、命令与数值变化
+│   │   ├── values.js        #    可以追踪的数值：键、读取、比较、叫法
+│   │   ├── tracker.js       #    变化追踪：哪条指令、哪次行动造成的
+│   │   ├── watches.js       #    盯住数值与断点的条件
+│   │   ├── snapshots.js     #    快照的存放与比较
 │   │   └── landing.js       #    传送落点计算
 │   ├── utils/              # 🔧 工具库
 │   │   ├── deyj.js          #    YJ_1 解压缩算法实现
@@ -139,7 +143,11 @@ xianjian-h5/
     │   ├── useGame.js       #      组件读取游戏数据、执行命令
     │   ├── search.js        #      顶栏搜索：对象与命令
     │   ├── topbar.js        #      当前状态、暂停与单步、变速、存档、性能
-    │   ├── timeline.js      #      时间线
+    │   ├── timeline.js      #      时间线：发生的事、数值变化与来由
+    │   ├── valueMenu.js     #      点数值弹出的菜单，正在盯住的数值
+    │   ├── attention.js     #      盯住与断点的保存、开关
+    │   ├── snapshotPanel.js #      快照面板、自动快照
+    │   ├── describeAction.js #     战斗行动的叫法
     │   ├── inspector.js     #      检查器：选中对象的卡片与操作
     │   ├── overlay.js       #      画面上的标记，点选物件
     │   └── workspaces/      #      五个工作区：现场、队伍战斗、剧情、地图、实验

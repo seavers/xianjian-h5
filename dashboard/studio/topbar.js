@@ -5,6 +5,7 @@ import { React, html } from '../ui/react.js';
 import { Button, Facts, NumberForm, Popover } from '../ui/widgets.js';
 import { formatScene, usePlaces } from '../places.js';
 import { Search } from './search.js';
+import { SnapshotPanel } from './snapshotPanel.js';
 import { runCommand, useGame } from './useGame.js';
 
 const { useEffect, useState } = React;
@@ -99,6 +100,7 @@ export function Topbar() {
     <${Search} />
     <${RunControls} />
     <${SpeedSelect} />
+    <${Popover} label="快照">${(close) => html`<${SnapshotPanel} close=${close} />`}</${Popover}>
     <${Popover} label="存档">${(close) => html`<${SavePanel} close=${close} />`}</${Popover}>
     <${Popover} label="性能"><${PerformancePanel} /></${Popover}>
     <a class="btn" href="library.html" target="pal-library">资料库</a>

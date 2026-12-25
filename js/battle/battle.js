@@ -1085,7 +1085,8 @@ async function runActionPhase() {
     if (type === 'player') { // 逃跑成功时已进入结算，下一次检查会结束循环
       await runAction({ side: type, index, action: players[index].action }, () => runPlayerAction(index));
     } else if (enemies[index].hp > 0 && field.hidingTime <= 0) { // 我方隐身时敌人不行动
-      await runAction({ side: type, index, action: null }, () => runEnemyAction(index));
+      const info = { side: type, index, action: null }; // 敌人出手时才决定做什么，那时再填
+      await runAction(info, () => runEnemyAction(index, info));
     }
   }
 
@@ -1449,7 +1450,7 @@ function getGuard(index) {
   return { status: role.status, coveredBy: role.coveredBy, stats: getRoleStats(role, state) };
 }
 
-async function runEnemyAction(index) {
+async function runEnemyAction(index, info) {
   const enemy = enemies[index];
   if (enemy.wScriptOnReady) {
     enemy.wScriptOnReady = await Script.runTriggerScript(enemy.wScriptOnReady, enemy, 'enemy');
@@ -1467,8 +1468,10 @@ async function runEnemyAction(index) {
 
   state.fEnemyMoving = true;
   try {
-    if (isConfused) await runEnemyAttackOnAlly(enemy, targetIndex);
-    else await runEnemyAttack(enemy, targetIndex);
+    if (isConfused) {
+      info.action = { type: 'attackAlly', target: targetIndex };
+      await runEnemyAttackOnAlly(enemy, targetIndex);
+    } else await runEnemyAttack(enemy, targetIndex, info);
   } finally {
     state.fEnemyMoving = false;
   }
@@ -1476,12 +1479,16 @@ async function runEnemyAction(index) {
 
 const NO_ACTION = 0xFFFF; // 法术编号为此值时，敌人什么也不做
 
-async function runEnemyAttack(enemy, targetIndex) {
+async function runEnemyAttack(enemy, targetIndex, info) {
   if (rollEnemyUsesMagic(enemy, Math.random)) {
     const magic = enemy.wMagic !== NO_ACTION && getMagic(enemy.wMagic);
-    if (magic) await runEnemyMagic(enemy, magic, targetIndex);
+    if (magic) {
+      info.action = { type: 'magic', magicId: enemy.wMagic, target: targetIndex };
+      await runEnemyMagic(enemy, magic, targetIndex);
+    }
     return;
   }
+  info.action = { type: 'attack', target: targetIndex };
 
   const target = players[targetIndex];
   const hpBefore = target.hp;

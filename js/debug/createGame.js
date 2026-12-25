@@ -3,22 +3,28 @@
 //   game.read((state, live) => …)   读取；live 是 state 之外的运行状态：战斗、脚本、暂停、速度、日志
 //   game.run('teleport', { … })     执行命令，见 commands.js；被拒绝时抛出 CommandError
 //   game.on('update', () => …)      监听，返回取消监听的函数。update 表示可能有变化，至多每 100 毫秒一次；
-//                                   command 表示执行过一条命令；其余为引擎探针的事件，见 engine/probe.js
+//                                   command 表示执行过一条命令；watch 表示盯住的数值有变化，参数为一句说明；
+//                                   其余为引擎探针的事件，见 engine/probe.js
 //
 // 依赖由 ctx 传入，因此可以脱离浏览器测试；真实依赖的组装见 index.js
 import { createCommands } from './commands.js';
 import { CommandError } from './errors.js';
 import { createJournal } from './journal.js';
 import { createPauser, STEP_KINDS } from './pauser.js';
+import { captureValues, compareSnapshots } from './snapshots.js';
+import { createTracker } from './tracker.js';
+import { diffProgress, diffValues, readProgress, readValue, readValues } from './values.js';
+import { describeChange, findEventBreakpoint, findInstructionBreakpoint, findMetWatches } from './watches.js';
 
 export { CommandError };
 
 const UPDATE_INTERVAL = 100; // 毫秒
+const MAX_LISTED_CHANGES = 30; // 一次变化超过这么多处（读档等），日志只记总数
 const CHANGE_EVENTS = ['frame', 'input', 'instruction', 'scene', 'battleStart', 'battleTurn', 'battleEnd', 'action', 'hits'];
 
 export function createGame(ctx) {
   const { state } = ctx;
-  const ownListeners = { update: new Set(), command: new Set() };
+  const ownListeners = { update: new Set(), command: new Set(), watch: new Set() };
   const notify = (type, data) => ownListeners[type].forEach((listener) => listener(data));
 
   let updateTimer = null;
@@ -31,16 +37,44 @@ export function createGame(ctx) {
   }
 
   const journal = createJournal(ctx.onProbe);
-  const pauser = createPauser({ onChange: scheduleUpdate });
-  const commands = createCommands(ctx, { pauser, journal });
+  const attention = { watches: [], breakpoints: [] }; // 盯住的数值与断点，见 watches.js
+  const pauser = createPauser({
+    onChange: scheduleUpdate,
+    findBreakpoint: (kind, info) => (kind === 'instruction' ? findInstructionBreakpoint(attention.breakpoints, info) : null)
+  });
+  const commands = createCommands(ctx, { pauser, journal, attention });
+
+  const getBattle = () => ctx.getLive().battle;
+  const tracker = createTracker({
+    state, onProbe: ctx.onProbe, isScriptRunning: ctx.isScriptRunning, getBattle,
+    readAll: () => ({ values: readValues(state, getBattle()), progress: readProgress(state) }),
+    diffAll: (before, after) => [...diffValues(before.values, after.values), ...diffProgress(before.progress, after.progress, state)]
+  }, (cause, changes) => {
+    journal.add({ kind: 'change', cause, changes: changes.length > MAX_LISTED_CHANGES ? [] : changes, total: changes.length });
+    for (const { watch, change } of findMetWatches(attention.watches, changes)) {
+      const text = describeChange(change);
+      notify('watch', text);
+      if (watch.isPausing) pauser.pause(`盯住：${text}`);
+    }
+  });
+  const stopAt = (kind, id) => {
+    const reason = findEventBreakpoint(attention.breakpoints, kind, id);
+    if (reason) pauser.pause(reason);
+  };
+  ctx.onProbe('scene', ({ sceneId }) => stopAt('scene', sceneId));
+  ctx.onProbe('battleStart', ({ teamId }) => stopAt('battle', teamId));
+
   STEP_KINDS.forEach((kind) => ctx.setGate(kind, (info) => pauser.gate(kind, info)));
   CHANGE_EVENTS.forEach((type) => ctx.onProbe(type, scheduleUpdate));
+
+  let isRunning = false; // 正在执行一条 idle 命令；传送等要黑屏一会儿，期间不能再插入别的
 
   // 剧情、战斗、菜单进行中插入命令会打乱它们的状态，此时返回原因，否则返回 null
   function getBusyReason(when) {
     if (when === 'always') return null;
     if (state.currentMode === 'startup') return '请先进入游戏';
     if (when === 'playing') return null;
+    if (isRunning) return '上一个操作还没有完成';
     if (state.currentMode === 'battle') return '请先结束战斗';
     if (ctx.isScriptRunning()) return '剧情正在执行，请等它结束';
     if (state.uiMode !== 'operate') return '请先关闭游戏里的菜单或对话';
@@ -51,7 +85,11 @@ export function createGame(ctx) {
   return {
     // 读取游戏状态，selector 不应修改传入的对象
     read(selector) {
-      return selector(state, { ...ctx.getLive(), debug: pauser.getStatus(), speed: ctx.timing.speed, journal });
+      const live = ctx.getLive();
+      return selector(state, {
+        ...live, debug: { ...pauser.getStatus(), ...attention }, speed: ctx.timing.speed, journal,
+        getValue: (key) => readValue(key, state, live.battle)
+      });
     },
 
     // 现在能否执行这条命令；不能时返回原因，能时返回 null
@@ -64,14 +102,35 @@ export function createGame(ctx) {
       return [...slots].sort((a, b) => a - b).map((slot) => ({ slot, isLocal: local.includes(slot) }));
     },
 
+    // 全部快照，从新到旧，不带内容
+    async listSnapshots() {
+      const snapshots = await ctx.snapshotStore.list();
+      return snapshots.map(({ id, name, time, isAuto, sceneId }) => ({ id, name, time, isAuto, sceneId })).sort((a, b) => b.id - a.id);
+    },
+
+    // 从一份快照到另一份（省略时为现在）的全部变化，[{ key, from, to }]
+    async compareSnapshots(fromId, toId = null) {
+      const [before, after] = [await ctx.snapshotStore.get(fromId), toId === null ? captureValues(state) : await ctx.snapshotStore.get(toId)];
+      return compareSnapshots(before, after, state);
+    },
+
     // 执行命令；被拒绝时抛出 CommandError
     async run(name, args = {}) {
       if (!Object.hasOwn(commands, name)) throw new Error(`未知的调试命令：${name}`);
       const { when, run } = commands[name];
       const reason = getBusyReason(when);
       if (reason) throw new CommandError(reason);
-      const result = await run(args);
-      journal.add({ kind: 'command', name, args, result });
+      if (when === 'idle') isRunning = true;
+      let result;
+      try {
+        result = await tracker.during({ kind: 'command', name, args }, async () => {
+          const value = await run(args);
+          journal.add({ kind: 'command', name, args, result: value });
+          return value;
+        });
+      } finally {
+        if (when === 'idle') isRunning = false;
+      }
       notify('command', { name, args, result });
       scheduleUpdate();
       return result;

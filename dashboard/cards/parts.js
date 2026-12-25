@@ -6,7 +6,7 @@ import { describePurpose } from '../../js/data/xref.js';
 import { state } from '../../js/engine/state.js';
 import { playSound } from '../../js/resources/sound.js';
 import { React, html } from '../ui/react.js';
-import { Ref, useLinks, useStatic } from '../ui/links.js';
+import { Ref, Value, useLinks, useStatic } from '../ui/links.js';
 import { Bar, Button, Tag } from '../ui/widgets.js';
 
 export const CardHead = ({ kind, id, name, picture, children }) => html`
@@ -63,13 +63,16 @@ export const SoundButton = ({ id, children }) => html`<${Button} title="试听" 
 
 export const signed = (value) => (value > 0 ? `+${value}` : String(value));
 
+// 五项属性在 js/debug/values.js 里的键；抗性不能盯住
+export const STAT_KEYS = { 17: 'attackStrength', 18: 'magicStrength', 19: 'defense', 20: 'dexterity', 21: 'fleeRate' };
+
 // 一项属性：合计与它的来源
-export function StatRow({ stat }) {
+export function StatRow({ stat, roleIndex }) {
   const { statId, total, base, bonuses } = stat;
   return html`
     <tr>
       <td class="nowrap">${getStatName(statId)}</td>
-      <td class="num"><b>${total}</b></td>
+      <td class="num"><b>${STAT_KEYS[statId] ? html`<${Value} k=${`role ${roleIndex} ${STAT_KEYS[statId]}`}>${total}</${Value}>` : total}</b></td>
       <td><span class="breakdown">基础 ${base}
         ${bonuses.map(({ value, itemId }, i) => html`<span key=${i}>${value > 0 ? '＋' : '－'} ${Math.abs(value)} ${itemId ? html`<${ObjectRef} kind="item" id=${itemId} />` : '战斗中临时'}</span>`)}
       </span></td>
@@ -77,9 +80,17 @@ export function StatRow({ stat }) {
   `;
 }
 
-// 当前值与上限
-export const Meter = ({ label, value, max, tone }) => html`
-  <div class="meter"><span class="dim">${label}</span><${Bar} value=${value} max=${max} tone=${tone} /><span>${value} / ${max}</span></div>
+// 当前值与上限；k、maxK 为它们的键，没有时不能点
+export const Meter = ({ label, value, max, tone, k, maxK }) => html`
+  <div class="meter"><span class="dim">${label}</span><${Bar} value=${value} max=${max} tone=${tone} />
+    <span>${k ? html`<${Value} k=${k}>${value}</${Value}>` : value} / ${maxK ? html`<${Value} k=${maxK}>${max}</${Value}>` : max}</span></div>
+`;
+
+// 角色的体力、真气与经验
+export const RoleMeters = ({ role, index }) => html`
+  <${Meter} label="体力" value=${role.hp} max=${role.maxHp} k=${`role ${index} hp`} maxK=${`role ${index} maxHp`} />
+  <${Meter} label="真气" value=${role.mp} max=${role.maxMp} tone="mana" k=${`role ${index} mp`} maxK=${`role ${index} maxMp`} />
+  ${role.nextExp > 0 && html`<${Meter} label="经验" value=${role.exp} max=${role.nextExp} tone="exp" k=${`role ${index} exp`} />`}
 `;
 
 // 敌人的五灵抗性：伤害乘以 (10 - 抗性) / 5

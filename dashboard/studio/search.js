@@ -1,11 +1,11 @@
 // 全局搜索：按名字、编号、台词找对象并在检查器里打开，或直接执行命令
-import { SPEEDS } from '../../js/debug/index.js';
+import { SPEEDS, game } from '../../js/debug/index.js';
 import { searchObjects } from '../../js/data/search.js';
 import { formatTile } from '../../js/data/world.js';
 import { html } from '../ui/react.js';
 import { SearchBox, searchEntries } from '../ui/searchBox.js';
 import { formatScene, getPlaces, getSceneName } from '../places.js';
-import { openObject, setStudio } from './store.js';
+import { openObject, setStudio, showToast } from './store.js';
 import { runCommand } from './useGame.js';
 
 const PLENTY_OF_MONEY = 9999;
@@ -13,6 +13,12 @@ const PLENTY_OF_MONEY = 9999;
 // ---- 命令 ----
 
 const command = (title, run, detail = '') => ({ tag: '命令', title, detail, run });
+
+async function restoreLatest() {
+  const [latest] = await game.listSnapshots();
+  if (latest) runCommand('restoreSnapshot', { id: latest.id }, `已回到快照 #${latest.id}`);
+  else showToast('还没有快照', true);
+}
 
 const COMMANDS = [
   command('暂停', () => runCommand('pause')),
@@ -23,6 +29,8 @@ const COMMANDS = [
   ...SPEEDS.map((speed) => command(`速度 ${speed}×`, () => runCommand('setSpeed', { speed }))),
   ...[['scene', '现场'], ['battle', '队伍战斗'], ['story', '剧情'], ['map', '地图'], ['lab', '实验']]
     .map(([workspace, label]) => command(`打开工作区：${label}`, () => setStudio({ workspace }))),
+  command('存快照', () => runCommand('takeSnapshot', {}, ({ id }) => `已存快照 #${id}`)),
+  command('倒回最近的快照', restoreLatest),
   command('存到新存档', () => runCommand('saveNewGame', {}, ({ slot }) => `已保存到存档 #${slot}`)),
   command(`给 ${PLENTY_OF_MONEY} 文钱`, () => runCommand('setMoney', { amount: PLENTY_OF_MONEY }, `金钱改为 ${PLENTY_OF_MONEY}`))
 ];

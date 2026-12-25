@@ -5,10 +5,13 @@ import { LinkContext } from '../ui/links.js';
 import { Check } from '../ui/widgets.js';
 import { Inspector } from './inspector.js';
 import { formatScene } from '../places.js';
+import { initAttention, useBreakpoints } from './attention.js';
+import { initAutoSnapshot } from './snapshotPanel.js';
 import { openObject, setStudio, useStudio } from './store.js';
 import { Timeline } from './timeline.js';
 import { Topbar } from './topbar.js';
 import { useGame } from './useGame.js';
+import { Value, ValueMenu } from './valueMenu.js';
 import { BattleWorkspace } from './workspaces/battle.js';
 import { LabWorkspace } from './workspaces/lab.js';
 import { MapWorkspace } from './workspaces/map.js';
@@ -44,7 +47,7 @@ function Toasts() {
   return toasts.map(({ id, text, isBad }) => html`<div key=${id} class=${`toast ${isBad ? 'is-bad' : ''}`} role="status">${text}</div>`);
 }
 
-const links = { open: openObject, useData: useGame, formatScene };
+const links = { open: openObject, useData: useGame, formatScene, Value, useBreakpoints };
 
 export function initShell() {
   const mount = (id, View) => ReactDOM.createRoot(document.getElementById(id)).render(html`<${LinkContext.Provider} value=${links}><${View} /></${LinkContext.Provider}>`);
@@ -54,5 +57,8 @@ export function initShell() {
   mount('workspaces', Workspaces);
   mount('inspector', Inspector);
   mount('toasts', Toasts);
+  mount('floating', ValueMenu);
   initWorkspaceSwitch();
+  initAttention();
+  initAutoSnapshot();
 }

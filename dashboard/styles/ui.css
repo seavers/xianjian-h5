@@ -166,3 +166,13 @@ textarea.input { width: 100%; font-family: ui-monospace, Menlo, monospace; font-
 .search-result.is-on { background: var(--ui-hover); }
 .search-result .tag { background: var(--ui-bg); }
 .search-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 可以点的数值：点了弹出菜单 */
+.value { display: inline; padding: 0; background: none; border: 0; border-bottom: 1px dotted transparent; cursor: pointer; text-align: left; }
+.value:hover { border-bottom-color: var(--ui-gold); color: var(--ui-gold); }
+.value.is-watched { border-bottom: 1px solid var(--ui-gold); }
+
+/* 断点的圆点 */
+.breakpoint { flex-shrink: 0; align-self: center; width: 10px; height: 10px; padding: 0; background: none; border: 1px solid transparent; border-radius: 50%; cursor: pointer; }
+.script-line:hover .breakpoint { border-color: var(--ui-bad); }
+.breakpoint.is-on { background: var(--ui-bad); }

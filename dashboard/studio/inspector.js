@@ -6,10 +6,17 @@ import { ObjectCard } from '../cards/index.js';
 import { OBJECT_PAGES, formatRoute } from '../libraryRoute.js';
 import { Button } from '../ui/widgets.js';
 import { formatScene } from '../places.js';
+import { useBreakpoints } from './attention.js';
 import { getSelection, goBack, useStudio } from './store.js';
 import { runCommand, useGame } from './useGame.js';
+import { Value } from './valueMenu.js';
 
 // ---- 对选中对象能做的事 ----
+
+function BreakpointButton({ kind, id, children }) {
+  const { has, toggle } = useBreakpoints();
+  return html`<${Button} isOn=${has(kind, id)} onClick=${() => toggle(kind, id)}>${children}</${Button}>`;
+}
 
 function ItemActions({ id }) {
   const item = describeItem(id);
@@ -21,7 +28,7 @@ function ItemActions({ id }) {
   const canUse = item.flags.includes('可使用') && count > 0;
   const isForAll = item.flags.includes('作用于全体');
   return html`
-    <span class="dim">行囊里有 ${count} 个</span>
+    <span class="dim">行囊里有 <${Value} k=${`item ${id}`}>${count} 个</${Value}></span>
     <${Button} onClick=${() => runCommand('obtainItem', { itemId: id }, (result) => `获得${name}，现有 ${result.count} 个`)}>获得一个</${Button}>
     ${canUse && isForAll && html`<${Button} onClick=${() => runCommand('useItem', { itemId: id }, `使用${name}`)}>使用</${Button}>`}
     ${canUse && !isForAll && party.map((role) => html`
@@ -42,14 +49,18 @@ function NpcActions({ id }) {
     <${Button} onClick=${() => runCommand('visitObject', { id }, ({ position }) => `已到 #${id} 旁边（${formatTile(position)}）`)}>去它那里</${Button}>
     <${Button} isOn=${isFollowed} title="在“剧情”里记录它的自动脚本"
       onClick=${() => runCommand('followObjects', { ids: isFollowed ? followed.filter((other) => other !== id) : [...followed, id] })}>${isFollowed ? '正在记录自动脚本' : '记录自动脚本'}</${Button}>
+    <${BreakpointButton} kind="npc" id=${id}>触发时停下</${BreakpointButton}>
   `;
 }
 
 const SceneActions = ({ id }) => html`
   <${Button} onClick=${() => runCommand('teleport', { sceneId: id }, ({ position }) => `已到${formatScene(id)}（${formatTile(position)}）`)}>传送到这里</${Button}>
+  <${BreakpointButton} kind="scene" id=${id}>进入时停下</${BreakpointButton}>
 `;
 
-const ACTIONS = { item: ItemActions, npc: NpcActions, scene: SceneActions };
+const TeamActions = ({ id }) => html`<${BreakpointButton} kind="battle" id=${id}>开战时停下</${BreakpointButton}>`;
+
+const ACTIONS = { item: ItemActions, npc: NpcActions, scene: SceneActions, team: TeamActions };
 
 export function Inspector() {
   const { history, position } = useStudio();

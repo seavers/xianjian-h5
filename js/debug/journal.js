@@ -1,6 +1,8 @@
 // 日志：按发生的先后记下剧情指令、战斗行动、场景切换与调试命令，时间线和指令列表都由它生成
 //
-// 每条记录：{ seq, kind, count, … }。kind 与探针事件同名，外加 command（调试命令）；其余字段见 toEntry。
+// 每条记录：{ seq, kind, count, … }。kind 与探针事件同名，其余字段见 TO_ENTRY；另外还有
+//   command  调试命令，{ name, args, result }
+//   change   数值变化，{ cause, changes: [{ key, from, to }], total }，见 tracker.js；太多时 changes 为空，只有总数
 // 连续重复的同一条指令（原地等待等）只占一条，count 为次数。
 
 const CAPACITY = 4000;

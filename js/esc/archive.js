@@ -168,7 +168,8 @@ const downloadArchive = (slotId) => new Promise((resolve) => {
   });
 });
 
-function restore(buffer) {
+// 用一份存档内容替换当前的游戏，并换上当时的音乐
+export function restoreSave(buffer) {
   applySaveData(buffer);
   playMusic(state.wNumMusic, true, 1.0); // 编号为 0 时停止播放
 }
@@ -177,7 +178,7 @@ function restore(buffer) {
 async function restoreLocal(slotId) {
   try {
     const buffer = await getArchiveData(slotId);
-    if (buffer) restore(buffer);
+    if (buffer) restoreSave(buffer);
     return !!buffer;
   } catch (error) {
     console.error('[Archive] 本地存档读取失败，改用服务器上的:', error);
@@ -199,7 +200,7 @@ export async function loadArchive(slotId, callback) {
     console.error(`[Archive] 服务器上没有进度 #${slotId}`);
     return false;
   }
-  restore(buffer);
+  restoreSave(buffer);
   console.log(`[Archive] 已下载并读取进度 #${slotId}`);
   callback?.();
   return true;

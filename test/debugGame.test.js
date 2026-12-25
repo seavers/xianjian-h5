@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { CommandError, createGame } from '../js/debug/createGame.js';
+import { createMemoryStore } from '../js/debug/snapshots.js';
 
 let state, calls, ctx, game, probes, gates;
 
@@ -11,7 +12,7 @@ beforeEach(() => {
   gates = {};
   state = {
     currentMode: 'game', uiMode: 'operate', mapId: 12, items: [], party: [], isPaused: false, needToFadeIn: false,
-    sceneId: 1, mx: 5, my: 6, mhalf: 1, ownItems: [], scripts: [],
+    sceneId: 1, mx: 5, my: 6, mhalf: 1, ownItems: [], scripts: [], roles: [], eventObjects: [null], money: 0, collectValue: 0,
     scenes: [null, { mapId: 12 }, { mapId: 12 }, { mapId: 10 }]
   };
   const record = (name) => (...args) => { calls.push([name, ...args]); };
@@ -33,7 +34,10 @@ beforeEach(() => {
     fadeIn: record('fadeIn'),
     obtain: (id, count) => { for (let i = 0; i < count; i++) state.ownItems.push(id); },
     findLanding: () => ({ x: 7, y: 8, half: 0 }),
-    inspectTile: () => 'ok'
+    inspectTile: () => 'ok',
+    createSave: () => ({ money: state.money }),
+    restoreSave: (buffer) => { state.money = buffer.money; },
+    snapshotStore: createMemoryStore()
   };
   game = createGame(ctx);
 });
@@ -233,4 +237,74 @@ test('变化通知合并发送，取消监听后不再收到', async () => {
   probes.frame.forEach((listener) => listener());
   await new Promise((resolve) => setTimeout(resolve, 130));
   assert.equal(updates, 1);
+});
+
+test('快照：存、比较、回来、改名、删除；自动存的只留最近五份', async () => {
+  state.money = 10;
+  const { id } = await game.run('takeSnapshot', { name: '开头' });
+  state.money = 99;
+  assert.deepEqual(await game.compareSnapshots(id), [{ key: 'money', from: 10, to: 99 }]);
+  await game.run('restoreSnapshot', { id });
+  assert.equal(state.money, 10);
+
+  const { id: firstAuto } = await game.run('takeSnapshot', { isAuto: true });
+  await game.run('renameSnapshot', { id: firstAuto, name: '留下' });
+  for (let i = 0; i < 7; i++) await game.run('takeSnapshot', { isAuto: true });
+  const snapshots = await game.listSnapshots();
+  assert.equal(snapshots.filter(({ isAuto }) => isAuto).length, 5);
+  assert.deepEqual(snapshots.filter(({ isAuto }) => !isAuto).map(({ name }) => name), ['留下', '开头']);
+
+  await game.run('removeSnapshot', { id });
+  await rejects(game.run('restoreSnapshot', { id }), /没有这份快照/);
+});
+
+test('盯住的数值变化时提示，并可让游戏停下', async () => {
+  await rejects(game.run('setWatches', { watches: [{ key: 'money', when: 'atMost', value: null }] }), /整数/);
+  await game.run('setWatches', { watches: [{ key: 'money', when: 'atLeast', value: 50, isPausing: true }] });
+  const texts = [];
+  game.on('watch', (text) => texts.push(text));
+  await game.run('setMoney', { amount: 20 });
+  assert.equal(game.read((_state, live) => live.debug.isPaused), false);
+  await game.run('setMoney', { amount: 60 });
+  assert.deepEqual(texts, ['金钱 20 → 60']);
+  gates.frame();
+  assert.match(game.read((_state, live) => live.debug.stoppedAt.reason), /金钱 20 → 60/);
+  assert.equal(game.read((_state, live) => live.getValue('money')), 60);
+});
+
+test('断点：执行到指定指令之前停住，进入场景时停下', async () => {
+  state.scripts = [{ code: 0 }, { code: 0x1F }];
+  await rejects(game.run('setBreakpoints', { breakpoints: [{ kind: 'script', id: 5 }] }), /没有编号为 #5/);
+  await game.run('setBreakpoints', { breakpoints: [{ kind: 'script', id: 1 }, { kind: 'scene', id: 2 }] });
+  assert.equal(gates.instruction({ scriptId: 0, script: state.scripts[0], type: 'trig' }), undefined);
+  const waiting = gates.instruction({ scriptId: 1, script: state.scripts[1], type: 'trig' });
+  assert.ok(waiting instanceof Promise);
+  assert.match(game.read((_state, live) => live.debug.stoppedAt.reason), /#1/);
+  await game.run('resume');
+  await waiting;
+  probes.scene.forEach((listener) => listener({ sceneId: 2 }));
+  gates.frame();
+  assert.match(game.read((_state, live) => live.debug.stoppedAt.reason), /进入场景/);
+});
+
+test('变化记在日志里，一次变化太多时只记总数', async () => {
+  await game.run('obtainItem', { itemId: 99 });
+  const change = game.read((_state, live) => live.journal.getEntries()).at(-1);
+  assert.equal(change.kind, 'change');
+  assert.deepEqual(change.changes, [{ key: 'item 99', from: 0, to: 1 }]);
+  ctx.obtain = () => { for (let id = 100; id < 140; id++) state.ownItems.push(id); };
+  await game.run('obtainItem', { itemId: 100 });
+  const many = game.read((_state, live) => live.journal.getEntries()).at(-1);
+  assert.deepEqual([many.changes, many.total], [[], 40]);
+});
+
+test('一条命令没做完时，不能插入另一条', async () => {
+  const teleporting = game.run('teleport', { sceneId: 3 });
+  assert.match(game.whyNot('takeSnapshot'), /还没有完成/);
+  await rejects(game.run('setMoney', { amount: 1 }), /还没有完成/);
+  await game.run('setSpeed', { speed: 2 }); // 随时可用的不受影响
+  await teleporting;
+  assert.equal(game.whyNot('takeSnapshot'), null);
+  await rejects(game.run('teleport', { sceneId: 99 }), /场景 ID/);
+  assert.equal(game.whyNot('takeSnapshot'), null); // 被拒绝后也要恢复
 });

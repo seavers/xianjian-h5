@@ -3,6 +3,8 @@
 import { getTouchDistance } from '../engine/walk.js';
 import { CommandError } from './errors.js';
 import { STEP_KINDS } from './pauser.js';
+import { captureValues } from './snapshots.js';
+import { BREAKPOINT_KINDS, WATCH_CONDITIONS } from './watches.js';
 
 // 物品、法术、敌人共用一张编号表，只有这一段是能放进背包的物品
 const FIRST_ITEM_ID = 61;
@@ -21,7 +23,9 @@ export function requireInteger(value, min, max, label) {
   return value;
 }
 
-export function createCommands(ctx, { pauser, journal }) {
+const MAX_AUTO_SNAPSHOTS = 5; // 自动存的快照只留最近几份
+
+export function createCommands(ctx, { pauser, journal, attention }) {
   const { state } = ctx;
 
   function requireScene(sceneId) {
@@ -47,6 +51,17 @@ export function createCommands(ctx, { pauser, journal }) {
   async function save(slot) {
     if (!await ctx.saveArchive(slot)) throw new CommandError('保存失败，请检查浏览器的存储空间');
     return { slot };
+  }
+
+  async function requireSnapshot(id) {
+    const snapshot = await ctx.snapshotStore.get(id);
+    if (!snapshot) throw new CommandError('没有这份快照');
+    return snapshot;
+  }
+
+  async function removeOldAutoSnapshots() {
+    const autos = (await ctx.snapshotStore.list()).filter(({ isAuto }) => isAuto).sort((a, b) => b.id - a.id);
+    for (const { id } of autos.slice(MAX_AUTO_SNAPSHOTS)) await ctx.snapshotStore.remove(id);
   }
 
   // 黑屏后执行 change，无论成败都恢复画面，避免游戏停在黑屏
@@ -184,6 +199,46 @@ export function createCommands(ctx, { pauser, journal }) {
       ctx.setRolePos(state.mx, state.my, state.mhalf);
       ctx.redraw();
       return { slot, sceneId: state.sceneId };
+    } },
+
+    // ---- 快照 ----
+
+    takeSnapshot: { when: 'idle', async run({ name = '', isAuto = false }) {
+      const snapshot = { name, isAuto, time: Date.now(), buffer: ctx.createSave(), ...captureValues(state) };
+      const id = await ctx.snapshotStore.put(snapshot);
+      if (isAuto) await removeOldAutoSnapshots();
+      return { id, name };
+    } },
+
+    restoreSnapshot: { when: 'idle', async run({ id }) {
+      const { name, buffer } = await requireSnapshot(id);
+      ctx.restoreSave(buffer);
+      ctx.setRolePos(state.mx, state.my, state.mhalf);
+      ctx.redraw();
+      return { id, name, sceneId: state.sceneId };
+    } },
+
+    // 改名后的快照不再当作自动存的，不会被清理
+    renameSnapshot: { when: 'always', async run({ id, name }) {
+      await ctx.snapshotStore.put({ ...await requireSnapshot(id), name, isAuto: false });
+    } },
+    removeSnapshot: { when: 'always', run: ({ id }) => ctx.snapshotStore.remove(id) },
+
+    // ---- 盯住与断点，见 watches.js ----
+
+    setWatches: { when: 'always', run({ watches }) {
+      for (const { key, when, value } of watches) {
+        if (typeof key !== 'string' || !WATCH_CONDITIONS.includes(when)) throw new CommandError('盯住的条件有误');
+        if (when !== 'change' && !Number.isInteger(value)) throw new CommandError('请填写要比较的整数');
+      }
+      attention.watches = watches;
+    } },
+    setBreakpoints: { when: 'always', run({ breakpoints }) {
+      for (const { kind, id } of breakpoints) {
+        if (!BREAKPOINT_KINDS.includes(kind) || !Number.isInteger(id)) throw new CommandError('断点有误');
+        if (kind === 'script' && !state.scripts[id]) throw new CommandError(`没有编号为 #${id} 的指令`);
+      }
+      attention.breakpoints = breakpoints;
     } },
 
     // ---- 日志 ----

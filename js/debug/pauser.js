@@ -12,6 +12,7 @@ export function createPauser({ onChange, findBreakpoint = () => null }) {
   let release = null;      // 停住时放行用的函数
   let stoppedAt = null;    // 停在哪里：{ kind, info, reason }
   let waitingFor = null;   // 'any' 表示尽快停下，其余为单步时等待的事件；null 表示正常运行
+  let pauseReason = '';
 
   const isAuto = (kind, info) => kind === 'instruction' && info?.type === 'auto';
 
@@ -19,7 +20,7 @@ export function createPauser({ onChange, findBreakpoint = () => null }) {
     const breakpoint = findBreakpoint(kind, info);
     if (breakpoint) return breakpoint;
     if (isAuto(kind, info)) return null;
-    if (waitingFor === 'any') return '已暂停';
+    if (waitingFor === 'any') return pauseReason;
     return waitingFor === kind ? '单步' : null;
   }
 
@@ -47,8 +48,10 @@ export function createPauser({ onChange, findBreakpoint = () => null }) {
 
   return {
     gate,
-    pause() {
-      if (release) return;
+    // 尽快停下；已经停住或正要停下时，保留原来的原因
+    pause(reason = '已暂停') {
+      if (release || waitingFor === 'any') return;
+      pauseReason = reason;
       waitingFor = 'any';
       onChange();
     },

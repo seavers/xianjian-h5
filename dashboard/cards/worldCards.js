@@ -4,7 +4,7 @@ import { describeNpc, describeScene, formatTile } from '../../js/data/world.js';
 import { describePurpose, listEntrances, listExits } from '../../js/data/xref.js';
 import { loadMgo, loadMgoCount } from '../../js/resources/pal.js';
 import { React, html } from '../ui/react.js';
-import { Ref, useLinks, useStatic } from '../ui/links.js';
+import { Ref, Value, useLinks, useStatic } from '../ui/links.js';
 import { Facts, Section, Sprite, Tag } from '../ui/widgets.js';
 import { AnyRef, CardHead, NpcRef, ObjectRef, SceneRef, ScriptRef } from './parts.js';
 import { References, ShortList } from './references.js';
@@ -36,7 +36,7 @@ export function NpcCard({ id }) {
     <${CardHead} kind="物件" id=${id} name=${purpose.speaker || getNpcKind(npc)}
       picture=${npc.mgoId > 0 && html`<${Sprite} width=${88} height=${88} imageKey=${`${npc.mgoId}-${npc.frame}`} image=${() => loadMgo(npc.mgoId, npc.frame)} />`}>
       <div class="row">
-        <${Tag} tone=${npc.isVisible ? 'good' : undefined}>${npc.nouse !== 0 ? `消失中，还剩 ${Math.abs(npc.nouse)} 帧` : getObjectStateName(npc.state)}</${Tag}>
+        <${Tag} tone=${npc.isVisible ? 'good' : undefined}>${npc.nouse !== 0 ? `消失中，还剩 ${Math.abs(npc.nouse)} 帧` : html`<${Value} k=${`npc ${id} state`}>${getObjectStateName(npc.state)}</${Value}>`}</${Tag}>
         ${npc.trigScr > 0 && html`<${Tag}>${getTriggerModeName(npc.trigMode)}</${Tag}>`}
       </div>
       ${purpose.speaker && html`<p class="dim">${getNpcKind(npc)}，称呼取自它的对白</p>`}
@@ -45,7 +45,7 @@ export function NpcCard({ id }) {
       <${Facts} items=${[
         ['所在场景', npc.sceneId > 0 && html`<${SceneRef} id=${npc.sceneId} />`],
         ['格子', formatTile(npc.tile)], ['地图像素坐标', `${npc.x}, ${npc.y}`], ['图层', npc.layer > 0x7FFF ? npc.layer - 0x10000 : npc.layer],
-        ['触发脚本', npc.trigScr > 0 ? html`<${ScriptRef} id=${npc.trigScr} />` : '无'],
+        ['触发脚本', html`${npc.trigScr > 0 && html`<${ScriptRef} id=${npc.trigScr} /> `}<${Value} k=${`npc ${id} trigScr`}>${npc.trigScr > 0 ? html`<span class="dim">入口</span>` : '无'}</${Value}>`],
         ['自动脚本', npc.autoScr > 0 ? html`<${ScriptRef} id=${npc.autoScr} />` : '无'],
         ['朝向', npc.frameWalkCount > 0 && DIRECTIONS[npc.dir]],
         ['造型', npc.mgoId > 0 && `mgo.mkf #${npc.mgoId}，第 ${npc.frame} / ${loadMgoCount(npc.mgoId)} 帧`]

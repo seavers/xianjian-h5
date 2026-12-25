@@ -6,9 +6,10 @@ import { loadSpriteFrame } from '../../../js/battle/battleData.js';
 import { loadBall, loadRgm } from '../../../js/resources/pal.js';
 import { getEnemyStats } from '../../../js/rules/battleRules.js';
 import { React, html } from '../../ui/react.js';
-import { Conditions, Meter } from '../../cards/parts.js';
-import { Ref } from '../../ui/links.js';
+import { Conditions, Meter, RoleMeters, STAT_KEYS } from '../../cards/parts.js';
+import { Ref, Value } from '../../ui/links.js';
 import { Facts, Section, Sprite, Tag } from '../../ui/widgets.js';
+import { describeAction } from '../describeAction.js';
 import { isSelected, openObject, useStudio } from '../store.js';
 import { useGame } from '../useGame.js';
 import { DamageEstimates } from './estimates.js';
@@ -18,22 +19,6 @@ const { useMemo } = React;
 // ---- 战斗 ----
 
 const MENU_STATES = { main: '选择指令', magic: '选择仙术', more: '更多指令', more_item: '选择物品', target: '选择攻击目标', coop_target: '选择合击目标' };
-
-function describeAction(action, names) {
-  if (!action) return null;
-  const target = names[action.target];
-  const suffix = target ? ` → ${target}` : '';
-  switch (action.type) {
-    case 'attack': return `攻击${suffix}`;
-    case 'magic': return `${getObjectName(action.magicId)}`;
-    case 'coop': return '合击';
-    case 'useItem': return `使用${getObjectName(action.itemId)}`;
-    case 'throwItem': return `投掷${getObjectName(action.itemId)}${suffix}`;
-    case 'defend': return '防御';
-    case 'flee': return '逃跑';
-    default: return '不行动';
-  }
-}
 
 const toStatuses = (status) => Object.entries(status ?? {}).filter(([, rounds]) => rounds > 0).map(([id, rounds]) => ({ id: Number(id), rounds }));
 
@@ -71,6 +56,7 @@ function readBattle(state, live) {
 }
 
 function Fighter({ fighter, getSprite }) {
+  const prefix = fighter.kind === 'role' ? `role ${fighter.id}` : `enemy ${fighter.slot + 1} ${fighter.id}`; // 数值的键，见 js/debug/values.js
   const { kind, id, name, level, hp, maxHp, mp, maxMp, stats, statuses, poisons, action, steal, isActive } = fighter;
   return html`
     <div class=${`fighter ${isActive ? 'is-on' : ''} ${hp <= 0 ? 'is-down' : ''}`}>
@@ -78,8 +64,8 @@ function Fighter({ fighter, getSprite }) {
         <${Sprite} width=${56} imageKey=${`${fighter.sprite}-${fighter.frame}`} image=${() => getSprite(fighter)} />
         <div class="grow stack" style=${{ gap: '3px' }}>
           <div class="row-tight"><${Ref} kind=${kind} id=${id}>${name}</${Ref}>${level && html`<span class="dim">${level} 级</span>`}${action && html`<${Tag} tone="gold">${action}</${Tag}>`}</div>
-          <${Meter} label="体力" value=${hp} max=${maxHp} />
-          ${maxMp !== undefined && html`<${Meter} label="真气" value=${mp} max=${maxMp} tone="mana" />`}
+          <${Meter} label="体力" value=${hp} max=${maxHp} k=${`${prefix} hp`} />
+          ${maxMp !== undefined && html`<${Meter} label="真气" value=${mp} max=${maxMp} tone="mana" k=${`${prefix} mp`} />`}
         </div>
       </div>
       <div class="stats" style=${{ marginTop: '6px' }}>${stats.map(([label, value]) => html`<span key=${label} class="row-tight"><span class="dim">${label}</span>${value}</span>`)}</div>
@@ -131,13 +117,11 @@ function RoleSummary({ index }) {
         <${Sprite} width=${56} height=${64} imageKey=${role.avatar} image=${() => loadRgm(role.avatar)} />
         <div class="grow stack" style=${{ gap: '3px' }}>
           <div class="row-tight"><${Ref} kind="role" id=${index}>${role.name}</${Ref}><span class="dim">${role.level} 级</span></div>
-          <${Meter} label="体力" value=${role.hp} max=${role.maxHp} />
-          <${Meter} label="真气" value=${role.mp} max=${role.maxMp} tone="mana" />
-          ${role.nextExp && html`<${Meter} label="经验" value=${role.exp} max=${role.nextExp} tone="exp" />`}
+          <${RoleMeters} role=${role} index=${index} />
         </div>
       </div>
       <div class="stats" style=${{ marginTop: '6px' }}>
-        ${role.stats.filter(({ statId }) => MAIN_STATS.includes(statId)).map(({ statId, total }) => html`<span key=${statId} class="row-tight"><span class="dim">${getStatName(statId)}</span>${total}</span>`)}
+        ${role.stats.filter(({ statId }) => MAIN_STATS.includes(statId)).map(({ statId, total }) => html`<span key=${statId} class="row-tight"><span class="dim">${getStatName(statId)}</span><${Value} k=${`role ${index} ${STAT_KEYS[statId]}`}>${total}</${Value}></span>`)}
       </div>
       <div style=${{ marginTop: '6px' }}><${Conditions} statuses=${role.statuses} poisons=${role.poisons} /></div>
     </div>
@@ -157,7 +141,7 @@ function Party() {
 function Bag() {
   const { items, money } = useGame((state) => ({ items: describeBag(), money: state.money }));
   return html`
-    <${Section} title="行囊" count=${`${items.length} 种`} actions=${html`<span class="gold">${money} 文钱</span>`}>
+    <${Section} title="行囊" count=${`${items.length} 种`} actions=${html`<span class="gold"><${Value} k="money">${money} 文钱</${Value}></span>`}>
       <div class="bag">
         ${items.map(({ id, name, count, imageId }) => html`
           <button key=${id} type="button" class=${`bag-item ${isSelected('item', id) ? 'is-on' : ''}`} onClick=${(ev) => { ev.currentTarget.blur(); openObject('item', id); }}>

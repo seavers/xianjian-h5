@@ -9,7 +9,8 @@ import { consumeItem } from '../engine/inventory.js';
 import { onProbe, setGate } from '../engine/probe.js';
 import { Script } from '../engine/script.js';
 import { state } from '../engine/state.js';
-import { listSaveSlots, loadArchive, saveArchive } from '../esc/archive.js';
+import { listSaveSlots, loadArchive, restoreSave, saveArchive } from '../esc/archive.js';
+import { createSaveData } from '../esc/saveData.js';
 import { file_caches } from '../resources/loader.js';
 import { caches } from '../resources/pal.js';
 import { getEquipPart } from '../rules/roleStats.js';
@@ -18,10 +19,13 @@ import { fadeIn, fadeOut } from '../ui/fade.js';
 import { timing } from '../utils/timer.js';
 import { createGame } from './createGame.js';
 import { findLanding, findLandingBeside, inspectTile } from './landing.js';
+import { createBrowserStore } from './snapshots.js';
 
 export { CommandError } from './errors.js';
 export { SPEEDS } from './commands.js';
 export { findSceneEntries, inspectTile } from './landing.js';
+export { describeKey, formatChange, formatValue, isStoryKey } from './values.js';
+export { ANY_ID, describeChange } from './watches.js';
 
 const FIRST_PART_COMMAND = 0x0B; // 穿戴指令里部位从 0x0B 起编号
 
@@ -61,7 +65,8 @@ export const game = createGame({
   onProbe,
   setGate,
   timing,
-  isScriptRunning: () => Script.isExec(),
+  // 已经排队的脚本与场景切换下一帧就会执行，也算在内
+  isScriptRunning: () => Script.isExec() || Script.nextThreads.length > 0 || state.nextSceneId !== -1,
   startItemScript: (itemId) => Script.startItemScript(itemId),
   useItemOn,
   getEquipPart: (itemId) => getEquipPart(itemId, state),
@@ -76,6 +81,9 @@ export const game = createGame({
   listSaveSlots,
   saveArchive,
   loadArchive,
+  createSave: () => createSaveData().slice(0),
+  restoreSave,
+  snapshotStore: createBrowserStore(),
   builtInSaves: 5, // 服务器上自带 1～5 号存档
   findLanding,
   findLandingBeside,

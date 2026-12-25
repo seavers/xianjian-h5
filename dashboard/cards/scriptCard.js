@@ -4,7 +4,7 @@ import { listScript } from '../../js/data/scriptFlow.js';
 import { getIncomingJumps, getOwners, getSceneOfOwner, getUsers } from '../../js/data/xref.js';
 import { state } from '../../js/engine/state.js';
 import { React, html } from '../ui/react.js';
-import { useStatic } from '../ui/links.js';
+import { useLinks, useStatic } from '../ui/links.js';
 import { Button, Section } from '../ui/widgets.js';
 import { AnyRef, CardHead, InstructionLine, SceneRef, ScriptRef } from './parts.js';
 import { Owners, ShortList } from './references.js';
@@ -15,9 +15,12 @@ const CODE = { endAndAdvance: 0x01, talk: 0xFFFF };
 
 function ScriptLine({ id, isStart }) {
   const { code } = state.scripts[id];
+  const breakpoints = useLinks().useBreakpoints();
+  const isBreakpoint = breakpoints?.has('script', id);
   const hasIncoming = useStatic(() => getIncomingJumps(id).length > 0, [id]);
   return html`
     <div class=${`script-line ${isStart ? 'is-on' : ''} ${code === CODE.talk ? 'is-talk' : ''}`}>
+      ${breakpoints && html`<button type="button" class=${`breakpoint ${isBreakpoint ? 'is-on' : ''}`} title=${isBreakpoint ? '去掉断点' : '执行到这里时停下'} onClick=${(ev) => { ev.currentTarget.blur(); breakpoints.toggle('script', id); }}></button>`}
       <span class="log-id"><${ScriptRef} id=${id} /></span>
       <span class="script-mark" title=${hasIncoming ? '有别的指令跳到这里' : ''}>${hasIncoming && '↳'}</span>
       <span class="grow"><${InstructionLine} id=${id} /></span>

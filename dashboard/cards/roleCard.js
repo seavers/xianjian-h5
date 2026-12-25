@@ -6,9 +6,9 @@ import { loadMgo, loadMgoCount, loadRgm } from '../../js/resources/pal.js';
 import { FramePlayer } from '../ui/framePlayer.js';
 import { openSpritePack } from '../ui/spritePack.js';
 import { React, html } from '../ui/react.js';
-import { Ref, useLinks } from '../ui/links.js';
+import { Ref, Value, useLinks } from '../ui/links.js';
 import { Facts, Section, Sprite, Tag } from '../ui/widgets.js';
-import { CardHead, Conditions, Meter, ObjectRef, ScriptRef, SoundButton, StatRow } from './parts.js';
+import { CardHead, Conditions, ObjectRef, RoleMeters, ScriptRef, SoundButton, StatRow } from './parts.js';
 import { References } from './references.js';
 
 const LOOK_CODES = [0x65, 0x75]; // 换造型、设定队伍的指令上百条，看不出什么
@@ -23,16 +23,14 @@ export function RoleCard({ id }) {
   const emptyResistances = role.stats.filter(isEmpty);
   return html`
     <${CardHead} kind="角色" id=${id} name=${role.name} picture=${html`<${Sprite} width=${88} height=${104} imageKey=${role.avatar} image=${() => loadRgm(role.avatar)} />`}>
-      <div class="row"><${Tag} tone="gold">${role.level} 级</${Tag}><${Tag}>${role.isInParty ? '在队伍里' : '不在队伍里'}</${Tag}></div>
+      <div class="row"><${Tag} tone="gold"><${Value} k=${`role ${id} level`}>${role.level} 级</${Value}></${Tag}><${Tag}>${role.isInParty ? '在队伍里' : '不在队伍里'}</${Tag}></div>
       <div class="stack" style=${{ marginTop: '8px', gap: '3px' }}>
-        <${Meter} label="体力" value=${role.hp} max=${role.maxHp} />
-        <${Meter} label="真气" value=${role.mp} max=${role.maxMp} tone="mana" />
-        ${role.nextExp > 0 && html`<${Meter} label="经验" value=${role.exp} max=${role.nextExp} tone="exp" />`}
+        <${RoleMeters} role=${role} index=${id} />
       </div>
     </${CardHead}>
     ${(role.statuses.length > 0 || role.poisons.length > 0) && html`<${Conditions} statuses=${role.statuses} poisons=${role.poisons} />`}
     <${Section} title="属性与来源">
-      <table class="table"><tbody>${shownStats.map((stat) => html`<${StatRow} key=${stat.statId} stat=${stat} />`)}</tbody></table>
+      <table class="table"><tbody>${shownStats.map((stat) => html`<${StatRow} key=${stat.statId} stat=${stat} roleIndex=${id} />`)}</tbody></table>
       ${emptyResistances.length > 0 && html`<p class="dim">没有抗性：${emptyResistances.map(({ statId }) => getStatName(statId)).join('、')}</p>`}
     </${Section}>
     <${Section} title="装备">

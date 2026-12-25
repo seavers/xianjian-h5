@@ -2,14 +2,26 @@
 import { getXrefVersion, onXrefReset } from '../../js/data/xref.js';
 import { React, html } from './react.js';
 
-// open(kind, id) 打开对象；useData(read, deps) 取数据，开发页里会随游戏变化刷新
-export const LinkContext = React.createContext({ open: (_kind, _id) => {}, useData: (read, _deps) => read(), formatScene: (id) => `场景 #${id}` });
+// open(kind, id)      打开对象
+// useData(read, deps) 取数据，开发页里会随游戏变化刷新
+// Value               包住一个数值，k 为它的键；开发页里点了可以盯住，资料库里只显示
+// useBreakpoints      断点的读取与开关；资料库里没有断点，返回 null
+const PlainValue = ({ k: _key, children }) => children;
+export const DEFAULT_LINKS = {
+  open: (_kind, _id) => {}, useData: (read, _deps) => read(), formatScene: (id) => `场景 #${id}`, Value: PlainValue, useBreakpoints: () => null
+};
+export const LinkContext = React.createContext(DEFAULT_LINKS);
 
 export const useLinks = () => React.useContext(LinkContext);
 
 // 取反向引用等由静态数据算出的内容：只在对象变化或数据表被修改后重算
 export function useStatic(read, deps) {
   return React.useMemo(read, [...deps, React.useSyncExternalStore(onXrefReset, getXrefVersion)]);
+}
+
+export function Value({ k, children }) {
+  const { Value: View } = useLinks();
+  return html`<${View} k=${k}>${children}</${View}>`;
 }
 
 export function Ref({ kind, id, title, children }) {

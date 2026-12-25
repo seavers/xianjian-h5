@@ -7,7 +7,7 @@ import { ObjectPage } from './library/objectPage.js';
 import { PositionPage, SpritePage } from './library/spritePages.js';
 import { OBJECT_PAGES, emptyVisit, formatRoute, parseRoute, visit } from './libraryRoute.js';
 import { formatScene, usePlaces } from './places.js';
-import { LinkContext } from './ui/links.js';
+import { DEFAULT_LINKS, LinkContext } from './ui/links.js';
 import { React, ReactDOM, html } from './ui/react.js';
 import { SearchBox, searchEntries } from './ui/searchBox.js';
 import { FLASH_FILE } from './ui/spritePack.js';
@@ -38,7 +38,7 @@ const go = (section, tab, id) => { location.hash = formatRoute(section, tab, id)
 const openHash = (visited, hash) => visit(visited, parseRoute(hash));
 
 // 卡片里的链接跳到对应的页面；这里的数据不会变，取一次即可
-const links = { open: (kind, id) => go(...OBJECT_PAGES[kind], id), useData: (read, deps) => useMemo(read, deps), formatScene };
+const links = { ...DEFAULT_LINKS, open: (kind, id) => go(...OBJECT_PAGES[kind], id), useData: (read, deps) => useMemo(read, deps), formatScene };
 
 const search = (text) => searchEntries(text, links.open);
 
