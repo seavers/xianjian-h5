@@ -97,26 +97,11 @@ export const state = {
   screenWave: 0,
   waveProgression: 0,
 
-  // 变速齿轮帧数控制（原本为 core-timer.js 中的 frameCount）
-  frameCount: 6,
-
   // 全局逻辑帧计数器，用于部分周期性逻辑（如驱魔香状态下怪兽每两帧原地旋转一次）
   dwFrameNum: 0,
 
   // 标志当前是否处于敌方行动回合（用来支撑 0x68 jumpIfEnemyTurn 指令判定）
   fEnemyMoving: false,
-
-  // 并行脚本执行历史（用于右侧监控流）
-  scriptLogs: [],
-
-  // 当前被高亮追踪的 NPC ID
-  highlightNpcId: null,
-
-  // 查看多个模式下的多选 NPC ID 列表
-  selectedNpcIds: [],
-
-  // 脚本日志查看模式：'single' (查看单个) 或 'multiple' (查看多个)
-  scriptLogMode: 'single',
 
   // 主角移动历史轨迹，用于跟随者平滑跟随
   roleHistory: [],

@@ -7,7 +7,7 @@
 | 页面 | 用途 |
 |------|------|
 | [play.html](https://seavers.github.io/xianjian-h5/play.html) | 只有游戏，给玩家；首页会直接转到这里 |
-| [studio.html](https://seavers.github.io/xianjian-h5/studio.html) | 游戏加调试面板，给开发：实时状态、单步、传送、改属性 |
+| [studio.html](https://seavers.github.io/xianjian-h5/studio.html) | 研究工作台：一边玩，一边查看、追踪、修改和试验游戏内部的数据 |
 | [library.html](https://seavers.github.io/xianjian-h5/library.html) | 资料库：角色、物品、敌人、脚本、图片、音乐等，不启动游戏 |
 
 ---
@@ -42,7 +42,7 @@
 xianjian-h5/
 ├── index.html              # 首页，转到 play.html；带 debug 参数时转到 studio.html
 ├── play.html               # 🎮 游玩页（入口 js/play.js）
-├── studio.html             # 🛠️ 开发页（入口 dashboard/studio.js）
+├── studio.html             # 🛠️ 研究工作台（入口 dashboard/studio.js）
 ├── library.html            # 📚 资料库（入口 dashboard/library.js）
 ├── css/                    # 三个页面的共用样式、画面样式与游玩页样式
 ├── pal/                    # 仙剑 DOS 原版资源文件（MKF / FON / DAT 等）
@@ -51,7 +51,12 @@ xianjian-h5/
 │   ├── play.js             # play.html 的入口
 │   ├── data/
 │   │   ├── gameTables.js    #    解析原版数据表，游戏与资料库共用
-│   │   └── gameData/        #    物品、角色、指令的说明文字
+│   │   ├── words.js         #    原版文字：名称、说明、对白
+│   │   ├── labels.js        #    编号的中文叫法（部位、属性、状态、触发方式等）
+│   │   ├── objects.js       #    物品、仙术、敌人、毒的资料
+│   │   ├── world.js         #    场景、物件、角色的资料与坐标换算
+│   │   ├── stores.js        #    商店货物表
+│   │   └── gameData/        #    指令的说明文字
 │   ├── engine/             # 🎯 游戏引擎核心
 │   │   ├── state.js        #    全局状态管理（角色、场景、地图坐标等）
 │   │   ├── script.js       #    脚本执行引擎（线程调度、主循环驱动、场景切换），不依赖界面
@@ -63,6 +68,7 @@ xianjian-h5/
 │   │   ├── anim.js          #    NPC / 角色精灵动画管理
 │   │   ├── rng.js           #    RNG 过场动画播放器
 │   │   ├── role.js          #    角色属性存取封装
+│   │   ├── probe.js         #    探针：向外报告正在发生什么，并允许把流程拦下
 │   │   └── thread.js        #    脚本线程数据结构
 │   ├── battle/             # ⚔️ 战斗系统
 │   │   ├── battle.js        #    战斗流程：选指令、轮流行动、让结果生效
@@ -92,21 +98,24 @@ xianjian-h5/
 │   │   └── colors.js        #    调色板颜色常量
 │   ├── esc/                # 📋 ESC 系统菜单
 │   │   ├── esc.js           #    ESC 主菜单（状态、道具、装备、存档等）
-│   │   └── archive.js       #    存档读写（序列化 / 反序列化全部游戏状态）
+│   │   ├── saveData.js      #    存档格式（按原版布局转换，不碰存储）
+│   │   └── archive.js       #    存档读写（服务器自带的与本机保存的）
 │   ├── resources/          # 📦 资源管理
 │   │   ├── loader.js        #    MKF 文件加载器（同步 XHR + ArrayBuffer）
 │   │   ├── pal.js           #    图片 / 字体 / 地图 / 精灵资源解包与缓存
 │   │   ├── music.js         #    OPL 合成 RIX 背景音乐播放（Web Audio API）
 │   │   └── sound.js         #    VOC / WAV 音效播放
-│   ├── debug/              # 🔌 调试接口（功能区与游戏通信的唯一入口，迁移中）
+│   ├── debug/              # 🔌 调试接口（功能区与运行中的游戏通信的唯一入口）
 │   │   ├── index.js         #    对外导出 game，接上真实引擎
-│   │   ├── createGame.js    #    read / run 与各调试命令，统一校验参数和时机
+│   │   ├── createGame.js    #    read / run / on，统一检查时机并通知变化
+│   │   ├── commands.js      #    全部调试命令（传送、获得、存读档、变速等）
+│   │   ├── pauser.js        #    暂停、单步
+│   │   ├── journal.js       #    日志：剧情指令、战斗、场景与命令
 │   │   └── landing.js       #    传送落点计算
 │   ├── utils/              # 🔧 工具库
 │   │   ├── deyj.js          #    YJ_1 解压缩算法实现
 │   │   ├── view.js          #    字节流读取工具（ByteArray / DataView）
 │   │   ├── canvas.js        #    Canvas 辅助函数
-│   │   ├── hex.js           #    十六进制格式化
 │   │   ├── t2s.js           #    繁简中文转换
 │   │   ├── dbopl.js         #    OPL3 芯片模拟器（DosBox 移植）
 │   │   ├── rixplayer.js     #    RIX 音乐格式播放器
@@ -117,22 +126,24 @@ xianjian-h5/
 │       ├── react.production.min.js
 │       ├── react-dom.production.min.js
 │       └── htm.umd.js
-└── dashboard/              # 🛠️ 功能区（开发页的调试面板与资料库）
+└── dashboard/              # 🛠️ 功能区（研究工作台与资料库）
     ├── studio.js            #    studio.html 的入口
-    ├── dashboardRuntime.js  #    实时控制台（角色状态、背包、场景监控）
-    ├── sceneTools.js        #    场景调试工具
-    ├── scriptLogPanel.js    #    脚本执行日志面板
-    ├── stepDebugger.js      #    脚本单步调试器
-    ├── mapModal.js          #    地图跳转弹窗
-    ├── debugActions.js      #    调试快捷操作
+    ├── studio/              #    研究工作台
+    │   ├── shell.js         #      组装顶栏、工作区、检查器
+    │   ├── store.js         #      界面自己的状态（工作区、选中对象、选项）
+    │   ├── useGame.js       #      组件读取游戏数据、执行命令
+    │   ├── topbar.js        #      当前状态、暂停与单步、变速、存档、性能
+    │   ├── timeline.js      #      时间线
+    │   ├── inspector.js     #      检查器：选中对象的卡片与操作
+    │   ├── overlay.js       #      画面上的标记，点选物件
+    │   └── workspaces/      #      五个工作区：现场、队伍战斗、剧情、地图、实验
     ├── library.js           #    library.html 的入口
+    ├── library/             #    资料库页面：列表加卡片、成长表、战斗贴图
     ├── libraryRoute.js      #    资料库网址规则（#分区/栏目/编号）
-    ├── battleDataUI.js      #    战斗资料（敌人、法术、阵型数据）
     ├── imageExplorer.js     #    图片与音乐（MKF 全量解包展示）
-    └── gameData/            #    游戏资料
-        ├── components.js    #    各资料页组件（角色、道具、NPC、场景、脚本等）
-        ├── helpers.js       #    数据查询辅助函数
-        └── ui-helper.js     #    React 与画布辅助函数
+    ├── cards/               #    各种对象的卡片，检查器与资料库共用
+    ├── places.js            #    地点书签（场景的名字与落点）
+    └── ui/                  #    通用小组件、对象链接、贴图播放
 ```
 
 ---
@@ -178,7 +189,7 @@ python3 -m http.server 8080
 npx serve .
 ```
 
-3. 在浏览器中打开 `http://localhost:8080`（游玩），或 `/studio.html`（开发）、`/library.html`（资料库）
+3. 在浏览器中打开 `http://localhost:8080`（游玩），或 `/studio.html`（研究工作台）、`/library.html`（资料库）
 
 ### 资料库网址
 
@@ -186,12 +197,12 @@ npx serve .
 
 ```
 http://localhost:8080/library.html#game/npc/12
-http://localhost:8080/library.html#battle/enemy/3
+http://localhost:8080/library.html#battle/enemy/399
 ```
 
 ### Debug 模式
 
-在开发页的 URL 后添加 `?debug=1` 参数可直接加载存档 1 进入游戏，跳过开场动画：
+在研究工作台的 URL 后添加 `?debug=1` 参数可直接加载存档 1 进入游戏，跳过开场动画：
 
 ```
 http://localhost:8080/studio.html?debug=1
@@ -208,7 +219,7 @@ npm install      # 仅首次，安装类型检查工具
 npm run check    # 结构检查 + 类型检查 + 测试
 ```
 
-- `check:modules`：引用的文件是否存在、`js/` 是否反向依赖 `dashboard/`、有无循环引用、规则与脚本指令是否依赖了界面、战斗的计算与画面是否越界、游玩页是否混入功能区、资料库是否加载了游戏本体、各页面读取的 DOM id 是否定义过。
+- `check:modules`：引用的文件是否存在、`js/` 是否反向依赖 `dashboard/`、有无循环引用、规则与脚本指令是否依赖了界面、战斗的计算与画面是否越界、游玩页是否混入功能区、功能区是否绕过调试接口直接操作游戏、资料库是否加载了游戏本体、各页面读取的 DOM id 是否定义过。
 - `check:types`：语法、未定义变量、模块与导出是否存在，以及新增的类型错误。
 - `test`：存档读写、战斗规则、调试接口、资料库网址等测试。标为 `todo` 的是已知缺陷，会显示 ✖ 但不算失败。
 

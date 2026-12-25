@@ -58,7 +58,8 @@ export function findSceneEntries(scripts, sceneId) {
 }
 
 // 按像素距离找最近的可站立格，整张地图都不能站时返回 null
-function findNearestStandable(mapId, from) {
+// 至少离开 minDistance（横向距离加两倍纵向距离，与碰触范围同一种算法）
+function findNearestStandable(mapId, from, minDistance = 0) {
   const toPixel = ({ x, y, half }) => [x * 32 + half * 16, y * 16 + half * 8];
   const [fromX, fromY] = toPixel(from);
   let best = null;
@@ -69,6 +70,7 @@ function findNearestStandable(mapId, from) {
       for (const half of [0, 1]) {
         const [px, py] = toPixel({ x, y, half });
         const distance = Math.hypot(px - fromX, py - fromY);
+        if (Math.abs(px - fromX) + Math.abs(py - fromY) * 2 < minDistance) continue;
         if (distance < bestDistance && inspectTile(mapId, { x, y, half }) === 'ok') {
           best = { x, y, half };
           bestDistance = distance;
@@ -77,6 +79,16 @@ function findNearestStandable(mapId, from) {
     }
   }
   return best;
+}
+
+// 物件旁边能站立的最近位置，以及从那里看过去的朝向
+export function findLandingBeside(mapId, target, minDistance) {
+  const landing = findNearestStandable(mapId, target, minDistance);
+  if (!landing) return null;
+  const dx = (target.x - landing.x) * 32 + (target.half - landing.half) * 16;
+  const dy = (target.y - landing.y) * 16 + (target.half - landing.half) * 8;
+  const dir = dx > 0 ? (dy > 0 ? 3 : 2) : (dy > 0 ? 0 : 1);
+  return { ...landing, dir };
 }
 
 // 选定落点：优先用指定坐标，其次用原版入口，都不能站时取最近的可站立格

@@ -1,7 +1,9 @@
 import * as Battle from '../battle/battle.js';
+import { emit } from '../engine/probe.js';
 import { state } from '../engine/state.js';
 import { Script } from '../engine/script.js';
 import { refreshRoleFrame, startEventTrig } from '../engine/actor.js';
+import { getSearchPoints, getSearchReach } from '../engine/walk.js';
 import { update } from './draw.js';
 import { heldDirection } from './heldDirection.js';
 import { ESC } from '../esc/esc.js';
@@ -47,9 +49,13 @@ const DIRECTIONS = ['up', 'down', 'left', 'right'];
 // 玩家此刻能否控制主角行走
 const canControlParty = () => state.uiMode === 'operate' && state.currentMode === 'game' && !state.isPaused && !Script.isExec();
 
+// 正在页面的输入框里打字，按键与游戏无关
+const isTyping = (ev) => /** @type {Element} */ (ev.target).closest?.('input, textarea, select') != null;
+
 // 按当前交互状态，把键盘按键交给对应的模块
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (ev) => {
+    if (isTyping(ev)) return;
     const input = convertKeyToInput(ev.keyCode);
     if (!input) return;
 
@@ -58,6 +64,9 @@ if (typeof document !== 'undefined') {
     if (isDirection && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
       heldDirection.press(input, !ev.repeat && canControlParty());
     }
+
+    // 按键的效果当场就会发生，例如在商店里买下东西；处理完再报告
+    queueMicrotask(() => emit('input', { input }));
 
     if (state.uiMode === 'operate' && state.currentMode === 'game') {
       if (isDirection) {
@@ -208,22 +217,8 @@ export function onBlank() {
   const x = state.mx * 32 + state.mhalf * 16;
   const y = state.my * 16 + state.mhalf * 8;
 
-  // 根据主角朝向计算搜索方向的偏移量
   const leader = state.party[0] || state.roles[0];
-  const dir = leader ? leader.dir : 0;
-  const xOffset = (dir === 2 || dir === 3) ? 16 : -16;
-  const yOffset = (dir === 0 || dir === 3) ? 8 : -8;
-
-  // 生成 13 个搜索检查点：位置 0 为主角脚下，位置 1-12 沿朝向展开为 4 排每排 3 个
-  const checkpoints = [{ x, y }];
-  let cx = x, cy = y;
-  for (let i = 0; i < 4; i++) {
-    checkpoints.push({ x: cx + xOffset, y: cy + yOffset });
-    checkpoints.push({ x: cx, y: cy + yOffset * 2 });
-    checkpoints.push({ x: cx + 2 * xOffset, y: cy });
-    cx += xOffset;
-    cy += yOffset;
-  }
+  const checkpoints = getSearchPoints(x, y, leader ? leader.dir : 0);
 
   // 遍历 13 个检查点，由近到远
   for (let i = 0; i < 13; i++) {
@@ -238,7 +233,7 @@ export function onBlank() {
       if (!o || o.state <= 0 || o.nouse !== 0) continue;
 
       // 只处理 Search 模式（trigMode 1-3），且检查点索引不超过该模式允许的范围
-      if (o.trigMode < 1 || o.trigMode > 3 || o.trigMode * 6 - 4 < i) continue;
+      if (o.trigMode < 1 || o.trigMode > 3 || getSearchReach(o.trigMode) < i) continue;
 
       // 将事件对象的像素坐标转换为瓦片坐标，精确匹配
       const eh = (o.x % 32) ? 1 : 0;
@@ -246,7 +241,6 @@ export function onBlank() {
       const ey = Math.floor(o.y / 16);
 
       if (dx === ex && dy === ey && dh === eh) {
-        const leader = state.party[0] || state.roles[0];
         if (leader) {
           adjustDirectionsForSearchTrigger(leader, o);
         }

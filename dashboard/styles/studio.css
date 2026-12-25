@@ -1,89 +1,94 @@
-/* studio.html：左侧游戏画面，右侧调试面板 */
+/* studio.html 的布局：顶栏；左侧画面与时间线，中间工作区，右侧检查器 */
+:root {
+  --left-width: 640px;
+  --right-width: 380px;
+}
+
 body {
-  width: 100vw;
-  display: grid;
-  transition: grid-template-columns 0.05s linear;
-}
-
-body.game-viewport-2x { grid-template-columns: 1fr minmax(0px, calc(100vw - 670px)); }
-body.game-viewport-3x { grid-template-columns: 1fr minmax(0px, calc(100vw - 990px)); }
-body.game-viewport-4x { grid-template-columns: 1fr minmax(0px, calc(100vw - 1310px)); }
-
-#game-section {
-  padding: 12px;
-  border-right: 1px solid var(--border-glass);
-}
-
-#viewport-control-bar {
-  width: 640px;
-  margin-bottom: 8px;
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+  background: var(--ui-bg);
+}
+
+#topbar {
+  display: flex;
   align-items: center;
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.04);
-  padding: 6px 12px;
-  border-radius: 4px;
-}
-
-.viewport-title {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  color: #ffd000;
-  text-shadow: 0 0 8px rgba(255, 208, 0, 0.15);
-}
-
-.scale-buttons {
-  display: flex;
-  gap: 4px;
-}
-
-.btn-scale {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.5);
-  padding: 3px 8px;
-  border-radius: 3px;
-  font-size: 9.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.btn-scale:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-}
-
-.btn-scale.active {
-  background: rgba(0, 255, 157, 0.1);
-  border-color: var(--glow-green);
-  color: var(--glow-green);
-  box-shadow: 0 0 8px rgba(0, 255, 157, 0.15);
-}
-
-#btn-sound-toggle {
-  margin-left: 8px;
-  color: var(--glow-yellow);
-}
-
-#btn-sound-toggle.is-muted {
-  color: rgba(255, 255, 255, 0.4);
-}
-
-#viewport-control-bar,
-#canvas-container {
-  transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1), height 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-#tips-bar {
-  margin-top: 10px;
   gap: 10px;
-  font-size: 10px;
-  color: rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.01);
-  padding: 4px 10px;
-  border-radius: 2px;
-  border: 1px solid rgba(255, 255, 255, 0.02);
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0 12px;
+  background: var(--ui-panel);
+  border-bottom: 1px solid var(--ui-line);
 }
+
+#studio {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--left-width) 6px minmax(0, 1fr) 6px var(--right-width);
+}
+
+.column { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--ui-panel); }
+.splitter { background: var(--ui-bg); cursor: col-resize; }
+.splitter:hover, .splitter.is-dragging { background: var(--ui-line); }
+
+/* 左栏 */
+#game-section { flex-shrink: 0; background: #000; }
+#overlay { z-index: 50; cursor: crosshair; }
+#stage-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 10px; border-bottom: 1px solid var(--ui-line); flex-shrink: 0; }
+#timeline { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* 中栏 */
+.workspace-tabs { display: flex; flex-shrink: 0; align-items: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--ui-line); }
+.workspace-tab { padding: 9px 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ui-dim); cursor: pointer; white-space: nowrap; }
+.workspace-tab:hover { color: var(--ui-text); }
+.workspace-tab.is-on { color: var(--ui-gold); border-bottom-color: var(--ui-gold); }
+.workspace-body { flex: 1; min-height: 0; overflow: auto; padding: 12px; }
+.workspace-body.is-fixed { overflow: hidden; display: flex; flex-direction: column; }
+
+/* 右栏 */
+.inspector-body { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
+.panel-head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 10px; border-bottom: 1px solid var(--ui-line); flex-shrink: 0; }
+.panel-head h2 { font-size: 13px; font-weight: 600; }
+
+/* 顶栏的弹出面板 */
+.popover-anchor { position: relative; }
+.popover { position: absolute; top: calc(100% + 6px); right: 0; z-index: 200; min-width: 260px; padding: 12px; background: var(--ui-raised); border: 1px solid #3b4656; border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
+
+/* 指令列表 */
+.log { flex: 1; min-height: 0; overflow: auto; }
+.log-line { display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 2px 10px; }
+.log-line:hover { background: var(--ui-hover); }
+.log-line.is-current { background: var(--ui-gold-soft); }
+.log-line.is-on { box-shadow: inset 2px 0 var(--ui-gold); }
+.log-id { flex-shrink: 0; min-width: 52px; font-size: 12px; }
+.log-who { flex-shrink: 0; width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 角色与敌人 */
+.fighters { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.fighter { padding: 10px; background: var(--ui-raised); border: 1px solid var(--ui-line); border-radius: 8px; }
+.fighter.is-on { border-color: var(--ui-gold); }
+.fighter.is-down { opacity: 0.55; }
+.fighter-head { display: flex; gap: 10px; align-items: center; }
+.meter { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 8px; font-size: 12px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 2px 10px; }
+.stat { display: flex; justify-content: space-between; gap: 6px; padding: 0; background: none; border: 0; cursor: pointer; }
+.stat:hover { color: var(--ui-gold); }
+
+/* 行囊 */
+.bag { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px; }
+.bag-item { display: flex; align-items: center; gap: 6px; padding: 3px 6px; background: var(--ui-raised); border: 1px solid transparent; border-radius: var(--ui-radius); cursor: pointer; min-width: 0; text-align: left; }
+.bag-item:hover { background: var(--ui-hover); }
+.bag-item.is-on { border-color: var(--ui-gold); }
+.bag-item > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bag-item > .bag-count { margin-left: auto; color: var(--ui-dim); font-size: 12px; }
+
+/* 地图 */
+.map-view { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #000; border-radius: var(--ui-radius); cursor: crosshair; }
+.map-view canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; transform-origin: 0 0; }
+.map-hint { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; background: rgba(14, 17, 22, 0.85); border-radius: 4px; font-size: 12px; pointer-events: none; }
+
+/* 操作结果提示 */
+#toasts { position: fixed; left: 50%; bottom: 24px; z-index: 300; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
+.toast { padding: 7px 14px; background: var(--ui-hover); border: 1px solid #3b4656; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+.toast.is-bad { border-color: var(--ui-bad); }

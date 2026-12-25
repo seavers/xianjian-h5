@@ -1,8 +1,8 @@
 import { consumeItem } from './inventory.js';
+import { emit, passGate } from './probe.js';
 import { state } from './state.js';
 import { CIRCLE_SCRIPT, REPLACE_ENTRY, RESET_SCRIPT } from './scriptSignals.js';
 import { faceTouchedNpc, isTouching, walkParty } from './walk.js';
-import { Hex } from '../utils/hex.js';
 
 // 以画面左上角为准；下方多留 120 像素，避免高个子的怪物露出头来
 function isOutOfView({ x, y }) {
@@ -10,6 +10,8 @@ function isOutOfView({ x, y }) {
   const top = state.mapY - 112;
   return x < left || x > left + 320 || y < top || y > top + 320;
 }
+
+const toHex = (code) => code.toString(16).toUpperCase().padStart(2, '0');
 
 export const Script = {
 
@@ -51,7 +53,9 @@ export const Script = {
 
   // 1. 每 clock.tick 毫秒调用一次的游戏主循环入口
   async mainLoop() {
+    if (state.currentMode === 'game') await passGate('frame');
     await Script.tick();
+    emit('frame');
   },
 
   // 4. 规范化的逻辑帧嘀嗒（负责原本单次游戏循环中的全部逻辑更新与统一渲染）
@@ -89,10 +93,6 @@ export const Script = {
     // 驱魔香、十里香到时间后失效
     if (state.chasespeedChangeCycles > 0 && --state.chasespeedChangeCycles === 0) {
       state.chaseRange = 1;
-    }
-
-    if(window.onSceneUpdate) {
-      window.onSceneUpdate();
     }
   },
 
@@ -198,6 +198,7 @@ export const Script = {
       return;
     }
 
+    const fromSceneId = state.sceneId;
     state.sceneId = targetSceneId;
     state.mapId = scene.mapId;
     state.startEventId = scene.startEventId;
@@ -212,6 +213,7 @@ export const Script = {
     // 同步启动场景脚本
     Script.startScene(scene);
     state.nextSceneId = -1;
+    emit('scene', { sceneId: targetSceneId, fromSceneId });
   },
 
   // 切换场景：脚本执行中只登记目标，由主循环切换；否则立即淡出、切换、淡入
@@ -272,14 +274,6 @@ export const Script = {
         Script.activeThread.scriptId = scriptEntry;
       }
 
-      // 2. 核心单步调试拦截点：若启用单步调试则通过 Promise 机制挂起主循环，并支持断点停止中断
-      if (window.STEP_DEBUG && window.onStepDebugPause) {
-        const action = await window.onStepDebugPause(Script.activeThread || { scriptId: scriptEntry, obj, type });
-        if (action === 'stop') {
-          break;
-        }
-      }
-
       // 2. 读取当前指令
       const script = state.scripts[scriptEntry];
       if (!script) {
@@ -290,55 +284,18 @@ export const Script = {
       const code = Script.commands[script.code];
       const desc = code ? code.desc : '未知指令';
 
-      // 生成当前对象的简短标识标签，角色→R1~R6，场景→#N，NPC→NXXX，物品→IXXX
-      let objTag = '';
-      if (obj) {
-        if (obj.type === 'role') {
-          objTag = `R${(obj.index || 0) + 1}`;
-        } else if (type === 'scene') {
-          objTag = `#${obj.sceneId || state.sceneId || '?'}`;
-        } else if (type === 'item') {
-          const itemIdx = state.items.indexOf(obj);
-          objTag = itemIdx >= 0 ? `I${itemIdx}` : '';
-        } else if (typeof obj.id === 'number') {
-          objTag = `N${obj.id}`;
-        }
-      }
-
-      // 记录到全局状态机中的 scriptLogs，供右侧 Dashboard 实时渲染
-      const logItem = {
-        npcId: obj ? obj.id : '无',
-        roleId: obj && typeof obj.mgoId === 'number' ? obj.mgoId : null,
-        type: type,
-        objTag: objTag,
-        scriptId: scriptEntry,
-        code: script.code,
-        hexCode: '0x' + Hex.toHex(script.code),
-        desc: desc,
-        param1: script.param1,
-        param2: script.param2,
-        param3: script.param3,
-        time: new Date().toLocaleTimeString(),
-        timestamp: Date.now()
-      };
-
-      state.scriptLogs.push(logItem);
-      if (state.scriptLogs.length > 40) {
-        state.scriptLogs.shift();
-      }
-
-      if (window.onScriptExecute) {
-        window.onScriptExecute(logItem);
-      }
+      const info = { scriptId: scriptEntry, script, desc, type, obj };
+      if (await passGate('instruction', info) === 'stop') return startScriptId; // 中断后入口不变，下次从头执行
+      emit('instruction', info);
 
       if (!code) {
-        console.warn(`[warn] [NPC ${obj?.id || '无'} scriptId:${scriptEntry}]: execute ${Hex.toHex(script.code)}`);
+        console.warn(`[warn] [NPC ${obj?.id || '无'} scriptId:${scriptEntry}]: execute ${toHex(script.code)}`);
         scriptEntry++; // 未知指令跳过
         continue;
       }
 
       const tab = type.charAt(0).toUpperCase();
-      console.log(`[info] [${tab} NPC:${obj?.id || '无'} IP:${scriptEntry}]: execute 0x${Hex.toHex(script.code)} - ${desc}`);
+      console.log(`[info] [${tab} NPC:${obj?.id || '无'} IP:${scriptEntry}]: execute 0x${toHex(script.code)} - ${desc}`);
 
       if (!code.func) {
         // 指令还没有支持，跳过 
@@ -347,6 +304,7 @@ export const Script = {
 
       let ret = -1;
       let result = await code.func.call(obj, script.param1, script.param2, script.param3, Script.createContext(type));
+      emit('instructionEnd', info);
       if (typeof result === 'object') {
         ret = result.nextScriptId;
         endFlag = result.endFlag;
@@ -373,9 +331,7 @@ export const Script = {
         scriptEntry = scriptEntry + 1;
       }
 
-      if(window.onSceneUpdate) {
-        window.onSceneUpdate();
-      }
+      emit('frame');
     }
 
     return scriptEntry;
@@ -396,42 +352,14 @@ export const Script = {
     const code = Script.commands[script.code];
     const desc = code ? code.desc : '未知指令';
 
-    // 生成 auto NPC 的对象标识标签
-    const objTag = obj && typeof obj.id === 'number' ? `N${obj.id}` : '';
-
-    // 记录到全局状态机中的 scriptLogs，供右侧 Dashboard 实时渲染
-    const logItem = {
-      npcId: obj ? obj.id : '无',
-      mgoId: obj && typeof obj.mgoId === 'number' ? obj.mgoId : null,
-      type: type,
-      objTag: objTag,
-      scriptId: scriptId,
-      code: script.code,
-      hexCode: '0x' + Hex.toHex(script.code),
-      desc: desc,
-      param1: script.param1,
-      param2: script.param2,
-      param3: script.param3,
-      time: new Date().toLocaleTimeString(),
-      timestamp: Date.now()
-    };
-
-    state.scriptLogs.push(logItem);
-    if (state.scriptLogs.length > 40) {
-      state.scriptLogs.shift();
-    }
-
-    if (window.onScriptExecute) {
-      window.onScriptExecute(logItem);
-    }
+    const info = { scriptId, script, desc, type, obj };
+    if (await passGate('instruction', info) === 'stop') return scriptId;
+    emit('instruction', info);
 
     if (!code) {
-      console.warn(`[warn] [NPC ${obj?.id || '无'} scriptId:${scriptId}]: execute ${Hex.toHex(script.code)}`);
+      console.warn(`[warn] [NPC ${obj?.id || '无'} scriptId:${scriptId}]: execute ${toHex(script.code)}`);
       return scriptId + 1;
     }
-
-    const tab = type.charAt(0).toUpperCase();
-    // console.log(`[info] [${tab} NPC:${obj?.id || '无'} IP:${scriptId}]: execute 0x${Hex.toHex(script.code)} - ${desc}`);
 
     let scriptEntry = scriptId;
     if (!code.func) {
@@ -441,6 +369,7 @@ export const Script = {
 
     let ret = -1;
     let result = await code.func.call(obj, script.param1, script.param2, script.param3, Script.createContext(type));
+    emit('instructionEnd', info);
     if (typeof result === 'object') {
       ret = result.nextScriptId;
     } else {

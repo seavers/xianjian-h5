@@ -1,6 +1,8 @@
-export const React = window.React;
-export const ReactDOM = window.ReactDOM;
-export const html = window.htm.bind(React.createElement);
+// React 与 htm 由页面用 <script> 引入，挂在 window 上
+const globals = /** @type {any} */ (window);
+export const React = globals.React;
+export const ReactDOM = globals.ReactDOM;
+export const html = globals.htm.bind(React.createElement);
 
 // 像素化等比缩放自适应绘制 Canvas 辅助函数
 export function drawPixelatedToCanvas(srcCanvas, destCanvas) {
@@ -19,9 +21,9 @@ export function drawPixelatedToCanvas(srcCanvas, destCanvas) {
     return;
   }
 
-  // 计算等比缩放因子，并向下取整以防半像素锯齿
+  // 放大时取整数倍，避免像素大小不一；放不下时按比例缩小
   const scale = Math.min(destCanvas.width / srcCanvas.width, destCanvas.height / srcCanvas.height);
-  const cleanScale = Math.max(0.5, Math.floor(scale));
+  const cleanScale = scale >= 1 ? Math.floor(scale) : scale;
   const dx = (destCanvas.width - srcCanvas.width * cleanScale) / 2;
   const dy = (destCanvas.height - srcCanvas.height * cleanScale) / 2;
 

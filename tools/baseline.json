@@ -1,33 +1,18 @@
 {
   "modules": {
-    "missingIds": [
-      "studio.html dashboard/debugActions.js#input-save-slot-id",
-      "studio.html dashboard/debugActions.js#label-speed-val"
-    ]
+    "missingIds": []
   },
   "types": {
-    "dashboard/dashboardRuntime.js TS2339": 91,
-    "dashboard/debugActions.js TS2339": 17,
-    "dashboard/gameData/components.js TS2339": 4,
-    "dashboard/gameData/helpers.js TS2339": 9,
-    "dashboard/gameData/ui-helper.js TS2339": 3,
     "dashboard/imageExplorer.js TS2339": 2,
-    "dashboard/mapModal.js TS2339": 15,
-    "dashboard/sceneTools.js TS2339": 12,
-    "dashboard/scriptLogPanel.js TS2339": 62,
-    "dashboard/stepDebugger.js TS2339": 28,
     "js/battle/battle.js TS2339": 21,
     "js/data/gameTables.js TS2740": 1,
     "js/engine/command.js TS2339": 10,
     "js/engine/command.js TS2345": 2,
     "js/engine/command.js TS2365": 1,
     "js/engine/command.js TS2741": 1,
-    "js/engine/script.js TS2339": 11,
     "js/esc/archive.js TS2339": 4,
-    "js/esc/archive.js TS2740": 2,
     "js/resources/music.js TS2551": 1,
     "js/resources/sound.js TS2551": 1,
-    "js/ui/draw.js TS2339": 7,
     "js/ui/talk.js TS2339": 10,
     "js/ui/talk.js TS2554": 1,
     "js/utils/dbopl.js TS2339": 98,

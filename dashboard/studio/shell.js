@@ -1,0 +1,58 @@
+// 把各部分装进页面：顶栏、画面工具、工作区与检查器
+import { initWorkspaceSwitch } from './workspaceSwitch.js';
+import { React, ReactDOM, html } from '../ui/react.js';
+import { LinkContext } from '../ui/links.js';
+import { Check } from '../ui/widgets.js';
+import { Inspector } from './inspector.js';
+import { formatScene } from '../places.js';
+import { openObject, setStudio, useStudio } from './store.js';
+import { Timeline } from './timeline.js';
+import { Topbar } from './topbar.js';
+import { useGame } from './useGame.js';
+import { BattleWorkspace } from './workspaces/battle.js';
+import { LabWorkspace } from './workspaces/lab.js';
+import { MapWorkspace } from './workspaces/map.js';
+import { OverlayOptions, SceneWorkspace } from './workspaces/scene.js';
+import { StoryWorkspace } from './workspaces/story.js';
+
+const WORKSPACES = [
+  { id: 'scene', label: '现场', View: SceneWorkspace },
+  { id: 'battle', label: '队伍战斗', View: BattleWorkspace },
+  { id: 'story', label: '剧情', View: StoryWorkspace, isFixed: true },
+  { id: 'map', label: '地图', View: MapWorkspace, isFixed: true },
+  { id: 'lab', label: '实验', View: LabWorkspace }
+];
+
+function Workspaces() {
+  const { workspace, isLocked } = useStudio();
+  const { View, isFixed } = WORKSPACES.find(({ id }) => id === workspace) ?? WORKSPACES[0];
+  return html`
+    <nav class="workspace-tabs">
+      ${WORKSPACES.map(({ id, label }) => html`
+        <button key=${id} type="button" class=${`workspace-tab ${id === workspace ? 'is-on' : ''}`} onClick=${(ev) => { ev.currentTarget.blur(); setStudio({ workspace: id }); }}>${label}</button>`)}
+      <span class="grow"></span>
+      <${Check} title="不勾选时，进入战斗会自动切到“队伍战斗”，打完再切回来" checked=${isLocked} onChange=${(value) => setStudio({ isLocked: value })}>锁定</${Check}>
+    </nav>
+    <div class=${`workspace-body ${isFixed ? 'is-fixed' : ''}`}><${View} /></div>
+  `;
+}
+
+const StageOptions = () => html`<${OverlayOptions} keys=${[['labels', '物件编号'], ['ranges', '触发范围']]} />`;
+
+function Toasts() {
+  const { toasts } = useStudio();
+  return toasts.map(({ id, text, isBad }) => html`<div key=${id} class=${`toast ${isBad ? 'is-bad' : ''}`} role="status">${text}</div>`);
+}
+
+const links = { open: openObject, useData: useGame, formatScene };
+
+export function initShell() {
+  const mount = (id, View) => ReactDOM.createRoot(document.getElementById(id)).render(html`<${LinkContext.Provider} value=${links}><${View} /></${LinkContext.Provider}>`);
+  mount('topbar', Topbar);
+  mount('stage-options', StageOptions);
+  mount('timeline', Timeline);
+  mount('workspaces', Workspaces);
+  mount('inspector', Inspector);
+  mount('toasts', Toasts);
+  initWorkspaceSwitch();
+}

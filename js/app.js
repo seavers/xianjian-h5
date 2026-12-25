@@ -12,9 +12,9 @@ import { ESC } from './esc/esc.js';
 import { ready } from './resources/loader.js';
 import { update as updateGameScreen } from './ui/draw.js';
 import './ui/input.js';
-import { sleep } from './utils/timer.js';
+import { sleep, timing } from './utils/timer.js';
 
-export let lastMainLoopTime = -1;
+export let lastMainLoopTime = -1; // 上一帧的计算耗时（毫秒）
 
 const LAYERS = { main: 'canvas', back: 'back', talk: 'talk', startup: 'startup', fade: 'fade', battle: 'battle' };
 
@@ -69,7 +69,7 @@ async function executeMainLoop() {
       const start = Date.now();
       await Script.mainLoop();
       lastMainLoopTime = Date.now() - start;
-      await sleep(lastMainLoopTime > clock.tick ? 1 : clock.tick - lastMainLoopTime);
+      await sleep(Math.max(1, clock.tick - lastMainLoopTime * timing.speed));
     }
   } catch (e) {
     alert('游戏异常: ' + e.message);

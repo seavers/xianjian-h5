@@ -5,7 +5,8 @@
 //   4. 规则、指令与脚本引擎不允许依赖界面，需要的功能经 ctx 传入
 //   5. 战斗的“算”与“演”分开：规则不直接取随机数、不碰浏览器；动画与绘制不调用规则、不修改体力
 //   6. 页面各管各的：play.html 不加载功能区和 React，library.html 不加载游戏本体
-//   7. 每个页面用到的模块，getElementById 读取的 id 必须在该页面定义过
+//   7. 功能区只经 js/debug 与运行中的游戏通信，不直接调用引擎、战斗与界面
+//   8. 每个页面用到的模块，getElementById 读取的 id 必须在该页面定义过
 // 用法：npm run check:modules；消除历史问题后运行 npm run check:modules -- --update 收紧基线
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -111,7 +112,17 @@ for (const [page, forbidden] of Object.entries(PAGE_FORBIDDEN)) {
   if (forbidden.html?.test(pages.get(page))) errors.push(`${page} ${forbidden.reason}`);
 }
 
-// 步骤 7：读取了但在该页面从未定义的 DOM id（面板按钮失效的主要原因）
+// 步骤 7：功能区是外接的调试器。资料与规则可以直接读，运行中的游戏只能经 game.read / run / on
+const LIVE_GAME = /^js\/(engine\/(script|command|context|anim|clock|probe|actor)|battle\/(battle|field|battleView|battleAnim|victory|victoryView)|esc\/.*|ui\/(?!stage\.js).*)(\.js)?$/;
+const STATE = 'js/engine/state.js';
+for (const file of files.filter((f) => f.startsWith('dashboard/'))) {
+  for (const dep of allDeps.get(file)) {
+    if (LIVE_GAME.test(dep)) errors.push(`${file} 不允许直接使用 ${dep}（应经 js/debug 的 game）`);
+    if (dep === STATE && /^dashboard\/studio(\.js|\/)/.test(file)) errors.push(`${file} 不允许直接读 state（应使用 useGame）`);
+  }
+}
+
+// 步骤 8：读取了但在该页面从未定义的 DOM id（面板按钮失效的主要原因）
 const idsIn = (text, pattern) => [...text.matchAll(pattern)].map((m) => m[1]);
 const missingIds = [];
 for (const [page, html] of pages) {

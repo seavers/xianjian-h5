@@ -4,6 +4,7 @@
 // 在命中的那一刻用 applyHits 让结果生效。规则不碰画面，动画不改数值，两边可以分别修改。
 // 法术要等施法脚本与特效结束后才计算，因为脚本可能改变敌人的状态。
 import { consumeItem, removeOwnItem } from '../engine/inventory.js';
+import { emit, passGate } from '../engine/probe.js';
 import { state } from '../engine/state.js';
 import { Script } from '../engine/script.js';
 import { ESC } from '../esc/esc.js';
@@ -20,11 +21,12 @@ import { canAttackAll, getCooperativeMagic, getEquipEffects, getRoleStats } from
 import { checkAndFadeOut, fadeIn } from '../ui/fade.js';
 import { Talk } from '../ui/talk.js';
 import { UseItemMenu } from '../ui/useItemMenu.js';
+import { getWordText } from '../data/words.js';
 import { deyj } from '../utils/deyj.js';
 import { intToShort } from '../utils/number.js';
 import { sleep } from '../utils/timer.js';
 import {
-  blowEnemies, currentMagicEffect, playApproach, playBlocked, playConfusedLunge, playCoopReady, playEnemiesEscape, playEnemyChant,
+  blowEnemies, playApproach, playBlocked, playConfusedLunge, playCoopReady, playEnemiesEscape, playEnemyChant,
   dismissSummon, playAllySlash, playEnemyFlash, playEnemyLunge, playEnemySpread, playEnemyWindup, playEscapeFailure, playGuard, playMagicEffect, playPartyEscape, playPartyGlow as animatePartyGlow,
   playRecoil, playSlash, playSoundIfAny, playSummon, playSweep, playUseItem, restorePlayerFrame, showGuard, showPlayerPreMagicAnim
 } from './battleAnim.js';
@@ -148,6 +150,7 @@ export async function start(id, failScriptId, fleeScriptId) {
     enemyBlow: 0,
     defeated: [],
     turn: 1,
+    order: [],
     phase: 'select',
     showCommandUI: false, // 战前脚本结束后才显示
     menuState: 'main',
@@ -185,7 +188,7 @@ export async function start(id, failScriptId, fleeScriptId) {
     const defSounds = DEFAULT_ROLE_SOUNDS[role.index] || {};
     players.push({
       index: role.index,
-      name: role.name || `角色 #${role.index}`,
+      name: getWordText(role.nameId) || `角色 #${role.index}`,
       maxHp: roleStats.maxHp || 100,
       hp: roleStats.hp ?? 100,
       maxMp: roleStats.maxMp || 100,
@@ -223,6 +226,8 @@ export async function start(id, failScriptId, fleeScriptId) {
 
   // 确保入战时正确应用角色的状态姿态帧（如倒地死亡或虚弱帧）
   players.forEach(p => restorePlayerFrame(p));
+
+  emit('battleStart', { teamId: id });
 
   if (!beginSelection()) {
     // 全员无法操作，直接进入行动阶段
@@ -276,6 +281,7 @@ function tickBattle() {
   });
   if (Talk.isWaiting) Talk.tickArrow();
   draw();
+  emit('frame');
 }
 
 // ---- 选择指令 ----
@@ -1039,6 +1045,7 @@ export function onInput(input) {
 
 // 让命中结果生效：扣体力、飘字、音效，物理攻击还会打醒昏睡的目标。targets 为双方成员数组之一
 function applyHits(targets, hits, { isPhysical = false } = {}) {
+  emit('hits', { side: targets === players ? 'player' : 'enemy', hits, isPhysical });
   for (const { index, damage, hp } of hits) {
     const target = targets[index];
     const isPlayer = targets === players;
@@ -1066,18 +1073,31 @@ async function runActionPhase() {
   state.uiMode = 'block';
   draw();
 
-  await runPoisons();
+  await runAction({ side: 'poison', index: -1, action: { type: 'poison' } }, runPoisons);
 
   const fighters = players.map((player) => ({
     ...getCondition(player), dexterity: player.dexterity, action: player.action, isSupport: isSupportAction(player.action)
   }));
-  for (const { type, index } of rollTurnOrder(fighters, enemies, Math.random)) {
+  field.order = rollTurnOrder(fighters, enemies, Math.random);
+  for (const [position, { type, index }] of field.order.entries()) {
     if (checkBattleEnd()) break;
-    if (type === 'player') await runPlayerAction(index); // 逃跑成功时已进入结算，下一次检查会结束循环
-    else if (enemies[index].hp > 0 && field.hidingTime <= 0) await runEnemyAction(index); // 我方隐身时敌人不行动
+    field.orderPosition = position;
+    if (type === 'player') { // 逃跑成功时已进入结算，下一次检查会结束循环
+      await runAction({ side: type, index, action: players[index].action }, () => runPlayerAction(index));
+    } else if (enemies[index].hp > 0 && field.hidingTime <= 0) { // 我方隐身时敌人不行动
+      await runAction({ side: type, index, action: null }, () => runEnemyAction(index));
+    }
   }
 
   if (!checkBattleEnd()) await beginNextTurn();
+}
+
+// 执行一次行动，并在前后告诉探针；暂停与断点会停在行动之前。回合开头的中毒结算不是谁的行动，不停
+async function runAction(info, run) {
+  if (info.side !== 'poison') await passGate('action', info);
+  emit('action', info);
+  await run();
+  emit('actionEnd', info);
 }
 
 const isSupportAction = (action) => action?.type === 'magic' && isSupportMagic(action.magicId);
@@ -1106,6 +1126,8 @@ async function beginNextTurn() {
     return;
   }
   field.turn++;
+  field.order = [];
+  emit('battleTurn', { turn: field.turn });
   showCommands();
 }
 
@@ -1663,6 +1685,8 @@ async function endBattle(result) {
   state.contexts.talk.clearRect(0, 0, 320, 200);
   state.contexts.battle?.clearRect(0, 0, 320, 200);
 
+  emit('battleEnd', { result });
+
   // 恢复场景音乐（由 0x43 写入 state.wNumMusic）
   if (state.wNumMusic > 0) {
     console.log(`[Battle] 战斗结束，恢复场景背景音乐 ID: ${state.wNumMusic}`);
@@ -1670,64 +1694,4 @@ async function endBattle(result) {
   } else {
     stopMusic(1);
   }
-}
-
-// 供面板的战斗监测与调试接口读取当前战况
-export function getBattleState() {
-  if (!field.running) {
-    return { isBattleRunning: false };
-  }
-
-  return {
-    isBattleRunning: true,
-    battleId: field.battleId,
-    battlefieldId: state.battlefieldId,
-    currentMagicEffect: currentMagicEffect,
-    turn: field.turn,
-    phase: field.phase,
-    activePlayerIndex: field.activePlayerIndex,
-    players: players.map(p => ({
-      index: p.index,
-      name: p.name,
-      hp: p.hp,
-      maxHp: p.maxHp,
-      mp: p.mp,
-      maxMp: p.maxMp,
-      defense: p.defense,
-      dexterity: p.dexterity,
-      attackStrength: p.attackStrength,
-      magicStrength: p.magicStrength,
-      fleeRate: p.fleeRate,
-      poisonResistance: p.poisonResistance,
-      equipments: p.equipments,
-      magics: p.magics,
-      x: p.x,
-      y: p.y,
-      currentFrame: p.currentFrame,
-      action: p.action,
-      spriteData: p.spriteData,
-      mgoId: p.mgoId,
-      spriteNum: p.spriteNum
-    })),
-    enemies: enemies.filter(e => !e.isEmpty).map(e => ({
-      id: e.id,
-      objId: e.objId,
-      name: e.name,
-      hp: e.hp,
-      maxHp: e.maxHp,
-      defense: e.defense,
-      dexterity: e.dexterity,
-      attackStrength: e.attackStrength,
-      level: e.level,
-      physicalResistance: e.physicalResistance,
-      x: e.x,
-      y: e.y,
-      currentFrame: e.currentFrame,
-      maxIdleFrames: e.maxIdleFrames,
-      spriteData: e.spriteData,
-      // 对外暴露敌人实时可偷窃物品 ID 和剩余数量
-      wStealItem: e.wStealItem,
-      nStealItem: e.nStealItem
-    }))
-  };
 }

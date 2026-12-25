@@ -1,6 +1,7 @@
 import { state } from '../engine/state.js';
 import { Script } from '../engine/script.js';
 import { loadMsg, loadWord, loadPic, loadRgm } from '../resources/pal.js';
+import { timing } from '../utils/timer.js';
 import { UI } from './panel.js';
 
 export let isTalking = false;
@@ -241,7 +242,7 @@ async function drawLine(text, x, y) {
           typingResolve = null;
           typingTimer = null;
           resolve();
-        }, delay);
+        }, delay / timing.speed);
       });
     }
   }

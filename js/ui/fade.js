@@ -1,8 +1,7 @@
 import { state } from '../engine/state.js';
 import { loadPal } from '../resources/pal.js';
+import { sleep } from '../utils/timer.js';
 import { renderScreen } from './draw.js';
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // 全屏渐变过渡动画执行器，仅负责设定渐变透明度 fadeAlpha 并刷新屏幕
 export async function startFadeTransition(type, speed = 1, color = '0, 0, 0', updateSceneFn = null, duration = 12) {

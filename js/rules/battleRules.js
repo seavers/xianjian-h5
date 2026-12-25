@@ -80,6 +80,8 @@ export function getPlayerSpeed({ hp, maxHp, dexterity, status, action, isSupport
   return isDying({ hp, maxHp }) ? Math.floor(speed / 2) : speed;
 }
 
+const levelSpeed = (enemy) => enemy.dexterity + (enemy.level + 6) * 3;
+
 // 本回合的出手顺序：身法带 ±10% 波动，由快到慢；敌人的等级计入身法，双动的敌人出手两次
 // players 的每一项为 getPlayerSpeed 的参数
 export function rollTurnOrder(players, enemies, rng) {
@@ -87,7 +89,7 @@ export function rollTurnOrder(players, enemies, rng) {
   const enter = (type, index, speed) => order.push({ type, index, speed: Math.floor(speed * (0.9 + rng() * 0.2)) });
   enemies.forEach((enemy, index) => {
     if (!isAlive(enemy)) return;
-    const speed = enemy.dexterity + (enemy.level + 6) * 3;
+    const speed = levelSpeed(enemy);
     enter('enemy', index, speed);
     if (enemy.wDualMove) enter('enemy', index, speed);
   });
@@ -159,6 +161,12 @@ const toHit = (index, hp, rawDamage, minDamage = 1) => {
 
 const levelDefense = (enemy) => enemy.defense + (enemy.level + 6) * 4;
 const levelAttack = (enemy, strength) => Math.max(0, strength + ((enemy.level || 1) + 6) * 6);
+
+// 敌人在战斗中的实际能力：数据表里的数值再加上等级的部分
+export const getEnemyStats = (enemy) => ({
+  attack: levelAttack(enemy, enemy.attackStrength), magic: levelAttack(enemy, enemy.wMagicStrength),
+  defense: levelDefense(enemy), speed: levelSpeed(enemy)
+});
 
 // ---- 物理攻击 ----
 

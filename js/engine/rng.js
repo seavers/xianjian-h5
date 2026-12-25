@@ -1,6 +1,7 @@
 import { loadMkf } from '../resources/loader.js';
 import { loadPal } from '../resources/pal.js';
 import { deyj } from '../utils/deyj.js';
+import { sleep, timing } from '../utils/timer.js';
 import { state } from './state.js';
 import { checkAndFadeIn } from '../ui/fade.js';
 
@@ -232,9 +233,9 @@ export async function playRng(rngId, startFrame, endFrame, speed) {
 
     // 平滑延时，确保播放流速均匀
     const elapsed = performance.now() - lastTime;
-    const waitTime = frameDelay - elapsed;
+    const waitTime = frameDelay - elapsed * timing.speed;
     if (waitTime > 0) {
-      await new Promise(resolve => setTimeout(resolve, waitTime));
+      await sleep(waitTime);
     }
     lastTime = performance.now();
   }

@@ -13,6 +13,8 @@ const FIRST_ELEMENT_STAT = 23;
 const ELEMENT_COUNT = 5;
 const DUAL_ATTACK_STATUS = 8;
 
+export const EQUIP_PART_COUNT = 6;
+
 const toSigned16 = (value) => (value > 0x7FFF ? value - 0x10000 : value);
 
 // 装备脚本以 0x18（穿到哪个部位）开头，后面的 0x17 逐条给出属性加成，遇到 0 结束
@@ -56,23 +58,50 @@ export function getEquipEffects(role, data) {
 export const canAttackAll = (role, data) => !!role.attackAll || getEquipEffects(role, data).attackAll;
 export const getCooperativeMagic = (role, data) => getEquipEffects(role, data).cooperativeMagic || role.cooperativeMagic;
 
+// 一件装备带来的属性加成，[{ statId, value }]
+export function getEquipBonuses(itemId, data) {
+  return getEquipScript(itemId, data)
+    .filter(({ code }) => code === 0x17)
+    .map(({ param2, param3 }) => ({ statId: param2, value: toSigned16(param3) }));
+}
+
+const total = (base, bonuses, statId) =>
+  Math.max(0, (base || 0) + bonuses.filter((bonus) => bonus.statId === statId).reduce((sum, { value }) => sum + value, 0));
+
+// 角色身上影响属性的全部加成：装备的带 itemId，战斗中临时的不带
+/** @returns {{ statId: number, value: number, itemId?: number }[]} */
+function getBonuses(role, data) {
+  const equipped = Object.values(role.equipments || {}).flatMap((itemId) =>
+    getEquipBonuses(itemId, data).map((bonus) => ({ ...bonus, itemId })));
+  const temporary = Object.entries(role.tempEffects?.stats || {}).map(([statId, value]) => ({ statId: Number(statId), value }));
+  return [...equipped, ...temporary];
+}
+
 // 角色的实际属性 = 基础属性 + 身上装备的加成 + 战斗中的临时加成
 export function getRoleStats(role, data) {
-  const bonuses = { ...role.tempEffects?.stats }; // { 属性编号: 加成 }
-  for (const { code, param2: statId, param3: value } of getEquippedCommands(role, data)) {
-    if (code === 0x17) bonuses[statId] = (bonuses[statId] || 0) + toSigned16(value);
-  }
-
-  const total = (base, statId) => Math.max(0, (base || 0) + (bonuses[statId] || 0));
-  const resistance = (base, statId) => Math.min(MAX_RESISTANCE, total(base, statId));
+  const bonuses = getBonuses(role, data);
+  const resistance = (base, statId) => Math.min(MAX_RESISTANCE, total(base, bonuses, statId));
   return {
-    attackStrength: total(role.attackStrength, STAT_ID.attackStrength),
-    magicStrength: total(role.magicStrength, STAT_ID.magicStrength),
-    defense: total(role.defense, STAT_ID.defense),
-    dexterity: total(role.dexterity, STAT_ID.dexterity),
-    fleeRate: total(role.fleeRate, STAT_ID.fleeRate),
+    attackStrength: total(role.attackStrength, bonuses, STAT_ID.attackStrength),
+    magicStrength: total(role.magicStrength, bonuses, STAT_ID.magicStrength),
+    defense: total(role.defense, bonuses, STAT_ID.defense),
+    dexterity: total(role.dexterity, bonuses, STAT_ID.dexterity),
+    fleeRate: total(role.fleeRate, bonuses, STAT_ID.fleeRate),
     poisonResistance: resistance(role.poisonResistance, STAT_ID.poisonResistance),
     elementalResistance: Array.from({ length: ELEMENT_COUNT }, (_, i) =>
       resistance(role.elementalResistance?.[i], FIRST_ELEMENT_STAT + i))
+  };
+}
+
+// 某项属性是怎么来的：{ total, base, bonuses: [{ value, itemId? }] }。抗性封顶、属性不低于 0，所以 total 可能不等于各项之和
+export function explainStat(role, statId, data) {
+  const element = statId - FIRST_ELEMENT_STAT;
+  const stats = getRoleStats(role, data);
+  const key = Object.keys(STAT_ID).find((name) => STAT_ID[name] === statId);
+  return {
+    total: key ? stats[key] : stats.elementalResistance[element],
+    base: (key ? role[key] : role.elementalResistance?.[element]) || 0,
+    bonuses: getBonuses(role, data).filter((bonus) => bonus.statId === statId && bonus.value !== 0)
+      .map(({ value, itemId }) => (itemId ? { value, itemId } : { value }))
   };
 }

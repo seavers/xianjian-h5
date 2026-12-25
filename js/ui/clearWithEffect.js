@@ -1,8 +1,7 @@
 import { state } from '../engine/state.js';
 import { loadPal } from '../resources/pal.js';
+import { sleep } from '../utils/timer.js';
 import { update } from './draw.js';
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function clearWithEffect(effectType) {
   console.log(`[0x73 clearWithEffect] 重新淡入当前场景, 特效类型: ${effectType}`);

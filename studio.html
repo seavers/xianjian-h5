@@ -2,62 +2,64 @@
 <html lang="zh-CN">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 	<link rel="icon" href="pal.ico">
-	<title>仙剑奇侠传 开发者控制中心</title>
-	<meta name="description" content="仙剑奇侠传运行时调试与剖析面板">
+	<title>仙剑奇侠传 研究工作台</title>
+	<meta name="description" content="一边玩《仙剑奇侠传》，一边查看、追踪、修改和试验它的内部数据">
 	<link rel="stylesheet" href="css/common.css">
 	<link rel="stylesheet" href="css/game.css">
-	<link rel="stylesheet" href="dashboard/styles/dashboard.css">
+	<link rel="stylesheet" href="dashboard/styles/ui.css">
 	<link rel="stylesheet" href="dashboard/styles/studio.css">
 	<!-- React 运行时（免构建） -->
 	<script src="js/vendor/react.production.min.js"></script>
 	<script src="js/vendor/react-dom.production.min.js"></script>
 	<script src="js/vendor/htm.umd.js"></script>
 </head>
-<body>
-	<!-- 左侧：游戏画面 -->
-	<section id="game-section">
-		<div id="viewport-control-bar">
-			<div class="viewport-title">仙剑奇侠传 H5 视口</div>
-			<div class="scale-buttons">
-				<button class="btn-scale" type="button" data-scale="2">2X HD</button>
-				<button class="btn-scale" type="button" data-scale="3">3X FHD</button>
-				<button class="btn-scale" type="button" data-scale="4">4X Retina</button>
-				<button class="btn-scale" type="button" id="btn-sound-toggle">🔊 声音: 开启</button>
+<body class="ui">
+	<ul id="info">
+		<li>正在下载游戏核心资源...</li>
+	</ul>
+
+	<header id="topbar"></header>
+
+	<main id="studio">
+		<!-- 左：游戏画面 -->
+		<div class="column">
+			<section id="game-section">
+				<div id="canvas-container">
+					<canvas id="back" width="320" height="200"></canvas>
+					<canvas id="canvas" width="320" height="200"></canvas>
+					<canvas id="fade" width="320" height="200"></canvas>
+					<canvas id="battle" width="320" height="200"></canvas>
+					<canvas id="talk" width="320" height="200"></canvas>
+					<canvas id="startup" width="320" height="200"></canvas>
+					<!-- 功能区自己的一层，画标记用 -->
+					<canvas id="overlay"></canvas>
+				</div>
+			</section>
+			<div id="stage-tools">
+				<span class="row-tight">
+					<button class="btn" type="button" data-scale="1.5">1.5×</button>
+					<button class="btn" type="button" data-scale="2">2×</button>
+					<button class="btn" type="button" data-scale="3">3×</button>
+					<button class="btn" type="button" data-scale="4">4×</button>
+				</span>
+				<button class="btn" type="button" id="btn-sound-toggle">🔊 声音: 开启</button>
+				<span id="stage-options" class="row"></span>
 			</div>
+			<div id="timeline"></div>
 		</div>
+		<div></div>
 
-		<div id="canvas-container">
-			<ul id="info">
-				<li>正在下载游戏核心资源...</li>
-			</ul>
+		<!-- 中：工作区 -->
+		<div class="column" id="workspaces"></div>
+		<div class="splitter" id="right-splitter" title="拖动调整宽度，双击还原"></div>
 
-			<canvas id="back" width="320" height="200"></canvas>
-			<canvas id="canvas" width="320" height="200"></canvas>
-			<canvas id="fade" width="320" height="200"></canvas>
-			<canvas id="battle" width="320" height="200"></canvas>
-			<canvas id="talk" width="320" height="200"></canvas>
-			<canvas id="startup" width="320" height="200"></canvas>
-		</div>
+		<!-- 右：检查器 -->
+		<aside class="column" id="inspector"></aside>
+	</main>
 
-		<div id="tips-bar">
-			<span><kbd>方向键</kbd>行走</span>
-			<span><kbd>空格 Space</kbd>确认翻页</span>
-			<span><kbd>Esc</kbd>菜单</span>
-			<span><kbd>E</kbd>行囊</span>
-			<span><kbd>S</kbd>状态</span>
-		</div>
-	</section>
-
-	<!-- 右侧：调试面板 -->
-	<aside id="dashboard">
-		<div id="resize-handle"></div>
-		<div id="dashboard-inner-root" style="display: flex; flex-direction: column; height: 100%; overflow-y: auto; width: 100%;"></div>
-	</aside>
-
-	<!-- 场景地图与瞬移弹窗 -->
-	<div id="map-modal-root"></div>
+	<div id="toasts"></div>
 
 	<script type="module" src="dashboard/studio.js"></script>
 </body>

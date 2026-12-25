@@ -28,49 +28,6 @@ function drawImage(img, x, y, drawContext) {
   }
 }
 
-// 绘制单字符或文本
-export function drawText(word, x, y, drawContext1, color = '#888888', fontSize = 6) {
-  const ctx = drawContext1 || state.contexts.main;
-  if (!ctx) return;
-  ctx.fillStyle = color;
-  ctx.font = fontSize + 'px sans-serif';
-  ctx.fillText(word, x - state.mapX + 0xA0, y - state.mapY + 0x70);
-}
-
-export function drawRect(x, y, drawContext1, color = '#888888') {
-  const ctx = drawContext1 || state.contexts.main;
-  if (!ctx) return;
-  ctx.strokeStyle = color;
-  ctx.strokeRect(x - state.mapX + 0xA0, y - state.mapY + 0x70, 16, 16);
-}
-
-export function drawCircle(x, y, drawContext1, color = '#888888') {
-  const ctx = drawContext1 || state.contexts.main;
-  if (!ctx) return;
-  ctx.strokeStyle = color;
-  ctx.beginPath();
-  ctx.arc(x - state.mapX + 0xA0, y - state.mapY + 0x70, 8, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.closePath();
-}
-
-export function drawRhombus(x, y, drawContext1, color = '#888888') {
-  const ctx = drawContext1 || state.contexts.main;
-  if (!ctx) return;
-  const cx = x - state.mapX + 0xA0;
-  const cy = y - state.mapY + 0x70;
-
-  ctx.strokeStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - 8);
-  ctx.lineTo(cx + 16, cy);
-  ctx.lineTo(cx, cy + 8);
-  ctx.lineTo(cx - 16, cy);
-  ctx.lineTo(cx, cy - 8);
-  ctx.stroke();
-  ctx.closePath();
-}
-
 export function drawMapBack(forceUpdate) {
   const backCtx = state.contexts.back;
   if (!backCtx) return;
@@ -354,35 +311,6 @@ export function drawRole() {
   }
 }
 
-export function drawEventObjectPos() {
-  for (let i = state.startEventId + 1; i <= state.endEventId; i++) {
-    const o = state.eventObjects[i];
-    if (o && o.state > 0) {
-      drawText(o.id + '.' + o.state + '.' + o.trigMode + '.' + o.x + '.' + o.y, o.x, o.y);
-    }
-  }
-}
-
-export function drawNpcIdsOnScreen() {
-  const onlyHuman = window.ONLY_HUMAN_NPC !== false;
-  const onlyVisible = window.ONLY_VISIBLE_NPC === true;
-  const onlyHasTrig = window.ONLY_HAS_TRIG_NPC === true;
-  for (let i = state.startEventId + 1; i <= state.endEventId; i++) {
-    const o = state.eventObjects[i];
-    if (o && o.state > 0) {
-      if (onlyHuman && o.mgoId === 0) continue;
-      if (onlyVisible && o.state === 0) continue;
-      if (onlyHasTrig && o.trigScr === 0) continue;
-      // 绘制于 NPC 坐标稍微上方，使其清晰易读
-      if (o.tile) {
-        drawText('#' + o.id, o.x - 9, o.y - o.tile.height + 16, state.contexts.main, '#ffd700', 9);
-      } else {
-        drawText('#' + o.id, o.x - 9, o.y - 9, state.contexts.main, '#ffd700', 9);
-      }
-    }
-  }
-}
-
 export function drawMiddle() {
   // 层级核心排序算法
   tiles.sort((a, b) => {
@@ -403,30 +331,6 @@ export function drawMiddle() {
       }
     } else if (o.type === 'role') {
       drawImage(o.tile, o.x - o.tile.width / 2, o.y - o.tile.height + 4);
-    }
-
-    // 调试辅助线 TRACE 模式
-    if (window.TRACE) {
-      drawText(i, o.x, o.y, state.contexts.main);
-    }
-
-    // 新增：雷达追踪高亮闪烁效果
-    if (state.highlightNpcId && o.id === state.highlightNpcId) {
-      const mainCtx = state.contexts.main;
-      if (mainCtx) {
-        const cx = o.x - state.mapX + 0xA0;
-        const cy = o.y - state.mapY + 0x70;
-        const time = Date.now();
-        const radius = 10 + (time % 800) / 800 * 15;
-        const alpha = 1 - (time % 800) / 800;
-        
-        mainCtx.strokeStyle = `rgba(0, 255, 128, ${alpha})`;
-        mainCtx.lineWidth = 2;
-        mainCtx.beginPath();
-        mainCtx.arc(cx, cy - 8, radius, 0, Math.PI * 2);
-        mainCtx.stroke();
-        mainCtx.closePath();
-      }
     }
   }
 }
@@ -473,16 +377,6 @@ export function renderScreen(refreshType) {
   
   mainCtx.clearRect(0, 0, mainCtx.canvas.width, mainCtx.canvas.height);
   drawMiddle();
-
-  if (window.DEBUG) {
-    drawEventArea();
-  }
-  if (window.TRACE) {
-    drawEventObjectPos();
-  }
-  if (window.SHOW_NPC_ID_ON_SCREEN) {
-    drawNpcIdsOnScreen();
-  }
 
   updateCount[1]++;
 }
@@ -535,30 +429,6 @@ export function drawMenu(drawContext, text, x, y, color) {
     const img = loadFon(fonId);
     if (img && drawContext) {
       drawContext.drawImage(img, x + i * 16, y);
-    }
-  }
-}
-
-export function drawCanWalk() {
-  const data = loadMap(state.mapId);
-  for (let y = 0; y < 128; y++) {
-    for (let x = 0; x < 128; x++) {
-      const posX = 16 * x;
-      const posY = 16 * y + (x % 2 === 0 ? 0 : 8);
-      drawText(canWalk(x, y, x % 2), posX, posY);
-    }
-  }
-}
-
-export function drawEventArea() {
-  const leader = state.party[0] || state.roles[0];
-  if (leader) {
-    drawRhombus(leader.x, leader.y);
-  }
-  for (let i = state.startEventId + 1; i <= state.endEventId; i++) {
-    const o = state.eventObjects[i];
-    if (o) {
-      drawRhombus(o.x, o.y);
     }
   }
 }

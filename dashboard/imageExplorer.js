@@ -1,6 +1,6 @@
 // ==================== 🖼️ 通用图片精灵资源浏览器 React 核心逻辑 ====================
 
-import { React, html } from './gameData/ui-helper.js';
+import { React, html } from './ui/react.js';
 import { state } from '../js/engine/state.js';
 import { toSimplified } from '../js/utils/t2s.js';
 
@@ -116,7 +116,7 @@ function LazySingleItemCard({ itemId, itemLabelText, loadFn, scale }) {
         }}
       />
       <span style=${{
-        fontSize: '7.5px',
+        fontSize: '12px',
         color: 'rgba(255,255,255,0.3)',
         fontWeight: 'bold',
         marginTop: '4px',
@@ -170,7 +170,7 @@ function PaletteItemCard({ index, colorInt }) {
         borderRadius: '1px' 
       }}></div>
       <span style=${{
-        fontSize: '7.5px',
+        fontSize: '12px',
         color: 'rgba(255,255,255,0.4)',
         fontWeight: 'bold',
         marginTop: '4px',
@@ -262,9 +262,9 @@ function LazyWordItemCard({ wordId, labelText, loaderModule, palResources }) {
       }}
     >
       ${ 
-        (emptyText ? html`<span style=${{ fontSize: '8px', color: 'rgba(255,255,255,0.15)' }}>${labelText}\n${emptyText}</span>` : html`
+        (emptyText ? html`<span style=${{ fontSize: '12px', color: 'rgba(255,255,255,0.15)' }}>${labelText}\n${emptyText}</span>` : html`
           <canvas ref=${canvasRef} />
-          <span style=${{ fontSize: '8px', color: 'rgba(255,255,255,0.3)', fontWeight: 'bold', marginTop: '4px' }}>${labelText}</span>
+          <span style=${{ fontSize: '12px', color: 'rgba(255,255,255,0.3)', fontWeight: 'bold', marginTop: '4px' }}>${labelText}</span>
         `)
       }
     </div>
@@ -341,7 +341,7 @@ function MsgItemCard({ msgId, labelText, palResources, isVertical }) {
         flex: isVertical ? '1' : 'none'
       }}>${textStr}</div>
       <span style=${{
-        fontSize: '8.5px',
+        fontSize: '12px',
         color: 'rgba(255,255,255,0.4)',
         fontWeight: 'bold',
         textAlign: 'center',
@@ -518,7 +518,7 @@ function LazyRngItemCard({ rngId, labelText, loaderModule, palResources, rngModu
         }} 
       />
       <span style=${{
-        fontSize: '8px',
+        fontSize: '12px',
         color: 'rgba(255,255,255,0.3)',
         fontWeight: 'bold',
         marginTop: '4px',
@@ -533,7 +533,7 @@ function LazyRngItemCard({ rngId, labelText, loaderModule, palResources, rngModu
             background: isPlaying ? 'rgba(255, 59, 111, 0.15)' : 'rgba(0, 255, 157, 0.1)',
             border: isPlaying ? '1px solid rgba(255, 59, 111, 0.25)' : '1px solid rgba(0, 255, 157, 0.2)',
             color: isPlaying ? 'var(--glow-red)' : 'var(--glow-green)',
-            fontSize: '8.5px',
+            fontSize: '12px',
             padding: '2px 6px',
             borderRadius: '2px',
             cursor: 'pointer',
@@ -550,7 +550,7 @@ function LazyRngItemCard({ rngId, labelText, loaderModule, palResources, rngModu
             background: 'rgba(0, 225, 255, 0.1)',
             border: '1px solid rgba(0, 225, 255, 0.2)',
             color: 'var(--glow-blue)',
-            fontSize: '8.5px',
+            fontSize: '12px',
             padding: '2px 6px',
             borderRadius: '2px',
             cursor: 'pointer',
@@ -648,14 +648,14 @@ function MusicItemCard({ musicId, labelText, musicModule, activePlayingId, setAc
       }}
     >
       <span style=${{ fontSize: '20px' }}>🎵</span>
-      <span style=${{ fontSize: '8.5px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold', textAlign: 'center' }}>${labelText}</span>
+      <span style=${{ fontSize: '12px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold', textAlign: 'center' }}>${labelText}</span>
       <button 
         onClick=${handlePlayToggle} 
         style=${{
           background: isPlaying ? 'rgba(255, 59, 111, 0.15)' : 'rgba(253, 220, 132, 0.1)',
           border: isPlaying ? '1px solid rgba(255, 59, 111, 0.3)' : '1px solid rgba(253, 220, 132, 0.2)',
           color: isPlaying ? '#ff3b6f' : 'var(--glow-yellow)',
-          fontSize: '8px',
+          fontSize: '12px',
           padding: '2px 8px',
           borderRadius: '2px',
           cursor: 'pointer',
@@ -674,7 +674,7 @@ function MusicItemCard({ musicId, labelText, musicModule, activePlayingId, setAc
           background: 'rgba(255, 255, 255, 0.03)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
           color: 'rgba(255,255,255,0.7)',
-          fontSize: '8px',
+          fontSize: '12px',
           padding: '2px 4px',
           borderRadius: '2px',
           cursor: 'pointer',
@@ -764,7 +764,7 @@ function SoundItemCard({ soundId, labelText, soundModule, mkfName }) {
       }}
     >
       <span style=${{ fontSize: '20px' }}>${isMuteBtn ? '🔇' : '🔊'}</span>
-      <span style=${{ fontSize: '8.5px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold', textAlign: 'center' }}>
+      <span style=${{ fontSize: '12px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold', textAlign: 'center' }}>
         ${isMuteBtn ? '全部静音' : labelText}
       </span>
       <button 
@@ -773,7 +773,7 @@ function SoundItemCard({ soundId, labelText, soundModule, mkfName }) {
           background: isMuteBtn ? 'rgba(255, 59, 111, 0.1)' : 'rgba(0, 255, 157, 0.1)',
           border: isMuteBtn ? '1px solid rgba(255, 59, 111, 0.2)' : '1px solid rgba(0, 255, 157, 0.2)',
           color: isMuteBtn ? '#ff3b6f' : 'var(--glow-green)',
-          fontSize: '8px',
+          fontSize: '12px',
           padding: '2px 8px',
           borderRadius: '2px',
           cursor: 'pointer',
@@ -793,7 +793,7 @@ function SoundItemCard({ soundId, labelText, soundModule, mkfName }) {
             background: 'rgba(255, 255, 255, 0.03)',
             border: '1px solid rgba(255, 255, 255, 0.08)',
             color: 'rgba(255,255,255,0.7)',
-            fontSize: '8px',
+            fontSize: '12px',
             padding: '2px 4px',
             borderRadius: '2px',
             cursor: 'pointer',
@@ -821,15 +821,6 @@ function RngPlayerModal({ rngPlayerState, setRngPlayerState, handleRngSliderChan
   return html`
     <div id="rng-player-modal" style=${{ display: 'flex', position: 'fixed', zIndex: 100000, left: 0, top: 0, width: '100vw', height: '100vh', background: 'rgba(5,5,8,0.85)', backdropFilter: 'blur(15px)', WebkitBackdropFilter: 'blur(15px)', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
       <div style=${{ '--modal-accent': 'var(--glow-green)', background: 'rgba(10,10,15,0.98)', border: '1px solid var(--glow-green)', borderRadius: '4px', boxShadow: '0 0 30px rgba(0, 255, 157, 0.2)', display: 'flex', flexDirection: 'column', overflow: 'hidden', fontFamily: "'JetBrains Mono', sans-serif" }}>
-        <!-- 播放器头部 -->
-        <div class="tool-modal-header">
-          <div class="tool-modal-title-row">
-            <div class="tool-modal-dot"></div>
-            <span class="tool-modal-heading">🎬 RNG 剧情全屏动画高清播放器</span>
-          </div>
-          <button onClick=${close} class="tool-modal-close">✕</button>
-        </div>
-
         <!-- 播放画面区 -->
         <div style=${{ flex: 1, display: 'flex', alignItems: 'center', justifyScontent: 'center', background: '#000', padding: '20px', overflow: 'auto', minWidth: '360px', minHeight: '240px' }}>
           <canvas id="rng-modal-canvas" width="320" height="200" style=${{ display: 'block', imageRendering: 'pixelated', background: '#000', boxShadow: '0 0 20px rgba(0,0,0,0.8)', border: '1px solid rgba(255,255,255,0.05)', width: `${320 * rngPlayerState.scale}px`, height: `${200 * rngPlayerState.scale}px` }}></canvas>
@@ -840,17 +831,17 @@ function RngPlayerModal({ rngPlayerState, setRngPlayerState, handleRngSliderChan
           <!-- 进度条 -->
           <div style=${{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <input type="range" min="0" max=${Math.max(0, rngPlayerState.totalFrames - 1)} value=${rngPlayerState.currentFrame} onInput=${(e) => handleRngSliderChange(e.target.value)} style=${{ flex: 1, height: '3px', background: 'rgba(255,255,255,0.1)', borderRadius: '2px', outline: 'none', appearance: 'none', cursor: 'pointer', accentColor: 'var(--glow-green)' }} />
-            <span style=${{ fontSize: '9px', color: 'var(--glow-yellow)', fontWeight: 'bold', fontFamily: "'JetBrains Mono', monospace", minWidth: '60px', textAlign: 'right' }}>${rngPlayerState.currentFrame + 1} / ${rngPlayerState.totalFrames} 帧</span>
+            <span style=${{ fontSize: '12px', color: 'var(--glow-yellow)', fontWeight: 'bold', fontFamily: "'JetBrains Mono', monospace", minWidth: '60px', textAlign: 'right' }}>${rngPlayerState.currentFrame + 1} / ${rngPlayerState.totalFrames} 帧</span>
           </div>
 
           <div style=${{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style=${{ fontSize: '8.5px', color: 'rgba(255,255,255,0.4)' }}>${rngPlayerState.title}</span>
+            <span style=${{ fontSize: '12px', color: 'rgba(255,255,255,0.4)' }}>${rngPlayerState.title}</span>
             
             <div style=${{ display: 'flex', gap: '8px', alignIitems: 'center' }}>
               <!-- 尺寸选择器 -->
               <div style=${{ display: 'flex', alignItems: 'center', gap: '4px', marginRight: '8px' }}>
-                <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>📺 分辨率:</span>
-                <select value=${rngPlayerState.scale} onChange=${(e) => update({ scale: parseInt(e.target.value) || 2 })} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', outline: 'none', cursor: 'pointer', borderRadius: '2px' }}>
+                <span style=${{ fontSize: '12px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>📺 分辨率:</span>
+                <select value=${rngPlayerState.scale} onChange=${(e) => update({ scale: parseInt(e.target.value) || 2 })} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', fontSize: '12px', padding: '2px 4px', outline: 'none', cursor: 'pointer', borderRadius: '2px' }}>
                   <option value="1">320x200 (1X)</option>
                   <option value="2">640x400 (2X)</option>
                   <option value="3">960x600 (3X)</option>
@@ -858,17 +849,17 @@ function RngPlayerModal({ rngPlayerState, setRngPlayerState, handleRngSliderChan
                 </select>
               </div>
 
-              <button class="btn-dbg" onClick=${() => update({ isPlaying: !isPlaying })} style=${{
+              <button class="btn" onClick=${() => update({ isPlaying: !isPlaying })} style=${{
                 color: isPlaying ? 'var(--glow-red)' : 'var(--glow-green)',
                 borderColor: isPlaying ? 'rgba(255, 59, 111, 0.25)' : 'rgba(0, 255, 157, 0.25)',
                 background: isPlaying ? 'rgba(255, 59, 111, 0.05)' : 'rgba(0, 255, 157, 0.05)',
                 padding: '2px 10px',
-                fontSize: '8.5px',
+                fontSize: '12px',
                 fontWeight: 'bold',
                 borderRadius: '2px',
                 cursor: 'pointer'
               }}>${isPlaying ? '⏸ 暂停' : '▶ 播放'}</button>
-              <button class="btn-dbg" onClick=${close} style=${{ color: '#fff', borderColor: 'rgba(255,255,255,0.1)', padding: '2px 10px', fontSize: '8.5px', borderRadius: '2px', cursor: 'pointer' }}>✕ 关闭</button>
+              <button class="btn" onClick=${close} style=${{ color: '#fff', borderColor: 'rgba(255,255,255,0.1)', padding: '2px 10px', fontSize: '12px', borderRadius: '2px', cursor: 'pointer' }}>✕ 关闭</button>
             </div>
           </div>
         </div>
@@ -878,7 +869,7 @@ function RngPlayerModal({ rngPlayerState, setRngPlayerState, handleRngSliderChan
 }
 
 const DEFAULT_MGO_ID = 2;  // 李逍遥
-const DEFAULT_MAP_ID = 12; // 盛渔村
+const DEFAULT_MAP_ID = 12; // 客栈客房
 const LAST_MGO_ID = 636;
 const LAST_MAP_ID = 225;
 
@@ -1225,76 +1216,57 @@ export function ImageExplorerApp({ isActive: isVisible, tab: currentType, ids, g
   }
 
   return html`
-    <div class="pal-dashboard picture-panel library-section">
-        <!-- 图片大类 Tabs 切换栏 -->
-        <div class="tool-modal-tabbar">
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'rgm' ? 'active' : ''}`} onClick=${() => go('rgm')} style=${{ '--tab-accent': 'var(--glow-green)' }}>头像界面 (rgm.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'mgo' ? 'active' : ''}`} onClick=${() => go('mgo')}>角色动作 (mgo.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'fbp' ? 'active' : ''}`} onClick=${() => go('fbp')}>背景原画 (fbp.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'gop' ? 'active' : ''}`} onClick=${() => go('gop')}>场景图元 (gop.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'pic' ? 'active' : ''}`} onClick=${() => go('pic')}>物品效果 (data.mkf #9)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'ball' ? 'active' : ''}`} onClick=${() => go('ball')}>物品小图标 (ball.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'msg' ? 'active' : ''}`} onClick=${() => go('msg')}>剧情文本 (msg)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'wor16' ? 'active' : ''}`} onClick=${() => go('wor16')}>点阵字库 (wor16.asc)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'word' ? 'active' : ''}`} onClick=${() => go('word')}>短语资源 (word.dat)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'rng' ? 'active' : ''}`} onClick=${() => go('rng')}>全屏动画 (rng.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'music' ? 'active' : ''}`} onClick=${() => go('music')}>背景音乐 (mus.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'sounds' ? 'active' : ''}`} onClick=${() => go('sounds')} style=${{ '--tab-accent': 'var(--glow-blue)' }}>系统音效 (sounds.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'sound' ? 'active' : ''}`} onClick=${() => go('sound')}>游戏音效 (voc.mkf)</button>
-          <button class=${`btn-dbg image-tab-btn tool-modal-tab-btn tool-modal-tab-btn--compact ${currentType === 'palette' ? 'active' : ''}`} onClick=${() => go('palette')} style=${{ '--tab-accent': 'var(--glow-yellow)' }}>游戏调色板 (palette)</button>
-        </div>
-
+    <div class="library-images">
         <!-- 二级筛选项控制栏 (根据选中的类型动态显示) -->
         <div style=${{ background: 'rgba(0,0,0,0.25)', padding: '6px 12px', borderBottom: '1px solid var(--border-glass)', display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
           <!-- MGO (角色) 筛选项 -->
           ${currentType === 'mgo' && html`
             <div id="filter-mgo-container" style=${{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>👤 形象:</span>
-              <select value=${String(mgoId)} onChange=${(e) => go('mgo', Number(e.target.value))} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', outline: 'none', width: '140px', cursor: 'pointer' }}>
-                <option value="2">Role 0 (李逍遥)</option>
-                <option value="3">Role 1 (赵灵儿)</option>
-                <option value="7">Role 2 (林月如)</option>
-                <option value="525">Role 3 (巫后)</option>
-                <option value="5">Role 4 (阿奴)</option>
-                <option value="26">Role 5 (盖罗娇)</option>
+              <span style=${{ fontSize: '12px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>👤 形象:</span>
+              <select class="input" value=${String(mgoId)} onChange=${(e) => go('mgo', Number(e.target.value))} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '12px', padding: '2px 4px', outline: 'none', width: '140px', cursor: 'pointer' }}>
+                <option value="2">李逍遥</option>
+                <option value="3">赵灵儿</option>
+                <option value="7">林月如</option>
+                <option value="525">巫后</option>
+                <option value="5">阿奴</option>
+                <option value="26">盖罗娇</option>
               </select>
-              <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>或输入动作包 ID:</span>
-              <input type="number" id="input-image-role-id" value=${mgoInput} min="0" max=${LAST_MGO_ID} onInput=${(e) => editPackId('mgo', e.target.value, setMgoInput, LAST_MGO_ID)} onBlur=${() => setMgoInput(String(mgoId))} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', width: '50px', outline: 'none', textAlign: 'center' }} />
+              <span style=${{ fontSize: '12px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>或输入动作包 ID:</span>
+              <input type="number" id="input-image-role-id" value=${mgoInput} min="0" max=${LAST_MGO_ID} onInput=${(e) => editPackId('mgo', e.target.value, setMgoInput, LAST_MGO_ID)} onBlur=${() => setMgoInput(String(mgoId))} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '12px', padding: '2px 4px', width: '50px', outline: 'none', textAlign: 'center' }} />
             </div>
           `}
 
           <!-- GOP (图元) 筛选项 -->
           ${currentType === 'gop' && html`
             <div id="filter-gop-container" style=${{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>🗺️ 场景图元包 (对应大地图 ID):</span>
-              <select value=${String(mapId)} onChange=${(e) => go('gop', Number(e.target.value))} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', outline: 'none', width: '150px', cursor: 'pointer' }}>
-                <option value="12">Map 12 (盛渔村/客栈)</option>
-                <option value="1">Map 1 (李逍遥家/卧室)</option>
-                <option value="10">Map 10 (盛渔村客栈房)</option>
-                <option value="16">Map 16 (仙灵岛荷花池)</option>
-                <option value="20">Map 20 (仙灵岛水月宫)</option>
-                <option value="24">Map 24 (十里坡)</option>
+              <span style=${{ fontSize: '12px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>🗺️ 场景图元包 (对应大地图 ID):</span>
+              <select class="input" value=${String(mapId)} onChange=${(e) => go('gop', Number(e.target.value))} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '12px', padding: '2px 4px', outline: 'none', width: '150px', cursor: 'pointer' }}>
+                <option value="12">地图 12（客栈客房）</option>
+                <option value="10">地图 10（客栈大堂）</option>
+                <option value="1">地图 1（客栈外）</option>
+                <option value="2">地图 2（渔港）</option>
+                <option value="4">地图 4（村外树林）</option>
               </select>
-              <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>或输入大地图 ID (0-225):</span>
-              <input type="number" id="input-image-map-id" value=${mapInput} min="0" max=${LAST_MAP_ID} onInput=${(e) => editPackId('gop', e.target.value, setMapInput, LAST_MAP_ID)} onBlur=${() => setMapInput(String(mapId))} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', width: '50px', outline: 'none', textAlign: 'center' }} />
+              <span style=${{ fontSize: '12px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>或输入大地图 ID (0-225):</span>
+              <input type="number" id="input-image-map-id" value=${mapInput} min="0" max=${LAST_MAP_ID} onInput=${(e) => editPackId('gop', e.target.value, setMapInput, LAST_MAP_ID)} onBlur=${() => setMapInput(String(mapId))} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.06)', color: '#fff', fontSize: '12px', padding: '2px 4px', width: '50px', outline: 'none', textAlign: 'center' }} />
             </div>
           `}
 
           <!-- 剧情文本特有：排版方案切换（网格平铺 vs 单行纵向列表） -->
           ${currentType === 'msg' && html`
             <div style=${{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>📐 排版方案:</span>
+              <span style=${{ fontSize: '12px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>📐 排版方案:</span>
               <button 
-                class=${`btn-dbg ${!isVerticalMsg ? 'active' : ''}`} 
+                class=${`btn ${!isVerticalMsg ? 'is-on' : ''}`} 
                 onClick=${() => setIsVerticalMsg(false)} 
-                style=${{ padding: '2px 6px', fontSize: '8px', cursor: 'pointer', background: !isVerticalMsg ? 'rgba(0, 255, 157, 0.1)' : 'transparent', color: !isVerticalMsg ? 'var(--glow-green)' : '#fff', borderColor: !isVerticalMsg ? 'var(--glow-green)' : 'rgba(255,255,255,0.1)' }}
+                style=${{ padding: '2px 6px', fontSize: '12px', cursor: 'pointer', background: !isVerticalMsg ? 'rgba(0, 255, 157, 0.1)' : 'transparent', color: !isVerticalMsg ? 'var(--glow-green)' : '#fff', borderColor: !isVerticalMsg ? 'var(--glow-green)' : 'rgba(255,255,255,0.1)' }}
               >
                 网格平铺 (Grid)
               </button>
               <button 
-                class=${`btn-dbg ${isVerticalMsg ? 'active' : ''}`} 
+                class=${`btn ${isVerticalMsg ? 'is-on' : ''}`} 
                 onClick=${() => setIsVerticalMsg(true)} 
-                style=${{ padding: '2px 6px', fontSize: '8px', cursor: 'pointer', background: isVerticalMsg ? 'rgba(0, 255, 157, 0.1)' : 'transparent', color: isVerticalMsg ? 'var(--glow-green)' : '#fff', borderColor: isVerticalMsg ? 'var(--glow-green)' : 'rgba(255,255,255,0.1)' }}
+                style=${{ padding: '2px 6px', fontSize: '12px', cursor: 'pointer', background: isVerticalMsg ? 'rgba(0, 255, 157, 0.1)' : 'transparent', color: isVerticalMsg ? 'var(--glow-green)' : '#fff', borderColor: isVerticalMsg ? 'var(--glow-green)' : 'rgba(255,255,255,0.1)' }}
               >
                 单行纵向 (List)
               </button>
@@ -1303,39 +1275,39 @@ export function ImageExplorerApp({ isActive: isVisible, tab: currentType, ids, g
 
           <!-- 全局缩放比例滑块 -->
           <div style=${{ display: 'flex', alignItems: 'center', gap: '6px', marginLeft: 'auto' }}>
-            <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>🔍 像素放大:</span>
+            <span style=${{ fontSize: '12px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>🔍 像素放大:</span>
             <input type="range" min="1" max="4" step="0.5" value=${currentScale} onInput=${(e) => setCurrentScale(parseFloat(e.target.value))} style=${{ width: '80px', height: '3px', background: 'rgba(255,255,255,0.1)', borderRadius: '2px', outline: 'none', appearance: 'none', cursor: 'pointer' }} />
-            <span style=${{ fontSize: '8.5px', color: 'var(--glow-yellow)', fontWeight: 'bold', minWidth: '18px' }}>${currentScale}X</span>
+            <span style=${{ fontSize: '12px', color: 'var(--glow-yellow)', fontWeight: 'bold', minWidth: '18px' }}>${currentScale}X</span>
           </div>
         </div>
 
         <!-- 资源平铺展示画廊区 -->
         <div id="image-gallery-container" style=${{ flex: 1, overflowY: 'auto', padding: '12px', display: 'flex', flexWrap: 'wrap', gap: '8px', background: '#040406', alignContent: 'start', '--image-explorer-scale': currentScale }}>
-          ${!modules ? html`<span style=${{ color: 'rgba(255,255,255,0.4)', fontSize: '9px', gridColumn: 'span 8', textAlign: 'center', width: '100%' }}>正在初始化底层解包引擎并载入依赖归档文件...</span>` : 
-            (totalItems <= 0 ? html`<span style=${{ color: 'rgba(255,255,255,0.25)', fontSize: '9.5px', gridColumn: 'span 8', textAlign: 'center', width: '100%' }}>未找到有效精灵资源，或该资源包内数据为空</span>` : renderedItems)
+          ${!modules ? html`<span style=${{ color: 'rgba(255,255,255,0.4)', fontSize: '12px', gridColumn: 'span 8', textAlign: 'center', width: '100%' }}>正在初始化底层解包引擎并载入依赖归档文件...</span>` : 
+            (totalItems <= 0 ? html`<span style=${{ color: 'rgba(255,255,255,0.25)', fontSize: '12px', gridColumn: 'span 8', textAlign: 'center', width: '100%' }}>未找到有效精灵资源，或该资源包内数据为空</span>` : renderedItems)
           }
         </div>
 
         <!-- 底部导航与分页面板 -->
         <div style=${{ background: 'rgba(0,0,0,0.6)', padding: '8px 12px', borderTop: '1px solid var(--border-glass)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style=${{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style=${{ fontSize: '9px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>${totalText}</span>
+            <span style=${{ fontSize: '12px', color: 'rgba(255,255,255,0.4)', fontWeight: 'bold' }}>${totalText}</span>
           </div>
           
           <!-- 分页控制器（仅剧情文本 MSG 激活，其它类型平铺懒加载） -->
           ${currentType === 'msg' && html`
             <div id="image-page-controller" style=${{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <select value=${itemsPerPage} onChange=${(e) => { setItemsPerPage(parseInt(e.target.value)); setCurrentPage(0); }} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', fontSize: '8.5px', padding: '2px 4px', outline: 'none', cursor: 'pointer', borderRadius: '2px', marginRight: '6px' }}>
+              <select value=${itemsPerPage} onChange=${(e) => { setItemsPerPage(parseInt(e.target.value)); setCurrentPage(0); }} style=${{ background: '#08080c', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', fontSize: '12px', padding: '2px 4px', outline: 'none', cursor: 'pointer', borderRadius: '2px', marginRight: '6px' }}>
                 <option value="15">15 句/页</option>
                 <option value="30">30 句/页</option>
                 <option value="50">50 句/页</option>
                 <option value="100">100 句/页</option>
               </select>
-              <button class="btn-dbg" onClick=${() => setCurrentPage(0)} disabled=${currentPage === 0} style=${{ color: '#fff', padding: '2px 8px', fontSize: '9px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === 0 ? 0.4 : 1 }}>⏮ 首页</button>
-              <button class="btn-dbg" onClick=${() => setCurrentPage(currentPage - 1)} disabled=${currentPage === 0} style=${{ color: '#fff', padding: '2px 8px', fontSize: '9px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === 0 ? 0.4 : 1 }}>◀ 上一页</button>
-              <span style=${{ fontSize: '9.5px', color: 'var(--glow-yellow)', fontWeight: 'bold', fontFamily: "'JetBrains Mono', monospace" }}>${currentPage + 1} / ${pageCount}</span>
-              <button class="btn-dbg" onClick=${() => setCurrentPage(currentPage + 1)} disabled=${currentPage === pageCount - 1} style=${{ color: '#fff', padding: '2px 8px', fontSize: '9px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === pageCount - 1 ? 0.4 : 1 }}>下一页 ▶</button>
-              <button class="btn-dbg" onClick=${() => setCurrentPage(pageCount - 1)} disabled=${currentPage === pageCount - 1} style=${{ color: '#fff', padding: '2px 8px', fontSize: '9px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === pageCount - 1 ? 0.4 : 1 }}>尾页 ⏭</button>
+              <button class="btn" onClick=${() => setCurrentPage(0)} disabled=${currentPage === 0} style=${{ color: '#fff', padding: '2px 8px', fontSize: '12px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === 0 ? 0.4 : 1 }}>⏮ 首页</button>
+              <button class="btn" onClick=${() => setCurrentPage(currentPage - 1)} disabled=${currentPage === 0} style=${{ color: '#fff', padding: '2px 8px', fontSize: '12px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === 0 ? 0.4 : 1 }}>◀ 上一页</button>
+              <span style=${{ fontSize: '12px', color: 'var(--glow-yellow)', fontWeight: 'bold', fontFamily: "'JetBrains Mono', monospace" }}>${currentPage + 1} / ${pageCount}</span>
+              <button class="btn" onClick=${() => setCurrentPage(currentPage + 1)} disabled=${currentPage === pageCount - 1} style=${{ color: '#fff', padding: '2px 8px', fontSize: '12px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === pageCount - 1 ? 0.4 : 1 }}>下一页 ▶</button>
+              <button class="btn" onClick=${() => setCurrentPage(pageCount - 1)} disabled=${currentPage === pageCount - 1} style=${{ color: '#fff', padding: '2px 8px', fontSize: '12px', borderColor: 'rgba(255,255,255,0.1)', cursor: 'pointer', opacity: currentPage === pageCount - 1 ? 0.4 : 1 }}>尾页 ⏭</button>
             </div>
           `}
         </div>

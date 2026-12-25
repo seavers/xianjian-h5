@@ -42,13 +42,31 @@ export function walkParty(direction, canWalk) {
   setRolePos(...target);
 }
 
+// 按确认键时依次调查的 13 个位置，由近到远：脚下，然后沿朝向展开 4 排、每排 3 个
+export function getSearchPoints(x, y, dir) {
+  const stepX = dir === 2 || dir === 3 ? 16 : -16;
+  const stepY = dir === 0 || dir === 3 ? 8 : -8;
+  const points = [{ x, y }];
+  for (let i = 0; i < 4; i++) {
+    const [baseX, baseY] = [x + stepX * i, y + stepY * i];
+    points.push({ x: baseX + stepX, y: baseY + stepY }, { x: baseX, y: baseY + stepY * 2 }, { x: baseX + stepX * 2, y: baseY });
+  }
+  return points;
+}
+
+// 触发方式 1 至 3 的物件能被调查到第几个位置
+export const getSearchReach = (trigMode) => trigMode * 6 - 4;
+
 // 主角是否进入了物件的碰触范围
 export function isTouching(obj) {
   if (obj.state <= 0 || obj.trigMode < TOUCH_NEAR || !obj.trigScr) return false;
   const x = state.mx * 32 + state.mhalf * 16;
   const y = state.my * 16 + state.mhalf * 8;
-  return Math.abs(obj.x - x) + Math.abs(obj.y - y) * 2 < (obj.trigMode - TOUCH_NEAR) * 32 + 16;
+  return Math.abs(obj.x - x) + Math.abs(obj.y - y) * 2 < getTouchDistance(obj.trigMode);
 }
+
+// 碰触范围是菱形：横向距离加两倍纵向距离小于此值
+export const getTouchDistance = (trigMode) => (trigMode - TOUCH_NEAR) * 32 + 16;
 
 // 碰触到会走动的 NPC 时，主角站住，NPC 面向主角。返回是否需要重绘
 export function faceTouchedNpc(npc) {

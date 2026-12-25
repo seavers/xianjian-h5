@@ -1,89 +1,66 @@
-// studio.html 的入口：游戏加调试面板
+// studio.html 的入口：游戏，加上围绕它的研究工具
 import { startGame } from '../js/app.js';
-import * as Battle from '../js/battle/battle.js';
-import { setRolePos } from '../js/engine/actor.js';
-import { state } from '../js/engine/state.js';
-import { file_caches } from '../js/resources/loader.js';
-import { caches } from '../js/resources/pal.js';
-import { update, updateCount } from '../js/ui/draw.js';
 import { initStage, setStageScale } from '../js/ui/stage.js';
-import { initDashboardRuntime } from './dashboardRuntime.js';
-import { initDebugActions } from './debugActions.js';
-import { initMapModal } from './mapModal.js';
-import { initSceneTools } from './sceneTools.js';
-import { initScriptLogPanel } from './scriptLogPanel.js';
-import { initStepDebugger } from './stepDebugger.js';
+import { initOverlay } from './studio/overlay.js';
+import { initShell } from './studio/shell.js';
+import { getStudio, setStudio } from './studio/store.js';
 
-// 面板仍有一部分经全局变量读取游戏，改用 js/debug 的 game 接口后即可删除
-function exposeGlobals() {
-  Object.assign(window, {
-    state,
-    setRolePos,
-    Battle,
-    updateGameScreen: update,
-    updateCount,
-    file_caches,
-    pal_caches: caches,
-    // NPC 打标与筛选，由面板上的复选框修改，ui/draw.js 读取
-    SHOW_NPC_ID_ON_SCREEN: false,
-    ONLY_HUMAN_NPC: false,
-    ONLY_VISIBLE_NPC: true,
-    ONLY_HAS_TRIG_NPC: false
-  });
-}
 
-function initPanels() {
-  exposeGlobals();
-  initSceneTools();
-  initDebugActions();
-  initMapModal();
-  const { getInstructionDetail } = initStepDebugger();
-  initDashboardRuntime({ scriptLogApi: initScriptLogPanel({ getInstructionDetail }) });
-}
+const STAGE_WIDTH = 320;
+const RIGHT = { min: 300, normal: 380, narrow: 330 };
+const MIN_CENTER = 320;
 
-const SCALES = [2, 3, 4];
+// 没有选过大小时，按窗口宽度取一个，保证中间和右边够用
+const getDefaultScale = () => (window.innerWidth < 1440 ? 1.5 : window.innerWidth < 2100 ? 2 : 3);
 
-function setScale(scale) {
+function applySizes() {
+  const { scale: savedScale, right } = getStudio().sizes;
+  const scale = savedScale ?? getDefaultScale();
   setStageScale(scale);
-  document.getElementById('viewport-control-bar').style.width = `${state.WIDTH * scale}px`;
-  document.querySelectorAll('[data-scale]').forEach((button) => {
-    button.classList.toggle('active', button.getAttribute('data-scale') === String(scale));
-  });
-  SCALES.forEach((s) => document.body.classList.toggle(`game-viewport-${s}x`, s === scale));
+  document.querySelectorAll('[data-scale]').forEach((button) => button.classList.toggle('is-on', Number(button.getAttribute('data-scale')) === scale));
+
+  const left = STAGE_WIDTH * scale;
+  const widest = Math.max(RIGHT.min, window.innerWidth - left - MIN_CENTER);
+  const wanted = right ?? (window.innerWidth < 1440 ? RIGHT.narrow : RIGHT.normal);
+  const { style } = document.documentElement;
+  style.setProperty('--left-width', `${left}px`);
+  style.setProperty('--right-width', `${Math.min(widest, Math.max(RIGHT.min, wanted))}px`);
 }
 
-function initScaleButtons() {
-  document.querySelectorAll('[data-scale]').forEach((button) => {
-    button.addEventListener('click', () => setScale(Number(button.getAttribute('data-scale'))));
-  });
-  setScale(window.innerWidth < 1400 ? 2 : 3);
-}
-
-// 拖动左边缘调整面板宽度
-function initResizeHandle() {
-  let isResizing = false;
-  const setResizing = (value) => {
-    isResizing = value;
-    document.body.style.cursor = value ? 'col-resize' : '';
-    document.body.style.userSelect = value ? 'none' : '';
+function initSizes() {
+  const setSizes = (changes) => {
+    setStudio({ sizes: { ...getStudio().sizes, ...changes } });
+    applySizes();
   };
-
-  document.getElementById('resize-handle').addEventListener('mousedown', () => setResizing(true));
-  document.addEventListener('mouseup', () => { if (isResizing) setResizing(false); });
-  document.addEventListener('mousemove', (e) => {
-    if (!isResizing) return;
-    const width = window.innerWidth - e.clientX;
-    if (width >= 600 && width <= 1400) document.body.style.gridTemplateColumns = `1fr ${width}px`;
+  for (const button of document.querySelectorAll('[data-scale]')) {
+    button.addEventListener('click', () => setSizes({ scale: Number(button.getAttribute('data-scale')) }));
+  }
+  const splitter = document.getElementById('right-splitter');
+  splitter.addEventListener('pointerdown', (ev) => {
+    splitter.setPointerCapture(ev.pointerId);
+    splitter.classList.add('is-dragging');
   });
+  splitter.addEventListener('pointermove', (ev) => {
+    if (splitter.hasPointerCapture(ev.pointerId)) setSizes({ right: Math.round(window.innerWidth - ev.clientX) });
+  });
+  splitter.addEventListener('lostpointercapture', () => splitter.classList.remove('is-dragging'));
+  splitter.addEventListener('dblclick', () => setSizes({ right: null }));
+  window.addEventListener('resize', applySizes);
+  applySizes();
 }
 
 // studio.html?debug=2 直接载入存档 2，跳过标题页
 function getSaveSlot() {
-  const params = new URLSearchParams(location.search);
-  return params.has('debug') ? parseInt(params.get('debug'), 10) || 1 : null;
+  const slot = new URLSearchParams(location.search).get('debug');
+  return slot === null ? null : parseInt(slot, 10) || 1;
 }
 
 initStage();
-initScaleButtons();
-initResizeHandle();
-startGame({ saveSlot: getSaveSlot(), onReady: initPanels });
+initSizes();
+startGame({
+  saveSlot: getSaveSlot(),
+  onReady: () => {
+    initShell();
+    initOverlay();
+  }
+});

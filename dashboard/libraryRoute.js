@@ -4,8 +4,14 @@
 // 各分区的栏目，第一个为默认栏目
 export const SECTIONS = {
   game: ['role', 'npc', 'item', 'script', 'scene', 'shop', 'growth'],
-  battle: ['enemy', 'team', 'magic', 'pos', 'abc', 'f', 'fire', 'data10'],
+  battle: ['enemy', 'team', 'magic', 'poison', 'pos', 'abc', 'f', 'fire', 'data10'],
   image: ['rgm', 'mgo', 'fbp', 'gop', 'pic', 'ball', 'msg', 'wor16', 'word', 'rng', 'music', 'sounds', 'sound', 'palette']
+};
+
+// 每种对象所在的分区与栏目，资料库与检查器用它互相跳转
+export const OBJECT_PAGES = {
+  role: ['game', 'role'], npc: ['game', 'npc'], item: ['game', 'item'], script: ['game', 'script'], scene: ['game', 'scene'], store: ['game', 'shop'],
+  enemy: ['battle', 'enemy'], team: ['battle', 'team'], magic: ['battle', 'magic'], poison: ['battle', 'poison']
 };
 
 export function formatRoute(section, tab, id) {

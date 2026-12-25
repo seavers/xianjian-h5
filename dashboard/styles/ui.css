@@ -1,0 +1,136 @@
+/* 功能区的基础样式：配色、文字、按钮、列表与卡片，开发页与资料库共用 */
+:root {
+  --ui-bg: #0e1116;
+  --ui-panel: #151920;
+  --ui-raised: #1c222b;
+  --ui-hover: #242c37;
+  --ui-line: #2a323e;
+  --ui-text: #dbe1ea;
+  --ui-dim: #94a0b3;
+  --ui-gold: #e3b84e;
+  --ui-link: #82b6ff;
+  --ui-good: #65c98e;
+  --ui-bad: #f0737c;
+  --ui-mana: #6fa8f5;
+  --ui-gold-soft: rgba(227, 184, 78, 0.14);
+  --ui-radius: 6px;
+}
+
+.ui {
+  font: 13px/1.55 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.ui) :is(button, input, select, textarea) { font: inherit; }
+:where(.ui button, .ui input, .ui select, .ui textarea, .ui a) { color: inherit; }
+.ui :focus-visible { outline: 2px solid var(--ui-link); outline-offset: 1px; }
+.ui ::-webkit-scrollbar { width: 10px; height: 10px; }
+.ui ::-webkit-scrollbar-thumb { background: #343e4c; border: 2px solid var(--ui-panel); border-radius: 6px; }
+.ui ::-webkit-scrollbar-track { background: transparent; }
+
+.dim { color: var(--ui-dim); }
+.good { color: var(--ui-good); }
+.bad { color: var(--ui-bad); }
+.gold { color: var(--ui-gold); }
+.mana { color: var(--ui-mana); }
+.nowrap { white-space: nowrap; }
+.grow { flex: 1; min-width: 0; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row-tight { display: flex; align-items: center; gap: 6px; }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.pre { white-space: pre-line; }
+
+/* 按钮与输入 */
+.btn {
+  padding: 3px 10px;
+  background: var(--ui-raised);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.btn:hover:not(:disabled) { background: var(--ui-hover); border-color: #3b4656; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn.is-on { color: var(--ui-gold); border-color: var(--ui-gold); background: var(--ui-gold-soft); }
+.btn.is-primary { color: #14100a; background: var(--ui-gold); border-color: var(--ui-gold); font-weight: 600; }
+.btn.is-primary:hover:not(:disabled) { background: #f0c866; }
+.btn.is-danger { color: var(--ui-bad); }
+.btn.is-plain { background: none; border-color: transparent; color: var(--ui-dim); padding: 3px 6px; }
+.btn.is-plain:hover:not(:disabled) { color: var(--ui-text); }
+
+.input {
+  padding: 3px 8px;
+  background: #0b0e13;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  min-width: 0;
+}
+.input::placeholder { color: #6d788a; }
+.input[type='number'] { width: 74px; }
+textarea.input { width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.check { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+.check input { accent-color: var(--ui-gold); }
+
+/* 指向某个对象的链接：点了在检查器或资料库里打开 */
+.ref {
+  display: inline;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--ui-link);
+  cursor: pointer;
+  text-align: left;
+  text-decoration: none;
+}
+.ref:hover { text-decoration: underline; }
+
+/* 分段标题 */
+.section { display: flex; flex-direction: column; gap: 6px; }
+.section + .section, .note + .section, .row + .section { margin-top: 16px; }
+.section > h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ui-text); }
+.section > h3 .count { color: var(--ui-dim); font-weight: 400; }
+.section > h3 .actions { margin-left: auto; display: flex; gap: 6px; font-weight: 400; }
+
+/* 名称与值 */
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1px; border: 1px solid var(--ui-line); border-radius: var(--ui-radius); overflow: hidden; }
+.fact { padding: 5px 9px; min-width: 0; box-shadow: 0 0 0 1px var(--ui-line); }
+.fact > dt { font-size: 12px; color: var(--ui-dim); }
+.fact > dd { overflow-wrap: anywhere; }
+.fact.is-wide { grid-column: 1 / -1; }
+
+.tag { display: inline-block; padding: 0 7px; font-size: 12px; line-height: 20px; border-radius: 10px; background: var(--ui-raised); color: var(--ui-dim); white-space: nowrap; }
+.tag.is-gold { background: var(--ui-gold-soft); color: var(--ui-gold); }
+.tag.is-good { background: rgba(101, 201, 142, 0.15); color: var(--ui-good); }
+.tag.is-bad { background: rgba(240, 115, 124, 0.15); color: var(--ui-bad); }
+
+.note { padding: 7px 10px; background: var(--ui-raised); border-radius: var(--ui-radius); color: var(--ui-dim); }
+.empty { padding: 20px; text-align: center; color: var(--ui-dim); }
+
+/* 表格 */
+.table { width: 100%; border-collapse: collapse; }
+.table th { position: sticky; top: 0; z-index: 1; padding: 4px 8px; font-size: 12px; font-weight: 500; color: var(--ui-dim); text-align: left; background: var(--ui-panel); border-bottom: 1px solid var(--ui-line); white-space: nowrap; }
+.table td { padding: 4px 6px; border-bottom: 1px solid rgba(42, 50, 62, 0.6); }
+.table tr.is-link { cursor: pointer; }
+.table tr.is-link:hover td { background: var(--ui-hover); }
+.table tr.is-on td { background: var(--ui-gold-soft); }
+.table .num { text-align: right; }
+
+/* 数值条 */
+.bar { height: 6px; background: #0b0e13; border-radius: 3px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--ui-good); transition: width 0.2s; }
+.bar.is-mana > i { background: var(--ui-mana); }
+.bar.is-exp > i { background: var(--ui-gold); }
+.bar.is-low > i { background: var(--ui-bad); }
+
+.sprite { image-rendering: pixelated; flex-shrink: 0; background: #0b0e13; border-radius: 4px; }
+
+/* 只画出可见行的长列表 */
+.virtual-list { flex: 1; min-height: 0; overflow-y: auto; }
+
+/* 对象卡片 */
+.card-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
+.card-head h2 { font-size: 17px; line-height: 1.35; font-weight: 600; }
+.card-kind { font-size: 12px; color: var(--ui-dim); }
+.breakdown { display: flex; flex-wrap: wrap; gap: 2px 6px; font-size: 12px; color: var(--ui-dim); }

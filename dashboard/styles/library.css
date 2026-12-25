@@ -1,50 +1,51 @@
-/* library.html：顶部导航，下方为当前分区 */
-#library-root {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
+/* library.html：顶部导航、栏目标签，下方为列表与卡片 */
+body { background: var(--ui-bg); }
 
-#library-nav {
+#library-root { height: 100%; display: flex; flex-direction: column; }
+
+#library-nav, .library-tabs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  background: #08080c;
-  border-bottom: 1px solid var(--border-glass);
+  gap: 4px;
+  padding: 8px 14px;
+  background: var(--ui-panel);
+  border-bottom: 1px solid var(--ui-line);
+}
+#library-nav h1 { font-size: 15px; font-weight: 600; margin-right: 14px; }
+#library-nav a, .library-tabs a { padding: 3px 11px; border-radius: var(--ui-radius); color: var(--ui-dim); text-decoration: none; }
+#library-nav a:hover, .library-tabs a:hover { color: var(--ui-text); background: var(--ui-raised); }
+#library-nav a.is-on, .library-tabs a.is-on { color: var(--ui-gold); background: var(--ui-gold-soft); }
+.library-tabs { padding-block: 5px; }
+
+.library-page { flex: 1; min-height: 0; display: flex; }
+.library-list { width: 320px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--ui-panel); border-right: 1px solid var(--ui-line); }
+.library-search { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
+.library-filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px 8px; }
+.library-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 12px; background: none; border: 0; text-align: left; cursor: pointer; }
+.library-row:hover { background: var(--ui-hover); }
+.library-row.is-on { background: var(--ui-gold-soft); }
+.library-id { min-width: 38px; }
+.library-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.library-card { flex: 1; min-width: 0; overflow-y: auto; padding: 20px 24px; }
+.library-card > div { max-width: 860px; }
+.library-wide { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px; }
+.library-frame { text-align: center; font-size: 12px; }
+
+/* 敌人站位：按战斗画面 320×200 的比例画出位置 */
+.battle-positions { position: relative; width: 320px; height: 200px; background: #0b0e13; border: 1px solid var(--ui-line); border-radius: var(--ui-radius); }
+.battle-positions span { position: absolute; transform: translate(-50%, -50%); width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background: var(--ui-gold); color: #14100a; font-size: 12px; }
+
+/* 图片与音乐 */
+.library-images { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#image-gallery-container canvas {
+  width: calc(var(--raw-width, 40px) * var(--image-explorer-scale, 2)) !important;
+  height: calc(var(--raw-height, 40px) * var(--image-explorer-scale, 2)) !important;
+  image-rendering: pixelated;
 }
 
-#library-nav h1 {
-  font-size: 13px;
-  color: var(--glow-yellow);
-  margin-right: 12px;
-}
-
-#library-nav a {
-  padding: 4px 10px;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.65);
-  text-decoration: none;
-  border: 1px solid transparent;
-  border-radius: 3px;
-}
-
-#library-nav a:hover {
-  color: #fff;
-}
-
-#library-nav a.active {
-  color: var(--glow-green);
-  border-color: var(--glow-green);
-  background: rgba(0, 255, 157, 0.08);
-}
-
-#library-nav .nav-exit {
-  margin-left: auto;
-}
-
-.library-section {
-  flex: 1;
-  min-height: 0;
+@media (max-width: 760px) {
+  .library-page { flex-direction: column; }
+  .library-list { width: auto; height: 40%; border-right: 0; border-bottom: 1px solid var(--ui-line); }
 }

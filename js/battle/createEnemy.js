@@ -1,4 +1,5 @@
 // 造出战斗中的敌人：开战、召唤、分身、变身共用同一套属性
+import { getWordText } from '../data/words.js';
 import { state } from '../engine/state.js';
 import { loadMkf } from '../resources/loader.js';
 import { deyj } from '../utils/deyj.js';
@@ -20,7 +21,7 @@ export function getEnemyTraits(objId) {
   return {
     id,
     objId,
-    name: `敌人 #${id}`,
+    name: getWordText(objId) || `敌人 #${id}`,
     maxHp: cfg.wHealth,
     level: cfg.wLevel,
     attackStrength: cfg.wAttackStrength,
