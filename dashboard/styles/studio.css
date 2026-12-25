@@ -87,6 +87,9 @@ body {
 
 .value-menu { position: fixed; right: auto; min-width: 0; }
 
+.menu-part { padding-top: 8px; border-top: 1px solid var(--ui-line); }
+.changes-panel { width: 440px; max-height: 70vh; overflow-y: auto; }
+
 /* 快照 */
 .snapshot-panel { width: 460px; }
 .snapshot-list, .comparison { display: flex; flex-direction: column; gap: 8px; max-height: 45vh; overflow-y: auto; }

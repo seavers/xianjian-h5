@@ -4,7 +4,7 @@ import { describeNpc, describeScene, formatTile } from '../../js/data/world.js';
 import { describePurpose, listEntrances, listExits } from '../../js/data/xref.js';
 import { loadMgo, loadMgoCount } from '../../js/resources/pal.js';
 import { React, html } from '../ui/react.js';
-import { Ref, Value, useLinks, useStatic } from '../ui/links.js';
+import { Edit, Ref, Value, useLinks, useStatic } from '../ui/links.js';
 import { Facts, Section, Sprite, Tag } from '../ui/widgets.js';
 import { AnyRef, CardHead, NpcRef, ObjectRef, SceneRef, ScriptRef } from './parts.js';
 import { References, ShortList } from './references.js';
@@ -37,7 +37,7 @@ export function NpcCard({ id }) {
       picture=${npc.mgoId > 0 && html`<${Sprite} width=${88} height=${88} imageKey=${`${npc.mgoId}-${npc.frame}`} image=${() => loadMgo(npc.mgoId, npc.frame)} />`}>
       <div class="row">
         <${Tag} tone=${npc.isVisible ? 'good' : undefined}>${npc.nouse !== 0 ? `消失中，还剩 ${Math.abs(npc.nouse)} 帧` : html`<${Value} k=${`npc ${id} state`}>${getObjectStateName(npc.state)}</${Value}>`}</${Tag}>
-        ${npc.trigScr > 0 && html`<${Tag}>${getTriggerModeName(npc.trigMode)}</${Tag}>`}
+        ${npc.trigScr > 0 && html`<${Tag}><${Value} k=${`npc ${id} trigMode`}>${getTriggerModeName(npc.trigMode)}</${Value}></${Tag}>`}
       </div>
       ${purpose.speaker && html`<p class="dim">${getNpcKind(npc)}，称呼取自它的对白</p>`}
     </${CardHead}>
@@ -45,7 +45,7 @@ export function NpcCard({ id }) {
       <${Facts} items=${[
         ['所在场景', npc.sceneId > 0 && html`<${SceneRef} id=${npc.sceneId} />`],
         ['格子', formatTile(npc.tile)], ['地图像素坐标', `${npc.x}, ${npc.y}`], ['图层', npc.layer > 0x7FFF ? npc.layer - 0x10000 : npc.layer],
-        ['触发脚本', html`${npc.trigScr > 0 && html`<${ScriptRef} id=${npc.trigScr} /> `}<${Value} k=${`npc ${id} trigScr`}>${npc.trigScr > 0 ? html`<span class="dim">入口</span>` : '无'}</${Value}>`],
+        ['触发脚本', html`${npc.trigScr > 0 ? html`<${ScriptRef} id=${npc.trigScr} />` : '无'} <${Edit} keys=${[`npc ${id} trigScr`]} />`],
         ['自动脚本', npc.autoScr > 0 ? html`<${ScriptRef} id=${npc.autoScr} />` : '无'],
         ['朝向', npc.frameWalkCount > 0 && DIRECTIONS[npc.dir]],
         ['造型', npc.mgoId > 0 && `mgo.mkf #${npc.mgoId}，第 ${npc.frame} / ${loadMgoCount(npc.mgoId)} 帧`]
@@ -92,8 +92,8 @@ function SceneDetails({ id }) {
     <${Section} title="资料">
       <${Facts} items=${[
         ['地图', `#${scene.mapId}`],
-        ['进入时执行', scene.enterScript > 0 ? html`<${ScriptRef} id=${scene.enterScript} />` : '无'],
-        ['传送离开时执行', scene.exitScript > 0 ? html`<${ScriptRef} id=${scene.exitScript} />` : '无']
+        ['进入时执行', html`${scene.enterScript > 0 ? html`<${ScriptRef} id=${scene.enterScript} />` : '无'} <${Edit} keys=${[`scene ${id} enterScriptId`]} />`],
+        ['传送离开时执行', html`${scene.exitScript > 0 ? html`<${ScriptRef} id=${scene.exitScript} />` : '无'} <${Edit} keys=${[`scene ${id} exitScriptId`]} />`]
       ]} />
     </${Section}>
     <${Section} title="人物" count=${people.length}>

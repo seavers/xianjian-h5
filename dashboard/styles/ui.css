@@ -170,6 +170,9 @@ textarea.input { width: 100%; font-family: ui-monospace, Menlo, monospace; font-
 /* 可以点的数值：点了弹出菜单 */
 .value { display: inline; padding: 0; background: none; border: 0; border-bottom: 1px dotted transparent; cursor: pointer; text-align: left; }
 .value:hover { border-bottom-color: var(--ui-gold); color: var(--ui-gold); }
+.value.is-patched { color: var(--ui-gold); border-bottom: 1px dashed var(--ui-gold); }
+.value.edit { color: var(--ui-dim); opacity: 0.6; }
+.value.edit:hover, .value.edit.is-patched { color: var(--ui-gold); opacity: 1; }
 .value.is-watched { border-bottom: 1px solid var(--ui-gold); }
 
 /* 断点的圆点 */

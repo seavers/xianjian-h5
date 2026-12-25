@@ -6,7 +6,7 @@ import { loadMgo, loadMgoCount, loadRgm } from '../../js/resources/pal.js';
 import { FramePlayer } from '../ui/framePlayer.js';
 import { openSpritePack } from '../ui/spritePack.js';
 import { React, html } from '../ui/react.js';
-import { Ref, Value, useLinks } from '../ui/links.js';
+import { Edit, Ref, Value, useLinks } from '../ui/links.js';
 import { Facts, Section, Sprite, Tag } from '../ui/widgets.js';
 import { CardHead, Conditions, ObjectRef, RoleMeters, ScriptRef, SoundButton, StatRow } from './parts.js';
 import { References } from './references.js';
@@ -36,7 +36,7 @@ export function RoleCard({ id }) {
     <${Section} title="装备">
       <${Facts} items=${role.equipments.map((itemId, part) => [EQUIP_PARTS[part], itemId ? html`<${ObjectRef} kind="item" id=${itemId} />` : html`<span class="dim">空</span>`])} />
     </${Section}>
-    <${Section} title="仙术" count=${role.magics.length}>
+    <${Section} title="仙术" count=${role.magics.length} actions=${html`<${Edit} keys=${[`role ${id} magics`]} />`}>
       <div class="row">${role.magics.map((magicId) => html`<${Ref} key=${magicId} kind="magic" id=${magicId}>${getObjectName(magicId)}</${Ref}>`)}</div>
       ${role.magics.length === 0 && html`<p class="dim">还没有学会仙术</p>`}
     </${Section}>

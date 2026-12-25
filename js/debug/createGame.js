@@ -10,6 +10,7 @@
 import { createCommands } from './commands.js';
 import { CommandError } from './errors.js';
 import { createJournal } from './journal.js';
+import { createPatcher } from './patcher.js';
 import { createPauser, STEP_KINDS } from './pauser.js';
 import { captureValues, compareSnapshots } from './snapshots.js';
 import { createTracker } from './tracker.js';
@@ -20,6 +21,10 @@ export { CommandError };
 
 const UPDATE_INTERVAL = 100; // 毫秒
 const MAX_LISTED_CHANGES = 30; // 一次变化超过这么多处（读档等），日志只记总数
+// 哪些命令算是修改，以及它带来的哪些变化要记进清单：换装备时，属性与行囊会跟着变，只记装备本身
+const isEquipment = ({ key }) => / equip\d$/.test(key);
+const EDIT_COMMANDS = { setValue: () => true, setMoney: () => true, obtainItem: () => true, equipItem: isEquipment, unequipItem: isEquipment };
+
 const CHANGE_EVENTS = ['frame', 'input', 'instruction', 'scene', 'battleStart', 'battleTurn', 'battleEnd', 'action', 'hits'];
 
 export function createGame(ctx) {
@@ -42,7 +47,21 @@ export function createGame(ctx) {
     onChange: scheduleUpdate,
     findBreakpoint: (kind, info) => (kind === 'instruction' ? findInstructionBreakpoint(attention.breakpoints, info) : null)
   });
-  const commands = createCommands(ctx, { pauser, journal, attention });
+  const edits = new Map(); // 对这一局的修改：键 → { key, from, to }，from 是第一次修改之前的值
+  const patcher = createPatcher(ctx.onProbe);
+  const commands = createCommands(ctx, { pauser, journal, attention, edits, patcher });
+
+  function recordEdits({ kind, name }, changes) {
+    if (kind !== 'command' || !Object.hasOwn(EDIT_COMMANDS, name)) return;
+    for (const { key, from, to } of changes.filter(EDIT_COMMANDS[name])) {
+      const first = edits.get(key)?.from ?? from;
+      if (first === to) edits.delete(key);
+      else edits.set(key, { key, from: first, to });
+    }
+  }
+  // 换了一局，之前的修改就无从撤销；敌人在战斗结束后也不在了
+  ctx.onProbe('loaded', () => edits.clear());
+  ctx.onProbe('battleEnd', () => { for (const key of edits.keys()) if (key.startsWith('enemy ')) edits.delete(key); });
 
   const getBattle = () => ctx.getLive().battle;
   const tracker = createTracker({
@@ -50,6 +69,7 @@ export function createGame(ctx) {
     readAll: () => ({ values: readValues(state, getBattle()), progress: readProgress(state) }),
     diffAll: (before, after) => [...diffValues(before.values, after.values), ...diffProgress(before.progress, after.progress, state)]
   }, (cause, changes) => {
+    recordEdits(cause, changes);
     journal.add({ kind: 'change', cause, changes: changes.length > MAX_LISTED_CHANGES ? [] : changes, total: changes.length });
     for (const { watch, change } of findMetWatches(attention.watches, changes)) {
       const text = describeChange(change);
@@ -82,18 +102,23 @@ export function createGame(ctx) {
     return null;
   }
 
+  function getWhen(name, args) {
+    const { when } = commands[name];
+    return typeof when === 'function' ? when(args) : when;
+  }
+
   return {
     // 读取游戏状态，selector 不应修改传入的对象
     read(selector) {
       const live = ctx.getLive();
       return selector(state, {
         ...live, debug: { ...pauser.getStatus(), ...attention }, speed: ctx.timing.speed, journal,
-        getValue: (key) => readValue(key, state, live.battle)
+        getValue: (key) => readValue(key, state, live.battle), getEdits: () => [...edits.values()], getPatch: patcher.describe, getOriginal: patcher.getOriginal
       });
     },
 
     // 现在能否执行这条命令；不能时返回原因，能时返回 null
-    whyNot: (name) => getBusyReason(commands[name].when),
+    whyNot: (name, args = {}) => getBusyReason(getWhen(name, args)),
 
     // 可以读取的存档，[{ slot, isLocal }]；仓库自带的在本机存过之后以本机的为准
     async listSaves() {
@@ -117,7 +142,8 @@ export function createGame(ctx) {
     // 执行命令；被拒绝时抛出 CommandError
     async run(name, args = {}) {
       if (!Object.hasOwn(commands, name)) throw new Error(`未知的调试命令：${name}`);
-      const { when, run } = commands[name];
+      const { run } = commands[name];
+      const when = getWhen(name, args);
       const reason = getBusyReason(when);
       if (reason) throw new CommandError(reason);
       if (when === 'idle') isRunning = true;

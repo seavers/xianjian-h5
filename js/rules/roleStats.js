@@ -58,18 +58,18 @@ export function getEquipEffects(role, data) {
 export const canAttackAll = (role, data) => !!role.attackAll || getEquipEffects(role, data).attackAll;
 export const getCooperativeMagic = (role, data) => getEquipEffects(role, data).cooperativeMagic || role.cooperativeMagic;
 
-// 一件装备带来的属性加成，[{ statId, value }]
+// 一件装备带来的属性加成，[{ statId, value, scriptId }]，scriptId 为给出这项加成的指令
 export function getEquipBonuses(itemId, data) {
   return getEquipScript(itemId, data)
     .filter(({ code }) => code === 0x17)
-    .map(({ param2, param3 }) => ({ statId: param2, value: toSigned16(param3) }));
+    .map(({ id, param2, param3 }) => ({ statId: param2, value: toSigned16(param3), scriptId: id }));
 }
 
 const total = (base, bonuses, statId) =>
   Math.max(0, (base || 0) + bonuses.filter((bonus) => bonus.statId === statId).reduce((sum, { value }) => sum + value, 0));
 
 // 角色身上影响属性的全部加成：装备的带 itemId，战斗中临时的不带
-/** @returns {{ statId: number, value: number, itemId?: number }[]} */
+/** @returns {{ statId: number, value: number, itemId?: number, scriptId?: number }[]} */
 function getBonuses(role, data) {
   const equipped = Object.values(role.equipments || {}).flatMap((itemId) =>
     getEquipBonuses(itemId, data).map((bonus) => ({ ...bonus, itemId })));

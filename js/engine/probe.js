@@ -9,6 +9,8 @@
 //   battleStart / battleTurn / battleEnd    战斗开始、新回合、结束
 //   action / actionEnd                      战斗中一次行动的前后，{ side, index, action }；敌人的 action 在它出手时才填上
 //   input           处理完一次按键，{ input }
+//   saving / saved   写存档内容的前后
+//   loaded           换上一份存档的内容之后
 //   hits                                    命中结果，{ side, hits, isPhysical }，side 为受击方
 //
 // 闸门与事件同名（frame、instruction、action），在事件之前经过。

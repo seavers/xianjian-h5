@@ -1,4 +1,5 @@
 // 存档的格式：把 state 写成原版 DOS 存档的二进制，或从二进制还原。只管转换，存取见 archive.js
+import { emit } from '../engine/probe.js';
 import { state } from '../engine/state.js';
 import { intToShort } from '../utils/number.js';
 import { ByteArray } from '../utils/view.js';
@@ -46,8 +47,17 @@ function toRoleHistory(leader, trail) {
   return isConnected ? history : [];
 }
 
-// 把当前的游戏状态写成存档，返回新的 ArrayBuffer
+// 把当前的游戏状态写成存档，返回新的 ArrayBuffer。前后告诉探针，让外部先还原不该写进存档的修改
 export function createSaveData() {
+  emit('saving');
+  try {
+    return writeSaveData();
+  } finally {
+    emit('saved');
+  }
+}
+
+function writeSaveData() {
   // 步骤 1：以上次读入的存档打底，没有用到的字段原样保留
   const bytes = baseBuffer ? new Uint8Array(baseBuffer).slice(0) : new Uint8Array(SAVE_SIZE);
   const view = new DataView(bytes.buffer);
@@ -306,6 +316,11 @@ function isEarlyLayout(byteArray) {
 
 // 用存档的内容替换当前的游戏状态。只改 state，不播放音乐，也不重画
 export function applySaveData(buffer) {
+  readSaveData(buffer);
+  emit('loaded');
+}
+
+function readSaveData(buffer) {
   const byteArray = new ByteArray(new Uint8Array(buffer));
   const view = byteArray.toDataView();
   const isEarly = isEarlyLayout(byteArray);

@@ -1,10 +1,10 @@
 // 脚本卡片：从指定编号起逐条列出，说明它属于谁、从哪里跳来、会跳去哪里
-import { getInstructionName } from '../../js/data/instructions.js';
+import { getInstructionName, getInstructionParams } from '../../js/data/instructions.js';
 import { listScript } from '../../js/data/scriptFlow.js';
 import { getIncomingJumps, getOwners, getSceneOfOwner, getUsers } from '../../js/data/xref.js';
 import { state } from '../../js/engine/state.js';
 import { React, html } from '../ui/react.js';
-import { useLinks, useStatic } from '../ui/links.js';
+import { Edit, useLinks, useStatic } from '../ui/links.js';
 import { Button, Section } from '../ui/widgets.js';
 import { AnyRef, CardHead, InstructionLine, SceneRef, ScriptRef } from './parts.js';
 import { Owners, ShortList } from './references.js';
@@ -18,12 +18,14 @@ function ScriptLine({ id, isStart }) {
   const breakpoints = useLinks().useBreakpoints();
   const isBreakpoint = breakpoints?.has('script', id);
   const hasIncoming = useStatic(() => getIncomingJumps(id).length > 0, [id]);
+  const paramKeys = getInstructionParams(code).flatMap((param, i) => (param ? [`data script ${id} param${i + 1}`] : []));
   return html`
     <div class=${`script-line ${isStart ? 'is-on' : ''} ${code === CODE.talk ? 'is-talk' : ''}`}>
       ${breakpoints && html`<button type="button" class=${`breakpoint ${isBreakpoint ? 'is-on' : ''}`} title=${isBreakpoint ? '去掉断点' : '执行到这里时停下'} onClick=${(ev) => { ev.currentTarget.blur(); breakpoints.toggle('script', id); }}></button>`}
       <span class="log-id"><${ScriptRef} id=${id} /></span>
       <span class="script-mark" title=${hasIncoming ? '有别的指令跳到这里' : ''}>${hasIncoming && '↳'}</span>
       <span class="grow"><${InstructionLine} id=${id} /></span>
+      ${paramKeys.length > 0 && code !== CODE.talk && html`<${Edit} keys=${paramKeys} />`}
     </div>
     ${code === CODE.endAndAdvance && html`<div class="script-break">下次触发从这里开始</div>`}
   `;

@@ -6,7 +6,7 @@ import { describePurpose } from '../../js/data/xref.js';
 import { state } from '../../js/engine/state.js';
 import { playSound } from '../../js/resources/sound.js';
 import { React, html } from '../ui/react.js';
-import { Ref, Value, useLinks, useStatic } from '../ui/links.js';
+import { Edit, Ref, Value, useLinks, useStatic } from '../ui/links.js';
 import { Bar, Button, Tag } from '../ui/widgets.js';
 
 export const CardHead = ({ kind, id, name, picture, children }) => html`
@@ -22,6 +22,10 @@ export const CardHead = ({ kind, id, name, picture, children }) => html`
 
 export const ObjectRef = ({ kind, id }) => html`<${Ref} kind=${kind} id=${id}>${getObjectName(id)}</${Ref}>`;
 export const ScriptRef = ({ id }) => (id > 0 ? html`<${Ref} kind="script" id=${id}>#${id}</${Ref}>` : null);
+
+// 原版数据表里的一项，k 为它的键（见 js/data/tables.js）；脚本与对象本身是链接，后面跟一支修改用的笔
+export const DataValue = ({ k, children }) => html`<${Value} k=${`data ${k}`}>${children}</${Value}>`;
+export const DataScript = ({ k, id }) => html`<${ScriptRef} id=${id} /> <${Edit} keys=${[`data ${k}`]} />`;
 
 // 物件：原版没有名字，用对白里推测出的称呼
 export function NpcRef({ id, children }) {
@@ -94,8 +98,8 @@ export const RoleMeters = ({ role, index }) => html`
 `;
 
 // 敌人的五灵抗性：伤害乘以 (10 - 抗性) / 5
-export const Elements = ({ values }) => html`
-  <div class="row">${ELEMENTS.map((name, i) => html`<${Tag} key=${name} tone=${values[i] > 5 ? 'bad' : values[i] < 5 ? 'good' : undefined}>${name} ${values[i]}</${Tag}>`)}</div>
+export const Elements = ({ values, configId }) => html`
+  <div class="row">${ELEMENTS.map((name, i) => html`<${Tag} key=${name} tone=${values[i] > 5 ? 'bad' : values[i] < 5 ? 'good' : undefined}><${DataValue} k=${`enemy ${configId} resist${i}`}>${name} ${values[i]}</${DataValue}></${Tag}>`)}</div>
 `;
 
 export const Conditions = ({ statuses, poisons }) => html`

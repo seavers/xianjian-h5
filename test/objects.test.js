@@ -33,7 +33,8 @@ test('装备：价格、部位、加成、可装备者', () => {
   assert.deepEqual({ name, price, sellPrice, flags }, { name: '木剑', price: 50, sellPrice: 25, flags: ['可装备', '可投掷', '用后消耗', '可卖出'] });
   assert.equal(equip.part, 3);
   assert.deepEqual(equip.roles, [0, 2]);
-  assert.deepEqual(equip.bonuses, [{ statId: 17, value: 2 }, { statId: 20, value: 3 }]);
+  assert.deepEqual(equip.bonuses.map(({ statId, value }) => [statId, value]), [[17, 2], [20, 3]]);
+  equip.bonuses.forEach(({ value, scriptId }) => assert.equal(state.scripts[scriptId].param3, value)); // 加成写在这条指令里
   assert.equal(describeItem(181).equip.effects.dualAttack, true, '双龙剑攻击两次');
 });
 

@@ -82,6 +82,7 @@ export function loadEnemies() {
 // 步骤 2：解析指定敌方队伍（data.mkf #2）的站位
 // 每个 ENEMYTEAM 包含 5 个 WORD（总共 10 字节）的物体 ID，遇到 0xFFFF 结束；0 是空位，影响其他敌人的站位，也供召唤使用
 export function loadEnemySlots(teamId) {
+  if (changedTeams.has(teamId)) return [...changedTeams.get(teamId)];
   const teamData = loadMkf('data.mkf', 2);
   if (!teamData) {
     console.error('无法加载 data.mkf #2 敌方队伍数据块');
@@ -95,6 +96,12 @@ export function loadEnemySlots(teamId) {
     slots.push(enemyObjId);
   }
   return slots;
+}
+
+// 换掉一队的成员，功能区修改原版数据时用
+const changedTeams = new Map();
+export function setEnemySlots(teamId, slots) {
+  changedTeams.set(teamId, slots);
 }
 
 // 队伍中的敌人，不含空位

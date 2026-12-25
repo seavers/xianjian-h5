@@ -1,9 +1,11 @@
-// 调试命令。when 说明何时可以执行：idle 只在空闲时，playing 进入游戏后，always 随时
+// 调试命令。when 说明何时可以执行：idle 只在空闲时，playing 进入游戏后，always 随时；视参数而定时写成函数
 // run(args) 返回的结果会交给调用者；参数或时机不对时抛出 CommandError，说明可以直接展示
 import { getTouchDistance } from '../engine/walk.js';
 import { CommandError } from './errors.js';
 import { STEP_KINDS } from './pauser.js';
+import { checkValue } from '../data/tables.js';
 import { captureValues } from './snapshots.js';
+import { describeKey, getEditor, isEditableInBattle, readValue, writeValue } from './values.js';
 import { BREAKPOINT_KINDS, WATCH_CONDITIONS } from './watches.js';
 
 // 物品、法术、敌人共用一张编号表，只有这一段是能放进背包的物品
@@ -25,7 +27,7 @@ export function requireInteger(value, min, max, label) {
 
 const MAX_AUTO_SNAPSHOTS = 5; // 自动存的快照只留最近几份
 
-export function createCommands(ctx, { pauser, journal, attention }) {
+export function createCommands(ctx, { pauser, journal, attention, edits, patcher }) {
   const { state } = ctx;
 
   function requireScene(sceneId) {
@@ -62,6 +64,18 @@ export function createCommands(ctx, { pauser, journal, attention }) {
   async function removeOldAutoSnapshots() {
     const autos = (await ctx.snapshotStore.list()).filter(({ isAuto }) => isAuto).sort((a, b) => b.id - a.id);
     for (const { id } of autos.slice(MAX_AUTO_SNAPSHOTS)) await ctx.snapshotStore.remove(id);
+  }
+
+  function setValue(key, value) {
+    const battle = ctx.getLive().battle;
+    const editor = getEditor(key, state);
+    const from = readValue(key, state, battle);
+    if (!editor || from === undefined) throw new CommandError('现在不能改这个数值');
+    const reason = checkValue(editor, value);
+    if (reason) throw new CommandError(`${describeKey(key).label || '数量'}${reason}`);
+    writeValue(key, value, state, battle);
+    ctx.redraw();
+    return { key, from, value };
   }
 
   // 黑屏后执行 change，无论成败都恢复画面，避免游戏停在黑屏
@@ -178,6 +192,25 @@ export function createCommands(ctx, { pauser, journal, attention }) {
       state.money = requireInteger(amount, 0, MAX_MONEY, '金钱');
       return { amount };
     } },
+
+    // ---- 修改数值 ----
+
+    // 改一个数值，键见 values.js。只影响正在玩的这一局
+    setValue: { when: ({ key }) => (isEditableInBattle(key) ? 'playing' : 'idle'), run: ({ key, value }) => setValue(key, value) },
+
+    // 撤销对一个数值的修改，改回第一次修改之前
+    undoEdit: { when: ({ key }) => (isEditableInBattle(key) ? 'playing' : 'idle'), run({ key }) {
+      const edit = edits.get(key);
+      if (!edit) throw new CommandError('没有改过这个数值');
+      const part = key.match(/^role (\d) equip(\d)$/);
+      if (part) ctx.equipItem(state.roles[Number(part[1])], Number(part[2]), edit.from);
+      else setValue(key, edit.from);
+      edits.delete(key);
+      return edit;
+    } },
+
+    // 换上一组对原版数据表的修改，见 patcher.js
+    setPatch: { when: 'always', run: ({ isEnabled, changes }) => patcher.set({ isEnabled, changes }) },
 
     // ---- 存档 ----
 

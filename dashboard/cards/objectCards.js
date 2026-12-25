@@ -9,10 +9,10 @@ import { listLevelUpMagics } from '../../js/data/world.js';
 import { FramePlayer } from '../ui/framePlayer.js';
 import { React, html } from '../ui/react.js';
 import { openSpritePack } from '../ui/spritePack.js';
-import { Ref, useLinks } from '../ui/links.js';
+import { Edit, Ref, useLinks } from '../ui/links.js';
 import { Facts, Section, Sprite, Tag } from '../ui/widgets.js';
 import { References } from './references.js';
-import { CardHead, Elements, ObjectRef, ScriptRef, SoundButton, signed } from './parts.js';
+import { CardHead, DataScript, DataValue, Elements, ObjectRef, SoundButton, signed } from './parts.js';
 
 const percent = (tenths) => `${tenths * 10}%`;
 
@@ -27,7 +27,7 @@ function Equipment({ equip }) {
       <${Facts} items=${[
         ['部位', EQUIP_PARTS[part]],
         ['谁能装备', roles.length ? html`<span class="row">${roles.map((index) => html`<${Ref} key=${index} kind="role" id=${index}>${getRoleName(index)}</${Ref}>`)}</span>` : '没有人'],
-        ['加成', bonuses.length > 0 && html`<span class="row">${bonuses.map(({ statId, value }, i) => html`<${Tag} key=${i} tone=${value > 0 ? 'good' : 'bad'}>${getStatName(statId)} ${signed(value)}</${Tag}>`)}</span>`, { wide: true }],
+        ['加成', bonuses.length > 0 && html`<span class="row">${bonuses.map(({ statId, value, scriptId }) => html`<${Tag} key=${scriptId} tone=${value > 0 ? 'good' : 'bad'}><${DataValue} k=${`script ${scriptId} param3`}>${getStatName(statId)} ${signed(value)}</${DataValue}></${Tag}>`)}</span>`, { wide: true }],
         ['普通攻击', (effects.attackAll || effects.dualAttack) && [effects.attackAll && '打敌方全体', effects.dualAttack && '连打两次'].filter(Boolean).join('，')],
         ['合击时使用', effects.cooperativeMagic > 0 && html`<${ObjectRef} kind="magic" id=${effects.cooperativeMagic} />`],
         ['每回合生效', effects.poisons.length > 0 && effects.poisons.map((id) => html`<${ObjectRef} key=${id} kind="poison" id=${id} />`)],
@@ -46,10 +46,10 @@ export function ItemCard({ id }) {
     ${item.desc && html`<p class="note pre">${item.desc}</p>`}
     <${Section} title="资料">
       <${Facts} items=${[
-        ['买入价', `${item.price} 文`], ['卖出价', `${item.sellPrice} 文`],
-        ['使用脚本', item.useScr > 0 && html`<${ScriptRef} id=${item.useScr} />`],
-        ['装备脚本', item.equScr > 0 && html`<${ScriptRef} id=${item.equScr} />`],
-        ['投掷脚本', item.dropScr > 0 && html`<${ScriptRef} id=${item.dropScr} />`]
+        ['买入价', html`<${DataValue} k=${`object ${id} gold`}>${item.price} 文</${DataValue}>`], ['卖出价', `${item.sellPrice} 文`],
+        ['使用脚本', item.useScr > 0 && html`<${DataScript} k=${`object ${id} useScr`} id=${item.useScr} />`],
+        ['装备脚本', item.equScr > 0 && html`<${DataScript} k=${`object ${id} equScr`} id=${item.equScr} />`],
+        ['投掷脚本', item.dropScr > 0 && html`<${DataScript} k=${`object ${id} dropScr`} id=${item.dropScr} />`]
       ]} />
     </${Section}>
     ${item.equip && html`<${Equipment} equip=${item.equip} />`}
@@ -62,6 +62,7 @@ export function ItemCard({ id }) {
 export function MagicCard({ id }) {
   const magic = useLinks().useData(() => { const { config, ...rest } = describeMagic(id); return { ...rest, config: { ...config } }; }, [id]);
   const { config } = magic;
+  const field = (name, text) => html`<${DataValue} k=${`magic ${magic.configId} ${name}`}>${text}</${DataValue}>`;
   const learners = Array.from({ length: ROLE_COUNT }, (_, index) => index)
     .flatMap((index) => listLevelUpMagics(index).filter(({ magicId }) => magicId === id).map(({ level }) => ({ index, level })));
   return html`
@@ -71,8 +72,8 @@ export function MagicCard({ id }) {
     ${magic.desc && html`<p class="note pre">${magic.desc}</p>`}
     <${Section} title="资料">
       <${Facts} items=${[
-        ['消耗真气', config.wCostMP], ['基础伤害', config.wBaseDamage], ['属性', getElementName(config.wElemental)], ['作用范围', getMagicTypeName(config.wType)],
-        ['施法时（付出代价）', magic.equScr > 0 && html`<${ScriptRef} id=${magic.equScr} />`], ['命中后（产生效果）', magic.useScr > 0 && html`<${ScriptRef} id=${magic.useScr} />`],
+        ['消耗真气', field('wCostMP', config.wCostMP)], ['基础伤害', field('wBaseDamage', config.wBaseDamage)], ['属性', field('wElemental', getElementName(config.wElemental))], ['作用范围', getMagicTypeName(config.wType)],
+        ['施法时（付出代价）', magic.equScr > 0 && html`<${DataScript} k=${`object ${id} equScr`} id=${magic.equScr} />`], ['命中后（产生效果）', magic.useScr > 0 && html`<${DataScript} k=${`object ${id} useScr`} id=${magic.useScr} />`],
         ['仙术配置', `#${magic.configId}`], ['震屏', config.wShake > 0 && config.wShake], ['水波', config.wWave > 0 && config.wWave]
       ]} />
     </${Section}>
@@ -103,31 +104,34 @@ export function EnemyCard({ id }) {
     return { ...rest, config: { ...source, wElemResistance: [...source.wElemResistance] } };
   }, [id]);
   const stats = getEnemyStats(toFighter(config));
-  const levelPart = (total, own) => html`<b>${total}</b> <span class="dim">＝ ${own} ＋ 等级 ${total - own}</span>`;
+  const field = (key, text) => html`<${DataValue} k=${`enemy ${configId} ${key}`}>${text}</${DataValue}>`;
+  const edit = (...keys) => html`<${Edit} keys=${keys.map((key) => `data enemy ${configId} ${key}`)} />`;
+  const levelPart = (total, key) => html`<b>${total}</b> <span class="dim">＝ </span>${field(key, config[key])}<span class="dim"> ＋ 等级 ${total - config[key]}</span>`;
   return html`
     <${CardHead} kind="敌人" id=${id} name=${name} picture=${html`<${Sprite} width=${88} height=${88} imageKey=${configId} image=${() => loadEnemyImage(configId)} />`}>
-      <div class="row"><${Tag} tone="gold">${config.wLevel} 级</${Tag}>${config.wDualMove > 0 && html`<${Tag} tone="bad">每回合行动两次</${Tag}>`}</div>
+      <div class="row"><${Tag} tone="gold">${field('wLevel', `${config.wLevel} 级`)}</${Tag}>${config.wDualMove > 0 && html`<${Tag} tone="bad">每回合行动两次</${Tag}>`}</div>
     </${CardHead}>
     <${Section} title="能力">
       <${Facts} items=${[
-        ['体力', config.wHealth], ['攻击', levelPart(stats.attack, config.wAttackStrength)], ['灵力', levelPart(stats.magic, config.wMagicStrength)],
-        ['防御', levelPart(stats.defense, config.wDefense)], ['身法', levelPart(stats.speed, config.wDexterity)],
-        ['物理抗性', config.wPhysicalResistance > 1 ? `物理伤害 ÷ ${config.wPhysicalResistance}` : '无'], ['毒抗性', `${config.wPoisonResistance} / 10`],
-        ['五灵抗性（0 受双倍伤害，5 正常，10 免疫）', html`<${Elements} values=${config.wElemResistance} />`, { wide: true }]
+        ['体力', field('wHealth', config.wHealth)], ['攻击', levelPart(stats.attack, 'wAttackStrength')], ['灵力', levelPart(stats.magic, 'wMagicStrength')],
+        ['防御', levelPart(stats.defense, 'wDefense')], ['身法', levelPart(stats.speed, 'wDexterity')],
+        ['物理抗性', field('wPhysicalResistance', config.wPhysicalResistance > 1 ? `物理伤害 ÷ ${config.wPhysicalResistance}` : '无')], ['毒抗性', field('wPoisonResistance', `${config.wPoisonResistance} / 10`)],
+        ['每回合行动', field('wDualMove', config.wDualMove > 0 ? '两次' : '一次')],
+        ['五灵抗性（0 受双倍伤害，5 正常，10 免疫）', html`<${Elements} values=${config.wElemResistance} configId=${configId} />`, { wide: true }]
       ]} />
     </${Section}>
     <${Section} title="招式与掉落">
       <${Facts} items=${[
-        ['施放仙术', config.wMagic > 0 && config.wMagicRate > 0 ? html`<${ObjectRef} kind="magic" id=${config.wMagic} /> <span class="dim">${percent(Math.min(10, config.wMagicRate))}</span>` : '不会'],
-        ['普攻附带', config.wAttackEquivItem > 0 && html`<${ObjectRef} kind="item" id=${config.wAttackEquivItem} /> <span class="dim">${percent(Math.min(10, config.wAttackEquivItemRate))}</span>`],
-        ['可以偷到', config.nStealItem > 0 && (config.wStealItem > 0 ? html`<${ObjectRef} kind="item" id=${config.wStealItem} /> × ${config.nStealItem}` : `${config.nStealItem} 文钱`)],
-        ['经验', config.wExp], ['金钱', `${config.wCash} 文`], ['灵葫点数', config.wCollectValue > 0 && config.wCollectValue]
+        ['施放仙术', html`${config.wMagic > 0 && config.wMagicRate > 0 ? html`<${ObjectRef} kind="magic" id=${config.wMagic} /> <span class="dim">${percent(Math.min(10, config.wMagicRate))}</span>` : '不会'} ${edit('wMagic', 'wMagicRate')}`],
+        ['普攻附带', html`${config.wAttackEquivItem > 0 ? html`<${ObjectRef} kind="item" id=${config.wAttackEquivItem} /> <span class="dim">${percent(Math.min(10, config.wAttackEquivItemRate))}</span>` : '无'} ${edit('wAttackEquivItem', 'wAttackEquivItemRate')}`],
+        ['可以偷到', html`${config.nStealItem > 0 ? (config.wStealItem > 0 ? html`<${ObjectRef} kind="item" id=${config.wStealItem} /> × ${config.nStealItem}` : `${config.nStealItem} 文钱`) : '无'} ${edit('wStealItem', 'nStealItem')}`],
+        ['经验', field('wExp', config.wExp)], ['金钱', field('wCash', `${config.wCash} 文`)], ['灵葫点数', field('wCollectValue', config.wCollectValue)]
       ]} />
     </${Section}>
     <${Section} title="脚本">
       <${Facts} items=${[
-        ['回合开始', useScr > 0 && html`<${ScriptRef} id=${useScr} />`], ['战斗胜利', equScr > 0 && html`<${ScriptRef} id=${equScr} />`],
-        ['轮到行动', dropScr > 0 && html`<${ScriptRef} id=${dropScr} />`], ['敌人配置', `#${configId}`]
+        ['回合开始', useScr > 0 && html`<${DataScript} k=${`object ${id} useScr`} id=${useScr} />`], ['战斗胜利', equScr > 0 && html`<${DataScript} k=${`object ${id} equScr`} id=${equScr} />`],
+        ['轮到行动', dropScr > 0 && html`<${DataScript} k=${`object ${id} dropScr`} id=${dropScr} />`], ['敌人配置', `#${configId}`]
       ]} />
     </${Section}>
     <${Section} title="造型与音效">
@@ -148,7 +152,7 @@ export function TeamCard({ id }) {
   const sum = (key) => members.reduce((total, member) => total + member[key], 0);
   return html`
     <${CardHead} kind="敌队" id=${id} name=${`敌队 #${id}`}>${members.length === 0 && html`<p class="dim">这一队没有敌人</p>`}</${CardHead}>
-    <${Section} title="成员" count=${members.length}>
+    <${Section} title="成员" count=${members.length} actions=${html`<${Edit} keys=${[`data team ${id} members`]} />`}>
       <table class="table"><tbody>
         ${members.map(({ objId, configId, level, hp }, i) => html`
           <tr key=${i}>
@@ -171,8 +175,8 @@ export function PoisonCard({ id }) {
     <${Section} title="资料">
       <${Facts} items=${[
         ['毒性等级', poison.level],
-        ['每回合对我方', poison.playerScript > 0 && html`<${ScriptRef} id=${poison.playerScript} />`],
-        ['每回合对敌方', poison.enemyScript > 0 && html`<${ScriptRef} id=${poison.enemyScript} />`]
+        ['每回合对我方', poison.playerScript > 0 && html`<${DataScript} k=${`object ${id} useScr`} id=${poison.playerScript} />`],
+        ['每回合对敌方', poison.enemyScript > 0 && html`<${DataScript} k=${`object ${id} dropScr`} id=${poison.enemyScript} />`]
       ]} />
     </${Section}>
     <${References} kind="poison" id=${id} />
@@ -185,7 +189,7 @@ export function StoreCard({ id }) {
   const items = useLinks().useData(() => (loadStores()[id] ?? []).map(describeItem).map(({ id: itemId, imageId, price, flags }) => ({ itemId, imageId, price, flags })), [id]);
   return html`
     <${CardHead} kind="商店" id=${id} name=${`商店 #${id}`}>${items.length === 0 && html`<p class="dim">没有货物</p>`}</${CardHead}>
-    <${Section} title="货物" count=${items.length}>
+    <${Section} title="货物" count=${items.length} actions=${html`<${Edit} keys=${[`data store ${id} items`]} />`}>
       <table class="table"><tbody>
         ${items.map(({ itemId, imageId, price, flags }, i) => html`
           <tr key=${i}>

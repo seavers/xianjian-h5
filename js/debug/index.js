@@ -24,7 +24,8 @@ import { createBrowserStore } from './snapshots.js';
 export { CommandError } from './errors.js';
 export { SPEEDS } from './commands.js';
 export { findSceneEntries, inspectTile } from './landing.js';
-export { describeKey, formatChange, formatValue, isStoryKey } from './values.js';
+export { describeKey, formatChange, formatValue, getEditor, isStoryKey } from './values.js';
+export { formatPatchFile, parsePatchFile } from './patcher.js';
 export { ANY_ID, describeChange } from './watches.js';
 
 const FIRST_PART_COMMAND = 0x0B; // 穿戴指令里部位从 0x0B 起编号

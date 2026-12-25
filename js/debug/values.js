@@ -1,8 +1,10 @@
 // 可以追踪、盯住、修改的数值。每个数值有一个键，例如：
 //   money　role 0 hp　item 99　enemy 1 399 hp（第 1 个站位的敌人 #399）　npc 83 state　scene 3 enterScriptId
+//   data enemy 5 wHealth 等以 data 开头的是原版数据表里的，见 data/tables.js；只能修改，不追踪变化
 // 列表类的值（仙术、状态、毒、队伍）写成逗号分隔的编号，方便比较
 import { EQUIP_PARTS, STATUSES, getObjectStateName, getTriggerModeName } from '../data/labels.js';
 import { getObjectName, getRoleName } from '../data/objects.js';
+import { describeTableKey, formatTableValue, isTableKey, readTable } from '../data/tables.js';
 import { describePurpose } from '../data/xref.js';
 import { getRoleStats } from '../rules/roleStats.js';
 
@@ -75,6 +77,7 @@ export function getProgressKey(index, state) {
 
 // 单独读一个数值，没有时返回 undefined
 export function readValue(key, state, battle) {
+  if (isTableKey(key)) return readTable(key);
   const [kind, id, field] = key.split(' ');
   if (kind === 'npc') return state.eventObjects[Number(id)]?.[field];
   if (kind === 'scene') return state.scenes[Number(id)]?.[field];
@@ -96,6 +99,7 @@ const LABELS = {
  * @returns {{ owner: { kind: string, id: number } | null, name: string, label: string }}
  */
 export function describeKey(key) {
+  if (isTableKey(key)) return describeTableKey(key);
   const [kind, first, second, third] = key.split(' ');
   const id = Number(first);
   switch (kind) {
@@ -116,6 +120,7 @@ const isList = (key) => Object.hasOwn(LIST_NAMES, getField(key));
 
 export function formatValue(key, value) {
   if (value === undefined) return '—';
+  if (isTableKey(key)) return formatTableValue(key, value);
   const field = getField(key);
   if (isList(key)) return toIds(value).map((id) => LIST_NAMES[field](id)).join('、') || '无';
   if (field.startsWith('equip')) return value > 0 ? getObjectName(value) : '无';
@@ -157,4 +162,76 @@ export function diffProgress(before, after, state) {
     if (before[i] !== after[i]) changes.push({ key: getProgressKey(i, state), from: before[i], to: after[i] });
   }
   return changes;
+}
+
+// ---- 修改 ----
+
+const MAX_STAT = 9999;
+const number = (max, min = 0) => ({ type: 'number', min, max });
+const STATS = ['attackStrength', 'magicStrength', 'defense', 'dexterity', 'fleeRate'];
+const NPC_EDITORS = {
+  state: { type: 'select', options: [0, 1, 2].map((value) => [value, getObjectStateName(value)]) },
+  trigMode: { type: 'select', options: Array.from({ length: 9 }, (_, mode) => [mode, getTriggerModeName(mode)]) },
+  trigScr: { type: 'script' }, mgoId: number(0xFFFF)
+};
+
+// 这个数值怎样编辑，形式见 data/tables.js 的 checkValue；不能直接修改的返回 null
+export function getEditor(key, state) {
+  const [kind, id, field] = key.split(' ');
+  switch (kind) {
+    case 'money': return number(9999999);
+    case 'collect': return number(0xFFFF);
+    case 'item': return number(99);
+    case 'enemy': return key.endsWith(' hp') ? number(0xFFFF, 1) : null; // 打倒敌人要由战斗来结算，不能直接改成 0
+    case 'npc': return NPC_EDITORS[field] ?? null;
+    case 'scene': return field === 'mapId' ? null : { type: 'script' };
+    case 'role': break;
+    default: return null;
+  }
+  const role = state.roles[Number(id)];
+  if (field === 'hp') return number(role.maxHp);
+  if (field === 'mp') return number(role.maxMp);
+  if (field === 'maxHp' || field === 'maxMp') return number(MAX_STAT, 1);
+  if (field === 'level') return number(99, 1);
+  if (field === 'exp') return number(0xFFFF);
+  if (STATS.includes(field)) return number(MAX_STAT);
+  if (field === 'magics') return { type: 'list', kind: 'magic', max: 32 };
+  if (field === 'poisons') return { type: 'list', kind: 'poison', max: 16 };
+  return null;
+}
+
+// 战斗中只能改这些；其余的在开战时已经取走，改了也不生效
+export const isEditableInBattle = (key) => /^(money|collect|enemy .* hp|role \d (hp|mp))$/.test(key);
+
+// 五项属性显示的是计入装备后的值，修改时调整基础值，使合计等于 value
+export function writeValue(key, value, state, battle) {
+  const [kind, id, field] = key.split(' ');
+  switch (kind) {
+    case 'money': state.money = value; return;
+    case 'collect': state.collectValue = value; return;
+    case 'item': {
+      const itemId = Number(id);
+      const others = state.ownItems.filter((own) => own !== itemId);
+      const position = state.ownItems.indexOf(itemId);
+      others.splice(position === -1 ? others.length : position, 0, ...Array(value).fill(itemId)); // 留在行囊里原来的位置
+      state.ownItems.splice(0, state.ownItems.length, ...others);
+      return;
+    }
+    case 'enemy': battle.enemies[Number(id) - 1].hp = value; return;
+    case 'npc': state.eventObjects[Number(id)][field] = value; return;
+    case 'scene': state.scenes[Number(id)][field] = value; return;
+    default: break;
+  }
+  const role = state.roles[Number(id)];
+  if (STATS.includes(field)) role[field] += value - getRoleStats(role, state)[field];
+  else if (field === 'exp') {
+    state.exp ||= {};
+    state.exp.rgPrimaryExp ||= [];
+    state.exp.rgPrimaryExp[role.index] = { wReserved: 0, wLevel: role.level, wCount: 0, ...state.exp.rgPrimaryExp[role.index], wExp: value };
+  } else if (field === 'magics' || field === 'poisons') role[field] = toIds(value);
+  else role[field] = value;
+  if (field === 'maxHp') role.hp = Math.min(role.hp, value);
+  if (field === 'maxMp') role.mp = Math.min(role.mp, value);
+  const player = battle?.players.find(({ index }) => index === role.index);
+  if (player && (field === 'hp' || field === 'mp')) player[field] = value;
 }

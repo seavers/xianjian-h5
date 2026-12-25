@@ -119,6 +119,7 @@ xianjian-h5/
 │   │   ├── tracker.js       #    变化追踪：哪条指令、哪次行动造成的
 │   │   ├── watches.js       #    盯住数值与断点的条件
 │   │   ├── snapshots.js     #    快照的存放与比较
+│   │   ├── patcher.js       #    补丁：套用与还原对原版数据的修改，读写补丁文件
 │   │   └── landing.js       #    传送落点计算
 │   ├── utils/              # 🔧 工具库
 │   │   ├── deyj.js          #    YJ_1 解压缩算法实现
@@ -144,7 +145,10 @@ xianjian-h5/
     │   ├── search.js        #      顶栏搜索：对象与命令
     │   ├── topbar.js        #      当前状态、暂停与单步、变速、存档、性能
     │   ├── timeline.js      #      时间线：发生的事、数值变化与来由
-    │   ├── valueMenu.js     #      点数值弹出的菜单，正在盯住的数值
+    │   ├── valueMenu.js     #      点数值弹出的菜单：修改、盯住
+    │   ├── valueEditor.js   #      各种数值的编辑表单
+    │   ├── patch.js         #      补丁的保存、导入与导出
+    │   ├── changesPanel.js  #      改动清单，逐条撤销
     │   ├── attention.js     #      盯住与断点的保存、开关
     │   ├── snapshotPanel.js #      快照面板、自动快照
     │   ├── describeAction.js #     战斗行动的叫法
@@ -213,6 +217,13 @@ npx serve .
 http://localhost:8080/library.html#game/npc/12
 http://localhost:8080/library.html#battle/enemy/399
 ```
+
+### 修改数值与补丁
+
+在研究工作台里点任何数值都可以修改，全部改动列在顶栏的“改动”里，可以逐条撤销：
+
+- 角色、行囊、战斗中的敌人、物件状态：只改正在玩的这一局。
+- 物品、仙术、敌人、敌队、商店、剧情指令的参数：改的是原版数据，合称补丁。下次打开时自动套用，可以导出成文件再导入。存档里保存的仍是原版的值，游玩页（`play.html`）不受影响。
 
 ### Debug 模式
 
