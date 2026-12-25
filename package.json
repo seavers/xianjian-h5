@@ -1,0 +1,15 @@
+{
+  "name": "xianjian-h5",
+  "private": true,
+  "type": "module",
+  "description": "仅用于开发期检查与测试；游戏本身无需构建，直接用静态服务器打开即可运行",
+  "scripts": {
+    "check:modules": "node tools/checkModules.js",
+    "check:types": "node tools/checkTypes.js",
+    "test": "node --test test/*.test.js",
+    "check": "npm run check:modules && npm run check:types && npm test"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

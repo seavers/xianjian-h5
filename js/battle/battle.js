@@ -61,7 +61,6 @@ let selectedMoreIndex = 0; // 更多选项索引
 let selectedMoreItemIndex = 0; // 更多物品子菜单索引
 let menuState = 'main'; // 'main' | 'target'
 let targetEnemyIndex = 0; // 选中的目标敌人索引
-let resolvePromise = null;
 let battleTimer = null;
 
 // 步骤 1：初始化战斗，载入各种数据和素材
@@ -3403,12 +3402,6 @@ async function endBattle(result) {
   // 步骤 9.5：平滑淡入展现大地图画面
   // 这里不应该fadeIn，因为有很多战斗脚本里会fadeIn，比如腐尸战斗脚本40653
   // await fadeIn();
-
-  if (resolvePromise) {
-    const p = resolvePromise;
-    resolvePromise = null;
-    p(victory); // 恢复 0x07 startBattle 指令的 async 阻塞挂起
-  }
 }
 
 // 辅助等待函数

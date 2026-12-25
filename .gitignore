@@ -3,3 +3,6 @@ Thumbs.db
 
 ## AI 喜欢用这个目录写临时脚本
 scratch
+
+## 开发期检查工具的依赖
+node_modules

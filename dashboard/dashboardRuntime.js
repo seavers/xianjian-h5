@@ -803,7 +803,7 @@ function DashboardApp({ drawDecodedSprite, getDetailedItemInfo, scriptLogApi }) 
   // 双击背包物品使用
   const useBagItem = (itemId) => {
     if (state.items && state.items[itemId]) {
-      import('../engine/script.js').then(({ Script }) => {
+      import('../js/engine/script.js').then(({ Script }) => {
         Script.startItemScript(state.items[itemId]);
       });
     }

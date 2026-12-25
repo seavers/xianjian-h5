@@ -52,7 +52,7 @@ export function initDebugActions() {
     }
 
     const itemId = parseInt(input, 10);
-    const { obtain } = await import('../engine/command.js');
+    const { obtain } = await import('../js/engine/command.js');
     obtain(itemId);
     showTips(`获得道具：#${itemId}`);
   }

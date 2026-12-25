@@ -93,13 +93,11 @@ xianjian-h5/
     ├── stepDebugger.js      #    脚本单步调试器
     ├── mapModal.js          #    地图跳转弹窗
     ├── debugActions.js      #    调试快捷操作
-    └── gameData/            #    游戏数据 Tab 页
-        └── tabs/
-            ├── roleTab.js   #    角色资料页
-            ├── itemTab.js   #    道具资料页
-            ├── npcTab.js    #    NPC 资料页
-            ├── sceneTab.js  #    场景资料页
-            └── scriptTab.js #    脚本资料页
+    └── gameData/            #    游戏资料弹窗
+        ├── index.js         #    弹窗入口与对外接口
+        ├── components.js    #    各资料页组件（角色、道具、NPC、场景、脚本等）
+        ├── helpers.js       #    数据查询辅助函数
+        └── ui-helper.js     #    React 与画布辅助函数
 ```
 
 ---
@@ -154,6 +152,23 @@ npx serve .
 ```
 http://localhost:8080?debug=1
 ```
+
+---
+
+## 开发检查
+
+游戏本身无需构建。改动代码后，建议先跑一遍检查（需要 Node.js 22 及以上）：
+
+```bash
+npm install      # 仅首次，安装类型检查工具
+npm run check    # 结构检查 + 类型检查 + 测试
+```
+
+- `check:modules`：引用的文件是否存在、`js/` 是否反向依赖 `dashboard/`、有无新增循环引用、读取的 DOM id 是否定义过。
+- `check:types`：语法、未定义变量、模块与导出是否存在，以及新增的类型错误。
+- `test`：存档读写测试。标为 `todo` 的是已知缺陷，会显示 ✖ 但不算失败。
+
+历史遗留问题记录在 `tools/baseline.json`，只许减少。修掉一部分后，用 `npm run check:modules -- --update` 或 `npm run check:types -- --update` 收紧。
 
 ---
 
