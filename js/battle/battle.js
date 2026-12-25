@@ -16,7 +16,7 @@ import {
   rollAttackEffect, rollEnemyAttack, rollEnemyMagicHits, rollEnemyUsesMagic, rollFlee, rollMagicGuards, rollMagicHits, rollPlayerAttack,
   rollTurnOrder, tickStatus
 } from '../rules/battleRules.js';
-import { getRoleStats } from '../rules/roleStats.js';
+import { getEquipPoisons, getRoleStats } from '../rules/roleStats.js';
 import { checkAndFadeOut, fadeIn } from '../ui/fade.js';
 import { Talk } from '../ui/talk.js';
 import { UseItemMenu } from '../ui/useItemMenu.js';
@@ -1102,12 +1102,12 @@ async function runEnemyTurnStartScript(enemy) {
   }
 }
 
-// 出手前结算双方的中毒：伤害由毒的脚本决定
+// 出手前结算双方的中毒与寿葫芦的回复：增减多少由毒的脚本决定
 async function runPoisons() {
   // 毒的我方脚本在 useScr，敌方脚本在 dropScr；三尸蛊等每回合执行一段，下回合从停下的地方继续
-  const runAll = async (target, type) => {
+  const runAll = async (target, type, poisonIds) => {
     const progress = target.poisonScripts ??= {};
-    for (const poisonId of [...target.poisons]) {
+    for (const poisonId of poisonIds) {
       const scriptId = progress[poisonId] ?? state.items[poisonId]?.[type === 'role' ? 'useScr' : 'dropScr'];
       if (!(scriptId > 0)) continue;
       console.log(`[Poison] 结算毒素 ID ${poisonId}, 脚本 ID ${scriptId}`);
@@ -1115,7 +1115,7 @@ async function runPoisons() {
       if (!target.poisons.includes(poisonId)) delete progress[poisonId];
     }
   };
-  const showLoss = async (actor) => { // 伤害数字已由毒的脚本显示
+  const showChange = async (actor) => { // 增减的数字已由毒的脚本显示
     if (actor.hp <= 0) playSoundIfAny(actor.deathSound);
     draw();
     await sleep(400);
@@ -1123,19 +1123,20 @@ async function runPoisons() {
 
   for (const player of players) {
     const role = state.roles[player.index];
-    if (player.hp <= 0 || !role?.poisons?.length) continue;
+    if (player.hp <= 0 || !role) continue;
     const hpBefore = player.hp;
-    await runAll(role, 'role');
+    role.poisons ??= [];
+    await runAll(role, 'role', [...role.poisons, ...getEquipPoisons(role, state)]);
     player.hp = role.hp;
     if (player.hp === hpBefore) continue;
-    await showLoss(player);
+    await showChange(player);
     await runInjuryScripts(player, hpBefore);
   }
   for (const enemy of enemies) {
     if (enemy.hp <= 0 || !enemy.poisons?.length) continue;
     const hpBefore = enemy.hp;
-    await runAll(enemy, 'enemy');
-    if (enemy.hp !== hpBefore) await showLoss(enemy);
+    await runAll(enemy, 'enemy', [...enemy.poisons]);
+    if (enemy.hp !== hpBefore) await showChange(enemy);
   }
 }
 

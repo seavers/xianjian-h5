@@ -30,13 +30,19 @@ export function getEquipPart(itemId, data) {
   return command ? command.param1 - 0x0B : -1;
 }
 
+const getEquippedCommands = (role, data) =>
+  Object.values(role.equipments || {}).flatMap((itemId) => getEquipScript(itemId, data));
+
+// 身上装备带来的每回合效果，返回毒的编号：寿葫芦借用中毒机制（0x29），每回合回复体力与真气
+export function getEquipPoisons(role, data) {
+  return getEquippedCommands(role, data).filter(({ code }) => code === 0x29).map(({ param2 }) => param2);
+}
+
 // 角色的实际属性 = 基础属性 + 身上装备的加成 + 战斗中的临时加成
 export function getRoleStats(role, data) {
   const bonuses = { ...role.tempEffects?.stats }; // { 属性编号: 加成 }
-  for (const itemId of Object.values(role.equipments || {})) {
-    for (const { code, param2: statId, param3: value } of getEquipScript(itemId, data)) {
-      if (code === 0x17) bonuses[statId] = (bonuses[statId] || 0) + toSigned16(value);
-    }
+  for (const { code, param2: statId, param3: value } of getEquippedCommands(role, data)) {
+    if (code === 0x17) bonuses[statId] = (bonuses[statId] || 0) + toSigned16(value);
   }
 
   const total = (base, statId) => Math.max(0, (base || 0) + (bonuses[statId] || 0));

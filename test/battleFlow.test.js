@@ -186,6 +186,37 @@ test('我方中三尸蛊毒同样逐回合发作，换队伍时解除', async ()
   assert.deepEqual(roleOf(0).poisons, []);
 });
 
+test('装备寿葫芦每回合回复体力与真气各 20，不算中毒，换下即失效', async () => {
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  const role = roleOf(0);
+  const originalEquipments = role.equipments;
+  role.equipments = { 5: 269 };
+  const setVitals = (hp, mp) => [role, players[0]].forEach((target) => Object.assign(target, { hp, mp }));
+  const vitals = () => [role.hp, role.mp, players[0].hp, players[0].mp];
+
+  setVitals(100, 50);
+  await playTurn({ type: 'defend' });
+  assert.deepEqual(vitals(), [120, 70, 120, 70]);
+  assert.deepEqual([role.poisons, role.poisonScripts], [[], {}]);
+
+  role.poisons = [551]; // 赤毒每回合扣 7 点，与回复互不影响
+  await playTurn({ type: 'defend' });
+  assert.deepEqual(vitals(), [133, 90, 133, 90]);
+  role.poisons = [];
+
+  setVitals(490, 295);
+  await playTurn({ type: 'defend' });
+  assert.deepEqual(vitals(), [500, 300, 500, 300], '不超过上限');
+
+  setVitals(100, 50);
+  role.equipments = {};
+  await playTurn({ type: 'defend' });
+  assert.deepEqual(vitals(), [100, 50, 100, 50]);
+  role.equipments = originalEquipments;
+  await finish(result);
+});
+
 test('战斗中只有消耗品会用掉', async () => {
   const { result } = await begin(TEAM);
   state.ownItems = [62, 263]; // 圣灵符、风灵珠

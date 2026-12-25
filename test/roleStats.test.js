@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { savedSlots } from './helpers/browserEnv.js';
 
 const { state } = await import('../js/engine/state.js');
-const { getRoleStats, getEquipPart } = await import('../js/rules/roleStats.js');
+const { getRoleStats, getEquipPart, getEquipPoisons } = await import('../js/rules/roleStats.js');
 const { loadArchive, saveArchive } = await import('../js/esc/archive.js');
 
 // 直接从原版资源读出物品表与脚本表
@@ -53,6 +53,11 @@ test('避毒与五灵抗性也受装备影响，上限 100', () => {
   assert.equal(getRoleStats(createRole({ equipments: { 5: 262 } }), data).poisonResistance, 100);
   assert.equal(getRoleStats(createRole({ poisonResistance: 30, equipments: { 5: 262 } }), data).poisonResistance, 100);
   assert.deepEqual(getRoleStats(createRole({ equipments: { 5: 265 } }), data).elementalResistance, [0, 0, 50, 0, 0]);
+});
+
+test('只有寿葫芦带来每回合的回复效果', () => {
+  assert.deepEqual(getEquipPoisons(createRole({ equipments: { 3: 166, 5: 269 } }), data), [563, 564]);
+  assert.deepEqual(getEquipPoisons(createRole({ equipments: { 3: 166, 5: 262 } }), data), []);
 });
 
 test('战斗中的临时加成与装备叠加，去掉后恢复', () => {
