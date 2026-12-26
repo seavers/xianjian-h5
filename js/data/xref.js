@@ -23,7 +23,9 @@ const OBJECT_SCRIPTS = {
 const ROLE_SCRIPTS = [['useScr', '队友倒下时'], ['equScr', '濒死时']];
 const OBJECT_FIELDS = ['useScr', 'equScr', 'dropScr']; // 指令 0x90 按这个次序指定改哪一个
 
-const CODE = { battle: 0x07, setPosition: 0x46, setAutoScript: 0x24, setTriggerScript: 0x25, setScene: 0x59, setSceneScripts: 0x6D, setObjectScript: 0x90, obtain: 0x1F, refine: 0x34, setStates: 0x9A, talk: 0xFFFF };
+const CODE = { battle: 0x07, setPosition: 0x46, setAutoScript: 0x24, setTriggerScript: 0x25, setScene: 0x59, setSceneScripts: 0x6D, setObjectScript: 0x90, obtain: 0x1F, refine: 0x34, setStates: 0x9A, talk: 0xFFFF,
+  setState: 0x49, setMode: 0x40, money: 0x1E, buy: 0x26, sell: 0x27, learn: 0x55 };
+const MOVE_CODES = [0x3F, 0x44, 0x46, 0x6E, 0x70, 0x7A, 0x7B, 0x97]; // 乘坐、放置队伍与各种走法
 const SELF = 0xFFFF;
 
 export const getTeamCount = () => Math.floor(loadMkf('data.mkf', 2).length / 10);
@@ -230,15 +232,33 @@ function findSpeaker(scriptIds) {
   return '';
 }
 
+// 脚本改了哪些别的物件的状态；isSelf 表示也改了自己的状态或触发方式
+function findChanged(scripts, npcId) {
+  const ids = scripts.flatMap(({ code, param1, param2 }) => {
+    if (code === CODE.setStates) return Array.from({ length: Math.max(0, param2 - param1 + 1) }, (_, i) => param1 + i);
+    return code === CODE.setState || code === CODE.setMode ? [param1 === 0 || param1 === SELF ? npcId : param1] : [];
+  });
+  return { others: [...new Set(ids)].filter((id) => id !== npcId), isSelf: ids.includes(npcId) };
+}
+
 /**
  * 物件的名字与用途。原版没有给物件起名，名字取自它的对白，因此只是推测
- * @returns {{ speaker: string, items: number[], teams: number[], scenes: number[] }}
+ * money 为能得到的各笔金钱；changes 为它会改变状态的其他物件；talk 为它的第一句对白
+ * @returns {{ speaker: string, items: number[], teams: number[], scenes: number[], money: number[], stores: number[], isBuying: boolean, magics: number[],
+ *   changes: number[], isChangingSelf: boolean, isMoving: boolean, talk: string }}
  */
 export function describePurpose(npcId) {
   if (!purposes.has(npcId)) {
     const ids = getScriptsOf('npc', npcId).filter((id) => getOwners(id).some((owner) => owner.kind === 'npc' && owner.id === npcId && owner.label === '触发脚本'));
-    const collect = (code) => [...new Set(ids.map((id) => state.scripts[id]).filter((script) => script.code === code).map(({ param1 }) => param1))];
-    purposes.set(npcId, { speaker: findSpeaker(ids), items: collect(CODE.obtain), teams: collect(CODE.battle), scenes: collect(CODE.setScene) });
+    const own = ids.map((id) => state.scripts[id]);
+    const collect = (code) => [...new Set(own.filter((script) => script.code === code).map(({ param1 }) => param1))];
+    const { others, isSelf } = findChanged(own, npcId);
+    const talk = own.find(({ code }) => code === CODE.talk);
+    purposes.set(npcId, {
+      speaker: findSpeaker(ids), items: collect(CODE.obtain), teams: collect(CODE.battle), scenes: collect(CODE.setScene),
+      money: collect(CODE.money).filter((amount) => amount > 0 && amount < 0x8000), stores: collect(CODE.buy), isBuying: collect(CODE.sell).length > 0, magics: collect(CODE.learn),
+      changes: others, isChangingSelf: isSelf, isMoving: own.some(({ code }) => MOVE_CODES.includes(code)), talk: talk ? getMessageText(talk.param1) : ''
+    });
   }
   return purposes.get(npcId);
 }

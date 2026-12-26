@@ -18,15 +18,20 @@ function getNpcKind(npc) {
 
 // 能从它得到什么、和谁战斗、通往哪里
 function Purpose({ purpose }) {
-  const { items, teams, scenes } = purpose;
+  const { items, teams, scenes, money = [], stores = [], isBuying = false, magics = [], changes = [] } = purpose;
   return html`<${Facts} items=${[
     ['能得到', items.length > 0 && html`<${ShortList} items=${items} isInline=${true} render=${(itemId) => html`<${ObjectRef} key=${itemId} kind="item" id=${itemId} />`} />`, { wide: true }],
+    ['金钱', money.length > 0 && money.map((amount) => `${amount} 文`).join('、')],
+    ['买卖', (stores.length > 0 || isBuying) && html`<span class="row">${stores.map((storeId) => html`<${AnyRef} key=${storeId} kind="store" id=${storeId} />`)}${isBuying && '收购物品'}</span>`],
+    ['能学会', magics.length > 0 && html`<${ShortList} items=${magics} isInline=${true} render=${(magicId) => html`<${ObjectRef} key=${magicId} kind="magic" id=${magicId} />`} />`, { wide: true }],
     ['会战斗', teams.length > 0 && html`<${ShortList} items=${teams} isInline=${true} render=${(teamId) => html`<${AnyRef} key=${teamId} kind="team" id=${teamId} />`} />`, { wide: true }],
+    ['改变谁的状态', changes.length > 0 && html`<${ShortList} items=${changes} isInline=${true} render=${(npcId) => html`<${NpcRef} key=${npcId} id=${npcId} />`} />`, { wide: true }],
     ['通往', scenes.length > 0 && html`<${ShortList} items=${scenes} isInline=${true} render=${(sceneId) => html`<${SceneRef} key=${sceneId} id=${sceneId} />`} />`, { wide: true }]
   ]} />`;
 }
 
-const hasPurpose = ({ items, teams, scenes }) => items.length + teams.length + scenes.length > 0;
+const hasPurpose = ({ isBuying = false, items, teams, scenes = [], money = [], stores = [], magics = [], changes = [] }) =>
+  isBuying || [items, teams, scenes, money, stores, magics, changes].some((list) => list.length > 0);
 
 export function NpcCard({ id }) {
   const purpose = useStatic(() => describePurpose(id), [id]);
@@ -81,8 +86,8 @@ function SceneDetails({ id }) {
     return { ...info, objects: info.objectIds.map(describeNpc).filter(Boolean).map(({ id: objectId, isPerson, isVisible, mgoId, frame, trigScr }) => ({ id: objectId, isPerson, isVisible, mgoId, frame, trigScr })) };
   }, [id]);
   const { objectIds } = scene;
-  const { exits, entrances, items, teams } = useStatic(() => ({
-    exits: listExits(id), entrances: listEntrances(id), items: collect(objectIds, 'items'), teams: collect(objectIds, 'teams')
+  const { exits, entrances, goods } = useStatic(() => ({
+    exits: listExits(id), entrances: listEntrances(id), goods: { items: collect(objectIds, 'items'), stores: collect(objectIds, 'stores'), magics: collect(objectIds, 'magics'), teams: collect(objectIds, 'teams'), scenes: [] }
   }), [id, objectIds.length]);
   const people = scene.objects.filter(({ isPerson }) => isPerson);
   const others = scene.objects.filter(({ isPerson }) => !isPerson);
@@ -105,7 +110,7 @@ function SceneDetails({ id }) {
     <${Section} title="物品、机关与触发点" count=${others.length}>${list(others)}</${Section}>
     <${Passages} title="出口" passages=${exits} />
     <${Passages} title="从哪里来" passages=${entrances} />
-    ${hasPurpose({ items, teams, scenes: [] }) && html`<${Section} title="这里有什么"><${Purpose} purpose=${{ items, teams, scenes: [] }} /></${Section}>`}
+    ${hasPurpose(goods) && html`<${Section} title="这里有什么"><${Purpose} purpose=${goods} /></${Section}>`}
     <${References} kind="scene" id=${id} except=${SCENE_CODES} />
   `;
 }

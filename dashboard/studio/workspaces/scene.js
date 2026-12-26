@@ -5,10 +5,9 @@ import { loadMgo } from '../../../js/resources/pal.js';
 import { React, html } from '../../ui/react.js';
 import { Ref, useStatic } from '../../ui/links.js';
 import { Check, Facts, Section, Sprite, Tag } from '../../ui/widgets.js';
-import { describePurpose } from '../../../js/data/xref.js';
-import { getObjectName } from '../../../js/data/objects.js';
 import { matchesFilter } from '../overlay.js';
 import { formatScene, getSceneName, usePlaces } from '../../places.js';
+import { describeUse } from '../../purpose.js';
 import { isSelected, openObject, setStudio, useStudio } from '../store.js';
 import { runCommand, useGame } from '../useGame.js';
 
@@ -50,11 +49,7 @@ export function OverlayOptions({ keys }) {
 
 // 表格里的一句话：是谁，或者碰它会发生什么
 function PurposeText({ id }) {
-  const { speaker, items, teams, scenes } = useStatic(() => describePurpose(id), [id]);
-  const effects = [
-    items.length > 0 && `得到${getObjectName(items[0])}${items.length > 1 ? `等 ${items.length} 种` : ''}`,
-    teams.length > 0 && `战斗：敌队 #${teams[0]}`, scenes.length > 0 && `通往${formatScene(scenes[0])}${scenes.length > 1 ? `等 ${scenes.length} 处` : ''}`
-  ].filter(Boolean);
+  const { speaker, effects } = useStatic(() => describeUse(id, formatScene), [id]);
   return html`<span>${speaker}${speaker && effects.length > 0 && html`<span class="dim">，</span>`}<span class="dim">${effects.join('，')}</span></span>`;
 }
 

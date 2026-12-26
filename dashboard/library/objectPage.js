@@ -5,12 +5,13 @@ import { loadStores } from '../../js/data/stores.js';
 import { describeInstruction, toPlainText } from '../../js/data/instructions.js';
 import { getElementName } from '../../js/data/labels.js';
 import { describeNpc } from '../../js/data/world.js';
-import { describePurpose, getTeamCount } from '../../js/data/xref.js';
+import { getTeamCount } from '../../js/data/xref.js';
 import { state } from '../../js/engine/state.js';
 import { loadBall, loadMgo, loadRgm } from '../../js/resources/pal.js';
 import { ObjectCard } from '../cards/index.js';
 import { loadEnemyImage } from '../cards/objectCards.js';
 import { formatScene, getSceneName } from '../places.js';
+import { describeUse } from '../purpose.js';
 import { React, html } from '../ui/react.js';
 import { Button, Sprite } from '../ui/widgets.js';
 import { VirtualList } from '../ui/virtualList.js';
@@ -23,11 +24,8 @@ const MAGIC_ELEMENTS = range(0, 7);
 
 // 有名字的写名字，其余的写它做什么用
 function describeNpcName(id) {
-  const { speaker, items, teams, scenes } = describePurpose(id);
-  if (speaker) return speaker;
-  if (items.length > 0) return `得到${getObjectName(items[0])}`;
-  if (teams.length > 0) return `战斗：敌队 #${teams[0]}`;
-  if (scenes.length > 0) return `通往${formatScene(scenes[0])}`;
+  const { speaker, effects } = describeUse(id, formatScene);
+  if (speaker || effects.length > 0) return speaker || effects[0];
   const { isPerson, mgoId } = describeNpc(id);
   return isPerson ? '人物' : mgoId ? '人物或物品' : '触发点';
 }

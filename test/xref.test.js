@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 const { state } = await import('../js/engine/state.js');
 const { searchObjects } = await import('../js/data/search.js');
+const { describeUse } = await import('../dashboard/purpose.js');
 const { getStoreName } = await import('../js/data/stores.js');
 const { describePurpose, getFacts, getIncomingJumps, getOwners, getUsers, getXrefVersion, listEntrances, listExits, onXrefReset, resetXref } = await import('../js/data/xref.js');
 
@@ -60,6 +61,25 @@ test('出口与入口互相对应', () => {
 test('物件的称呼取自对白', () => {
   assert.equal(describePurpose(83).speaker, '丁大伯');
   assert.equal(describePurpose(10).speaker, '李大娘');
+});
+
+test('物件做什么用：商店、金钱、移动队伍、台词都写得出来', () => {
+  assert.deepEqual(describePurpose(2321).stores, [20]);
+  assert.ok(describeUse(2321).effects.includes('买东西：商店 #20'));
+  assert.deepEqual(describeUse(1915), { speaker: '', effects: [`买东西：商店 #${describePurpose(1915).stores[0]}`] });
+  assert.match(describeUse(42).effects[0], /^得到 \d+ 文/);
+  assert.deepEqual(describeUse(3103).effects, ['带队伍移动']);
+  assert.deepEqual(describeUse(993).effects, ['改变物件 #987 等 2 个']);
+  assert.match(describeUse(237).effects[0], /^“.+”$/);
+});
+
+test('能触发的物件都说得出用途', () => {
+  const blank = state.eventObjects.map((_, id) => id).slice(1).filter((id) => {
+    const { trigScr, trigMode, mgoId } = state.eventObjects[id];
+    const { speaker, effects } = describeUse(id);
+    return trigScr > 0 && (mgoId > 0 || trigMode > 0) && !speaker && effects.length === 0;
+  });
+  assert.deepEqual(blank, []);
 });
 
 test('数据表被修改后重建索引并通知', () => {
