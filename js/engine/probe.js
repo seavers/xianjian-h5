@@ -8,8 +8,9 @@
 //   scene           进入场景，{ sceneId }
 //   battleStart / battleTurn / battleEnd    战斗开始、新回合、结束
 //   battleDecided   胜负已分、还没有结算，{ result }，与 battleEnd 相同
-//   action / actionEnd                      战斗中一次行动的前后，{ side, index, action }；敌人的 action 在它出手时才填上
-//   input           处理完一次按键，{ input }
+//   action / actionEnd                      战斗中一次行动的前后，{ side, index, action }；开始时 action 是选好的指令（敌人为空），
+//                                           出手时换成实际做的。side 为 poison 时是回合开头的毒发与回补，action 带着 poisonId
+//   input           处理完一次按键，{ input }；按键引起的确认、买卖等也已经做完
 //   saving / saved   写存档内容的前后
 //   loaded           换上一份存档的内容之后
 //   hits                                    命中结果，{ side, hits, isPhysical }，side 为受击方

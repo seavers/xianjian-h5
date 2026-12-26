@@ -14,6 +14,8 @@ export function describeAction(action, names = []) {
     case 'throwItem': return `投掷${getObjectName(action.itemId)}${suffix}`;
     case 'defend': return '防御';
     case 'flee': return '逃跑';
+    case 'confused': return '混乱中攻击同伴';
+    case 'poison': return action.poisonId ? `回合开头（${getObjectName(action.poisonId)}）` : '回合开头';
     default: return '不行动';
   }
 }

@@ -65,8 +65,8 @@ if (typeof document !== 'undefined') {
       heldDirection.press(input, !ev.repeat && canControlParty());
     }
 
-    // 按键的效果当场就会发生，例如在商店里买下东西；处理完再报告
-    queueMicrotask(() => emit('input', { input }));
+    // 处理完再报告。在商店里确认买下东西等，要等几个 Promise 依次完成，因此排到它们之后
+    setTimeout(() => emit('input', { input }));
 
     if (state.uiMode === 'operate' && state.currentMode === 'game') {
       if (isDirection) {

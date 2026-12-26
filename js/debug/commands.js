@@ -31,7 +31,7 @@ const MAX_AUTO_SNAPSHOTS = 5; // 自动存的快照只留最近几份
 const BATTLE_LOST = 1; // battle.start 返回的战斗结果
 const BATTLE_STOPPED = 0;
 
-export function createCommands(ctx, { pauser, journal, attention, edits, patcher, sandbox }) {
+export function createCommands(ctx, { pauser, journal, attention, edits, patcher, sandbox, track }) {
   const { state } = ctx;
 
   function requireScene(sceneId) {
@@ -102,7 +102,7 @@ export function createCommands(ctx, { pauser, journal, attention, edits, patcher
       patcher.setExtra([]);
       sandbox.current = null;
       if (isReturning || isLost || changes.length > 0) {
-        ctx.restoreSave(save);
+        await track({ kind: 'restore' }, () => ctx.restoreSave(save));
         keptEdits.forEach(([key, edit]) => edits.set(key, edit)); // 读档会清空改动清单
         ctx.setRolePos(state.mx, state.my, state.mhalf);
       }

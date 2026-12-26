@@ -6,13 +6,15 @@ import { afterEach, beforeEach, test } from 'node:test';
 const { state } = await import('../js/engine/state.js');
 const { Script } = await import('../js/engine/script.js');
 const { scriptCodes } = await import('../js/engine/command.js');
-const { onProbe, setGate } = await import('../js/engine/probe.js');
+const { emit, onProbe, setGate } = await import('../js/engine/probe.js');
 const battle = await import('../js/battle/battle.js');
 const { field } = await import('../js/battle/field.js');
 const { createTracker } = await import('../js/debug/tracker.js');
 const { captureValues, compareSnapshots } = await import('../js/debug/snapshots.js');
 const { describeKey, diffProgress, diffValues, formatChange, formatValue, readProgress, readValue, readValues } = await import('../js/debug/values.js');
 const { ANY_ID, describeChange, findEventBreakpoint, findInstructionBreakpoint, findMetWatches } = await import('../js/debug/watches.js');
+
+const { describeAction } = await import('../dashboard/studio/describeAction.js');
 
 const TEAM = 3; // 三个灯笼
 const LANTERN = 399;
@@ -25,7 +27,7 @@ let offs, tracker;
 beforeEach(() => {
   seen = [];
   offs = [];
-  Script.init(scriptCodes, { battle, audio: { playSound() {} }, screen: { canWalk: () => 0, checkNeedDraw() {}, update() {} },
+  Script.init(scriptCodes, { battle, audio: { playSound() {} }, screen: { canWalk: () => 0, checkNeedDraw() {}, update() {}, async fadeIn() {}, async fadeOut() {} },
     ui: { talk: new Proxy({}, { get: () => () => {} }) }, clock: { wait: async () => {} } });
   Object.assign(state, { currentMode: 'game', uiMode: 'operate', needToFadeIn: true, ownItems: [], money: 0, wNumMusic: 0, wNumBattleMusic: 0, battlefieldId: 1, collectValue: 0 });
   state.party = [Object.assign(state.roles[0], { type: 'role', index: 0, hp: 500, maxHp: 500, mp: 300, maxMp: 300, status: {}, poisons: [] })];
@@ -72,6 +74,66 @@ test('战斗里的伤害：归到出手的一方，并说明敌人做了什么',
   assert.deepEqual([byPlayer.side, byPlayer.actor, byPlayer.action.type], ['player', { kind: 'role', id: 0 }, 'attack']);
   const byEnemy = findCause('role 0 hp');
   assert.deepEqual([byEnemy.side, byEnemy.actor, byEnemy.action.type], ['enemy', { kind: 'enemy', id: LANTERN }, 'attack']);
+});
+
+test('剧情演出期间，别的物件自己的变化归到它的自动脚本', async () => {
+  const scene = state.scenes[125];
+  Object.assign(state, { sceneId: 125, startEventId: scene.startEventId, endEventId: scene.endEventId });
+  await Script.runTriggerScript(scene.enterScriptId, scene, 'scene');
+  const { cause } = seen.find(({ changes }) => changes.some(({ key, to }) => key === 'npc 2290 state' && to === 0));
+  assert.deepEqual([cause.kind, cause.scriptId, cause.source, cause.actor], ['instruction', 23460, 'auto', { kind: 'npc', id: 2290 }]);
+  const own = seen.find(({ changes }) => changes.some(({ key }) => key === 'npc 2241 state'));
+  assert.deepEqual([own.cause.scriptId, own.cause.source], [23450, 'scene']); // 剧情自己做的仍归剧情
+});
+
+// 开一场打不完的战斗，让主角按 action 行动一回合
+async function playRound(action, changes = {}) {
+  battle.start(TEAM, 0, 0);
+  await until(() => field.showCommandUI);
+  battle.enemies.forEach((enemy) => Object.assign(enemy, { hp: 9000, maxHp: 9000, attackStrength: 0, wMagic: 0, wScriptOnReady: 0 }));
+  Object.assign(state.roles[0], changes);
+  Object.assign(battle.players[0], changes);
+  seen.length = 0;
+  battle.players[0].lastAction = action;
+  battle.onInput('r');
+  await until(() => !field.running || (field.phase === 'select' && field.turn > 1));
+}
+
+test('仙术放不出来改为普攻时，记的是普攻', async () => {
+  const actions = [];
+  offs.push(onProbe('action', () => { state.roles[0].mp = 0; battle.players[0].mp = 0; })); // 选好之后真气才没了
+  offs.push(onProbe('actionEnd', ({ side, action }) => { if (side === 'player') actions.push(action.type); }));
+  await playRound({ type: 'magic', magicId: 321, target: 0 }, { magics: [321] });
+  assert.deepEqual(actions, ['attack']);
+  const { cause } = seen.find((entry) => entry.cause.kind === 'action' && entry.changes.some(({ key }) => /^enemy .* hp$/.test(key)));
+  assert.equal(describeAction(cause.action), '攻击');
+});
+
+test('毒发扣的体力：说明是哪一种毒', async () => {
+  await playRound({ type: 'defend' }, { poisons: [552, 551] });
+  const causes = seen.filter(({ changes }) => changes.some(({ key }) => key === 'role 0 hp')).map(({ cause }) => cause).filter(({ action }) => action?.side === 'poison');
+  assert.deepEqual(causes.map(({ action }) => action.action.poisonId), [552, 551]);
+  assert.equal(describeAction(causes[0].action.action), '回合开头（尸毒）');
+});
+
+test('打赢后的金钱与经验归到战斗结算，不归到敌人的战后脚本', async () => {
+  battle.start(51, 0, 0); // 蛹有战后脚本
+  await until(() => field.showCommandUI);
+  battle.enemies.forEach((enemy) => Object.assign(enemy, { hp: 0 }));
+  seen.length = 0;
+  battle.players[0].lastAction = { type: 'defend' };
+  battle.onInput('r');
+  await until(() => { battle.onInput('blank'); return !field.running; });
+  const { cause } = seen.find(({ changes }) => changes.some(({ key }) => key === 'role 0 exp' || key === 'money'));
+  assert.deepEqual(cause, { kind: 'battle', isDecided: true });
+});
+
+test('命令要等几帧才完成时，变化仍归到它', async () => {
+  await tracker.during({ kind: 'command', name: 'loadGame' }, async () => {
+    emit('frame');
+    state.money = 77;
+  });
+  assert.deepEqual(seen.map(({ cause }) => cause), [{ kind: 'command', name: 'loadGame' }]);
 });
 
 test('命令造成的变化归到命令，出错时也不影响之后的归因', async () => {

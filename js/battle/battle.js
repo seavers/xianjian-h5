@@ -1088,7 +1088,8 @@ async function runActionPhase() {
   state.uiMode = 'block';
   draw();
 
-  await runAction({ side: 'poison', index: -1, action: { type: 'poison' } }, runPoisons);
+  const poisoning = { side: 'poison', index: -1, action: { type: 'poison', poisonId: 0 } };
+  await runAction(poisoning, () => runPoisons(poisoning));
 
   const fighters = players.map((player) => ({
     ...getCondition(player), dexterity: player.dexterity, action: player.action, isSupport: isSupportAction(player.action)
@@ -1098,7 +1099,8 @@ async function runActionPhase() {
     if (checkBattleEnd()) break;
     field.orderPosition = position;
     if (type === 'player') { // 逃跑成功时已进入结算，下一次检查会结束循环
-      await runAction({ side: type, index, action: players[index].action }, () => runPlayerAction(index));
+      const info = { side: type, index, action: players[index].action };
+      await runAction(info, () => runPlayerAction(index, info));
     } else if (enemies[index].hp > 0 && field.hidingTime <= 0) { // 我方隐身时敌人不行动
       const info = { side: type, index, action: null }; // 敌人出手时才决定做什么，那时再填
       await runAction(info, () => runEnemyAction(index, info));
@@ -1154,7 +1156,7 @@ async function runEnemyTurnStartScript(enemy) {
 }
 
 // 出手前结算双方的中毒与寿葫芦的回复：增减多少由毒的脚本决定
-async function runPoisons() {
+async function runPoisons(info) {
   // 毒的我方脚本在 useScr，敌方脚本在 dropScr；三尸蛊等每回合执行一段，下回合从停下的地方继续
   const runAll = async (target, type, poisonIds) => {
     const progress = target.poisonScripts ??= {};
@@ -1162,6 +1164,7 @@ async function runPoisons() {
       const scriptId = progress[poisonId] ?? state.items[poisonId]?.[type === 'role' ? 'useScr' : 'dropScr'];
       if (!(scriptId > 0)) continue;
       console.log(`[Poison] 结算毒素 ID ${poisonId}, 脚本 ID ${scriptId}`);
+      info.action = { type: 'poison', poisonId };
       progress[poisonId] = await Script.runTriggerScript(scriptId, target, type);
       if (!target.poisons.includes(poisonId)) delete progress[poisonId];
     }
@@ -1229,12 +1232,13 @@ function countTraining(player, key, amount) {
 
 const rollTrainingAmount = () => Math.floor(Math.random() * 2) + 2;
 
-async function runPlayerAction(index) {
+async function runPlayerAction(index, info) {
   const player = players[index];
   const magic = player.action?.type === 'magic' && getMagic(player.action.magicId);
   const action = resolveAction({
     ...getCondition(player), action: player.action, canCast: magic && canCast(player, magic), isSupport: isSupportAction(player.action)
   });
+  info.action = action; // 混乱、真气不足等情况下，做的不是原来选的
   switch (action.type) {
     case 'confused':
       await runConfusedAttack(index);

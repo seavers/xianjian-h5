@@ -65,6 +65,8 @@ function Cause({ cause }) {
       return html`${who && html`<${AnyRef} ...${who} /> `}${action && `${describeAction(action.action) ?? '行动'} `}<${Ref} kind="script" id=${scriptId} title="造成变化的指令">#${scriptId}</${Ref}>`;
     }
     case 'action': return cause.actor ? html`<${AnyRef} ...${cause.actor} /> ${describeAction(cause.action) ?? '行动'}` : '回合开头';
+    case 'battle': return cause.isDecided ? '战斗结算' : '战斗';
+    case 'restore': return '沙盒战斗结束，回到开战之前';
     case 'command': return '手动';
     case 'menu': return '菜单';
     default: return '';
