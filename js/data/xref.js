@@ -23,7 +23,7 @@ const OBJECT_SCRIPTS = {
 const ROLE_SCRIPTS = [['useScr', '队友倒下时'], ['equScr', '濒死时']];
 const OBJECT_FIELDS = ['useScr', 'equScr', 'dropScr']; // 指令 0x90 按这个次序指定改哪一个
 
-const CODE = { battle: 0x07, setPosition: 0x46, setAutoScript: 0x24, setTriggerScript: 0x25, setScene: 0x59, setSceneScripts: 0x6D, setObjectScript: 0x90, obtain: 0x1F, refine: 0x34, talk: 0xFFFF };
+const CODE = { battle: 0x07, setPosition: 0x46, setAutoScript: 0x24, setTriggerScript: 0x25, setScene: 0x59, setSceneScripts: 0x6D, setObjectScript: 0x90, obtain: 0x1F, refine: 0x34, setStates: 0x9A, talk: 0xFFFF };
 const SELF = 0xFFFF;
 
 export const getTeamCount = () => Math.floor(loadMkf('data.mkf', 2).length / 10);
@@ -98,6 +98,9 @@ function build() {
     for (const { kind, id, label, type } of listReferences(script)) {
       if (kind !== 'script') push(users, toKey(kind, id), { scriptId, label });
       else push(type === 'script' ? users : jumps, type === 'script' ? toKey('script', id) : id, { scriptId, label });
+    }
+    if (script.code === CODE.setStates) { // 只写明了首尾两个物件，中间的也一样被改
+      for (let id = script.param1 + 1; id < script.param2; id++) push(users, toKey('npc', id), { scriptId, label: '在这一批里' });
     }
     if (script.code === CODE.refine) push(users, toKey('store', REFINING_STORE), { scriptId, label: '炼丹' });
   });

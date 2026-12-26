@@ -38,6 +38,13 @@ test('敌队 #3 由脚本 #40155 触发，它属于四个物件', () => {
   assert.deepEqual(getOwners(40155).map(({ id }) => id).sort((a, b) => a - b), [160, 646, 1268, 4597]);
 });
 
+test('成批改状态的指令：首尾与中间的物件都查得到它，范围外的查不到', () => {
+  const { id, param1, param2 } = state.scripts[32791]; // 物件 #3877 到 #3882
+  assert.deepEqual([param1, param2], [3877, 3882]);
+  const isListed = (npcId) => getUsers('npc', npcId).filter(({ scriptId }) => scriptId === id).length;
+  assert.deepEqual([3876, 3877, 3878, 3881, 3882, 3883].map(isListed), [0, 1, 1, 1, 1, 0]);
+});
+
 test('跳转来源与跳转目标对得上', () => {
   assert.ok(getIncomingJumps(42244).some(({ scriptId }) => scriptId === 42234));
 });
