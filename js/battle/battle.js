@@ -231,12 +231,6 @@ export async function start(id, failScriptId, fleeScriptId) {
 
   emit('battleStart', { teamId: id });
 
-  if (!beginSelection()) {
-    // 全员无法操作，直接进入行动阶段
-    runActionPhase();
-    return;
-  }
-
   const enemyObjs = enemies.filter(e=>!e.isEmpty).map(e=>({battleId:id,enemyId:e.objId,abcId:e.id}));
   const roles = players.map(p=>({index:p.index,mgoId:p.mgoId,spriteNum:p.spriteNum}));
   console.log(`战斗开启: 敌方队伍 ID ${id}, 成员 ${enemyObjs.length} 个 ${JSON.stringify(enemyObjs)}; 我方成员 ${players.length} 个 ${JSON.stringify(roles)}。我方人员物理攻击动作从 f.mkf 的 spriteNum 精灵包读取，敌方人员物理攻击动作从 abc.mkf 的 abcId 精灵包读取。`);
@@ -260,8 +254,11 @@ export async function start(id, failScriptId, fleeScriptId) {
     await runEnemyTurnStartScript(enemy);
   }
 
-  // 战前回合开始脚本执行完毕后，如战斗未结束则显示操作界面
-  if (field.phase === 'select' && !checkBattleEnd()) showCommands();
+  // 战前回合开始脚本执行完毕后，如战斗未结束则显示操作界面；全员无法操作时直接进入行动阶段
+  if (field.phase === 'select' && !checkBattleEnd()) {
+    if (beginSelection()) showCommands();
+    else runActionPhase();
+  }
 
   while (true) {
     if (!field.running) return battleResult;

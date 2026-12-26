@@ -687,3 +687,22 @@ test('毒发身亡不触发队友的脚本，与原版一致', async () => {
   assert.equal(roleOf(1).hp, 0);
   await finish(result);
 });
+
+test('全队一开始就不能行动：照常开战并由敌人先手，剧情等到战斗结束才继续', async () => {
+  state.party.forEach((role) => { role.status = { [STATUS.sleep]: 2 }; });
+  let isOver = false;
+  const order = [];
+  const offs = [onProbe('action', ({ side }) => order.push(side)), onProbe('frame', () => order.push('frame'))];
+  const result = battle.start(TEAM, 0, 0).then((outcome) => { isOver = true; return outcome; });
+  await until(() => field.phase === 'action');
+  enemies.forEach((enemy) => Object.assign(enemy, { attackStrength: 0, wMagic: 0, wScriptOnReady: 0, wAttackEquivItem: 0 }));
+
+  Math.random = () => 0.9; // 都被挡下，不会被打醒
+  await until(() => field.showCommandUI);
+  offs.forEach((off) => off());
+  assert.equal(isOver, false);
+  assert.ok(order.includes('enemy') && order.includes('frame'), '敌人行动过，画面也在刷新');
+  assert.equal(field.phase, 'select', '醒来后轮到我方');
+  await battle.setBattleResult(1);
+  assert.equal(await result, 1);
+});
