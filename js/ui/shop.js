@@ -1,3 +1,4 @@
+import { isSellable } from '../engine/inventory.js';
 import { state } from '../engine/state.js';
 import { loadBall, loadPic } from '../resources/pal.js';
 import { loadStores } from '../data/stores.js';
@@ -119,13 +120,12 @@ export const Shop = {
   },
 
   drawSellMenu(startupCtx) {
-    // 步骤 1.1：从玩家行囊中统计出所有可售卖的道具 (flags & 4 代表可售)
+    // 步骤 1.1：从玩家行囊中统计出所有可售卖的道具
     const sellableItems = [];
     const itemCounts = {};
     const ownItems = state.ownItems || [];
     for (const id of ownItems) {
-      const itemConfig = state.items[id];
-      if (itemConfig && (itemConfig.flags & 4) !== 0) {
+      if (isSellable(id)) {
         if (itemCounts[id] === undefined) {
           itemCounts[id] = 0;
           sellableItems.push(id);

@@ -2,6 +2,7 @@
 import { state } from './state.js';
 
 const FLAG_CONSUMING = 8; // 用一次少一个；没有此标志的（如五灵珠、紫金葫芦）可反复使用
+const FLAG_SELLABLE = 32;
 
 export function removeOwnItem(itemId) {
   const index = (state.ownItems || []).indexOf(itemId);
@@ -12,3 +13,5 @@ export function removeOwnItem(itemId) {
 export function consumeItem(itemId) {
   if (state.items[itemId]?.flags & FLAG_CONSUMING) removeOwnItem(itemId);
 }
+
+export const isSellable = (itemId) => (state.items[itemId]?.flags & FLAG_SELLABLE) !== 0;
