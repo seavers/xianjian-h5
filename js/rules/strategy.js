@@ -14,6 +14,7 @@ export const DEFAULT_STRATEGY = { action: 'attack', target: 'first', healBelow: 
 const CODE = { changeHp: 0x1B, changeBoth: 0x1D, revive: 0x22 };
 const MAX_SCRIPT_LENGTH = 50;
 const FLAG_USABLE = 1;
+const STORY_RANDOM_POWER = 10000;
 const SPECIAL_COST = 1; // 真气消耗为 1 的是“酒神”“乾坤一掷”等另有代价的仙术，不自动选用
 
 /** 使用脚本能恢复多少体力 @returns {{ amount: number, toAll: boolean } | null} */
@@ -25,6 +26,17 @@ export function getHealing(objectId, { items, scripts }) {
     if ((code === CODE.changeHp || code === CODE.changeBoth) && intToShort(param2) > 0) return { amount: intToShort(param2), toAll: param1 > 0 };
   }
   return null;
+}
+
+// 剧情自动战斗（0x8A）的打法，与原版一致：威力加上很大的随机数来挑选，几乎等于随便用一种攻击仙术；没有可用的就普通攻击
+export function pickStoryAction(player, enemies, data, rng) {
+  const target = Math.max(0, enemies.findIndex(({ hp }) => hp > 0));
+  if (hasStatus(data.roles[player.index].status, STATUS.silence)) return { type: 'attack', target };
+  const [best] = (player.magics ?? []).map((magicId) => ({ magicId, magic: data.magics[data.items[magicId]?.roleId] }))
+    .filter(({ magic }) => magic && magic.wCostMP !== SPECIAL_COST && magic.wCostMP <= player.mp && intToShort(magic.wBaseDamage) > 0)
+    .map(({ magicId, magic }) => ({ magicId, power: magic.wBaseDamage + Math.floor(rng() * STORY_RANDOM_POWER) }))
+    .sort((a, b) => b.power - a.power);
+  return best ? { type: 'magic', magicId: best.magicId, target } : { type: 'attack', target };
 }
 
 /**

@@ -733,6 +733,8 @@ test('只有一件的道具，前一个人选走后，后面的人选不到也�
   assert.deepEqual(UseItemMenu.getUsableItems().uniqueItems, [JADE_CREAM], '反悔后又能选');
   screens.onInput('ESC');
   await until(() => field.menuState === 'more_item');
+  battle.onInput('ESC');
+  battle.onInput('ESC');
 
   // 两人各投一根是够的；同一回合里道具被别的途径用掉时，改为普通攻击
   const turn = field.turn;
@@ -844,4 +846,35 @@ test('大蒜：本场战斗避毒提高 30，再吃不叠加，战后恢复', as
   assert.equal(players[1].poisonResistance, before + 30);
   await finish(result);
   assert.equal(players[1].poisonResistance, before);
+});
+
+test('剧情自动战斗：不等玩家出招，用攻击仙术并且不耗真气', async () => {
+  state.fAutoBattle = true;
+  roleOf(0).magics = [MAGIC.heal, 312]; // 气疗术、风咒
+  roleOf(1).magics = [];
+  const actions = [];
+  const off = onProbe('actionEnd', ({ side, action }) => { if (side === 'player') actions.push([action.type, action.magicId]); });
+  const result = battle.start(TEAM, 0, 0);
+  await until(() => enemies.length > 0);
+  enemies.forEach((enemy) => Object.assign(enemy, { hp: 9000, maxHp: 9000, status: { 1: 99 }, wScriptOnTurnStart: 0, wScriptOnBattleEnd: 0 }));
+  await until(() => field.turn > 2);
+  off();
+  state.fAutoBattle = false;
+  assert.equal(field.showCommandUI, false);
+  assert.deepEqual(actions.slice(0, 4).map(String).sort(), ['attack,', 'attack,', 'magic,312', 'magic,312']);
+  assert.equal(roleOf(0).mp, 300);
+  await finish(result);
+});
+
+test('快捷键只在主菜单有效', async () => {
+  const { result } = await begin(TEAM);
+  battle.onInput('down');
+  battle.onInput('blank');
+  assert.equal(field.menuState, 'more');
+  battle.onInput('d');
+  assert.deepEqual([field.menuState, field.activePlayerIndex, players[0].action], ['more', 0, null]);
+  battle.onInput('ESC');
+  battle.onInput('d');
+  assert.deepEqual([field.activePlayerIndex, players[0].action], [1, { type: 'defend' }]);
+  await finish(result);
 });

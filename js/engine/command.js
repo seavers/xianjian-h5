@@ -4,7 +4,7 @@
 // 指令只直接使用状态、规则与资源数据；画面、界面、音频、时钟、战斗一律经 ctx 调用（见 context.js）。
 import { state } from './state.js';
 import { CIRCLE_SCRIPT, GOTO_SCRIPT, REPLACE_ENTRY, RESET_SCRIPT } from './scriptSignals.js';
-import { countOwnItem, giveAway } from './inventory.js';
+import { addOwnItem, countOwnItem, giveAway } from './inventory.js';
 import { refreshRoleFrame, refreshWalkFrame, setRolePos, startEventTrig } from './actor.js';
 import { Npc } from './anim.js';
 import { getRoleAttr, setRoleAttr } from './role.js';
@@ -1369,9 +1369,7 @@ export function halveMoney() {
 
 export function obtain(itemId, amount) {
   const count = amount || 1;
-  for (let i = 0; i < count; i++) {
-    state.ownItems.push(itemId);
-  }
+  addOwnItem(itemId, count);
   state.scriptSuccess = true;
   console.log(`[0x1F obtain] 获得物品 ID: ${itemId}, 数量: ${count}`);
 }
@@ -1413,6 +1411,7 @@ export async function startBattle(battleId, failScriptId, fleeScriptId, ctx) {
 
   // 步骤 2：进入战斗并等待其结束，得到胜负结果
   const result = await ctx.battle.start(battleId, failScriptId, fleeScriptId);
+  state.fAutoBattle = false; // 自动战斗（0x8A）只管一场
 
   // 步骤 3：根据选择的结果，若模拟失败/逃跑且对应分支存在，则精准跳转到对应的剧情脚本分支
   if (result === 0xFFFF) {
@@ -1504,7 +1503,7 @@ export async function transformEnemy(failScriptId, _2, _3, ctx) {
   const cost = Math.min(9, Math.floor(Math.random() * state.collectValue) + 1);
   const itemId = loadStores()[0][cost - 1];
   state.collectValue -= cost;
-  state.ownItems.push(itemId);
+  addOwnItem(itemId);
   console.log(`[0x34 transformEnemy] 用掉 ${cost} 点，剩余 ${state.collectValue}，获得物品 ID ${itemId}`);
   await ctx.ui.talk.showObtained(itemId);
 }
@@ -1549,7 +1548,7 @@ export function equipItem(partId, itemId) {
     const part = partId - 0x0B;
     const oldItem = role.equipments[part];
     if (oldItem && oldItem !== 0) {
-      state.ownItems.push(oldItem);
+      addOwnItem(oldItem);
     }
     role.equipments[part] = itemId;
     if (itemId !== 0) {
@@ -1756,7 +1755,7 @@ export function removeEquipment(roleIndex, partId) {
       for (const part in role.equipments) {
         const itemId = role.equipments[part];
         if (itemId && itemId !== 0) {
-          state.ownItems.push(itemId);
+          addOwnItem(itemId);
           role.equipments[part] = 0;
         }
       }
@@ -1764,7 +1763,7 @@ export function removeEquipment(roleIndex, partId) {
       const part = partId - 1;
       const itemId = role.equipments[part];
       if (itemId && itemId !== 0) {
-        state.ownItems.push(itemId);
+        addOwnItem(itemId);
         role.equipments[part] = 0;
       }
     }
@@ -2149,8 +2148,7 @@ export async function stealFromEnemy(stealRate, _2, _3, ctx) {
       // 偷取物品
       itemId = enemy.wStealItem;
       enemy.nStealItem--;
-      state.ownItems = state.ownItems || [];
-      state.ownItems.push(itemId);
+      addOwnItem(itemId);
       console.log(`[0x6A stealFromEnemy] 成功窃取物品: ${itemId}，剩余可窃取次数: ${enemy.nStealItem}`);
     }
 
@@ -2227,7 +2225,11 @@ export function increasePlayerLevel(levelCount) {
       role.fleeRate += 2;
     }
 
-    // 步骤 3：属性边界上限控制，防止数值溢出，统一截断为 999 限制
+    // 步骤 3：经验从零重新累计
+    const record = state.exp?.rgPrimaryExp?.[roleIndex];
+    if (record) Object.assign(record, { wExp: 0, wLevel: role.level });
+
+    // 步骤 4：属性边界上限控制，防止数值溢出，统一截断为 999 限制
     const limit = (val) => (val > 999 ? 999 : val);
     role.maxHp = limit(role.maxHp);
     role.maxMp = limit(role.maxMp);
@@ -2265,22 +2267,13 @@ export function drainHpFromEnemy(amount, _2, _3, ctx) {
   console.log(`[0x39 drainHpFromEnemy] 吸取敌人 (Index: ${this.index}) HP: ${amount}，归角色 Index: ${state.activePlayer.index}`);
 }
 
+// 敌人体力减半，至多损失 limit
 export function halveEnemyHp(limit, _2, _3, ctx) {
-  // 步骤 1：确定最大削减伤害量上限，默认 9999
-  limit = limit || 9999;
-
-  // 步骤 2：对当前存活的第一个敌人应用 HP 减半削减公式
-  if (ctx.battle.enemies.length > 0) {
-    const enemyIndex = (this && typeof this.index === 'number') ? this.index : 0;
-    const enemy = ctx.battle.enemies[enemyIndex] || ctx.battle.enemies.find(e => e && e.hp > 0);
-    if (enemy) {
-      const damage = Math.min(Math.floor(enemy.hp / 2) + 1, limit);
-      enemy.hp = Math.max(0, enemy.hp - damage);
-      console.log(`[0x5B halveEnemyHp] 敌人 HP 减半伤害量: ${damage}，当前敌人 HP: ${enemy.hp}`);
-    }
-  } else {
-    console.log('[0x5B halveEnemyHp] 敌人 HP 减半，当前不在战斗或无存活敌人');
-  }
+  const enemy = ctx.battle.enemies[this?.index ?? 0];
+  if (!enemy) return;
+  const damage = Math.min(Math.floor(enemy.hp / 2) + 1, limit || 9999);
+  damageEnemy(enemy, damage, ctx);
+  console.log(`[0x5B halveEnemyHp] 敌人 HP 减半伤害量: ${damage}，当前敌人 HP: ${enemy.hp}`);
 }
 
 export function jumpIfEnemyNotPoisoned(poisonId, targetScriptId, _3, ctx) {
@@ -2306,18 +2299,9 @@ export function jumpIfEnemyNotPoisoned(poisonId, targetScriptId, _3, ctx) {
 }
 
 export function killEnemyImmediately(_1, _2, _3, ctx) {
-  // 步骤 1：寻找当前战斗中第一个存活的敌人
-  if (ctx.battle.enemies.length > 0) {
-    const enemyIndex = (this && typeof this.index === 'number') ? this.index : 0;
-    const enemy = ctx.battle.enemies[enemyIndex] || ctx.battle.enemies.find(e => e && e.hp > 0);
-    if (enemy) {
-      // 步骤 2：直接将该敌人 HP 归零实现即死效果
-      enemy.hp = 0;
-      console.log('[0x60 killEnemyImmediately] 即死敌人，其 HP 被设为 0');
-    }
-  } else {
-    console.log('[0x60 killEnemyImmediately] 即死敌人，当前不在战斗或无存活敌人');
-  }
+  const enemy = ctx.battle.enemies[this?.index ?? 0];
+  damageEnemy(enemy, enemy?.hp, ctx);
+  console.log('[0x60 killEnemyImmediately] 即死敌人，其 HP 被设为 0');
 }
 
 export function jumpIfEnemyHpRatioGreaterThan(ratio, targetScriptId, _3, ctx) {

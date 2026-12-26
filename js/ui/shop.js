@@ -1,4 +1,4 @@
-import { isSellable } from '../engine/inventory.js';
+import { addOwnItem, isBagFull, isSellable } from '../engine/inventory.js';
 import { state } from '../engine/state.js';
 import { loadBall, loadPic } from '../resources/pal.js';
 import { loadStores } from '../data/stores.js';
@@ -274,10 +274,10 @@ export const Shop = {
       case 'blank': {
         const itemId = this.storeItems[this.selectedIndex];
         const price = state.items[itemId].gold;
-        // 仅在金钱足够时，才弹出确认框
-        if (state.money >= price && await this.confirm()) {
+        // 仅在金钱足够、背包也放得下时，才弹出确认框
+        if (state.money >= price && !isBagFull(itemId) && await this.confirm()) {
           state.money -= price;
-          state.ownItems.push(itemId);
+          addOwnItem(itemId);
         }
         break;
       }

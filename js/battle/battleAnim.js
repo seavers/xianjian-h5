@@ -10,10 +10,12 @@ import { intToShort } from '../utils/number.js';
 import { sleep } from '../utils/timer.js';
 import { loadChantAura, loadSpriteFrame, loadWeaponFlash } from './battleData.js';
 import { captureScene, draw, drawWordToCtx, setActiveEffects, setFade, setSummon } from './battleView.js';
+import { getEffectSteps } from './effectSteps.js';
 import { enemies, field, players } from './field.js';
 
 // 我方姿势在战斗图包中的帧号
 const POSE = { normal: 0, weak: 1, dead: 2, guard: 3, item: 4, chant: 5, cast: 6, raise: 7, ready: 8, strike: 9 };
+const SHAKE_LEVEL = 3; // 仙术震屏的幅度（像素）
 const FRAME_TIME = 40; // 原版战斗画面每秒 25 帧
 
 export let currentMagicEffect = null; // 正在播放的仙术，供面板的战斗监测显示
@@ -430,26 +432,27 @@ export async function playMagicEffect(castMagic, actor, target) {
   const magic = castMagic.wType === 9 ? state.magics[castMagic.wEffect] : castMagic;
   if (!magic) return;
   const spriteData = loadEffectSprite(magic.wEffect);
-  const totalFrames = spriteData ? spriteData.getShort(0) : 0;
+  const totalFrames = spriteData ? spriteData.getShort(0) - 1 : 0; // 首字比帧数多 1
   if (totalFrames <= 0) return;
 
   const anchors = getEffectAnchors(magic, actor, target);
   const origins = enemies.map(({ x, y }) => ({ x, y }));
-  const stepCount = totalFrames * (magic.wEffectTimes || 1);
+  const steps = getEffectSteps(totalFrames, magic);
+  const soundInterval = players.includes(actor) && enemies.includes(target) ? totalFrames : Infinity; // 我方攻击时每隔一遍响一次，其余只响一次
   const frameTime = (magic.wSpeed + 5) * 10 || 100;
   const canvasStyle = state.contexts.main.canvas.style;
   const fieldWave = state.screenWave;
   state.screenWave += magic.wWave;
 
-  for (let step = 0; step < stepCount && field.running; step++) {
-    const frameIndex = step % totalFrames;
+  for (const [step, { frameIndex, isShaking }] of steps.entries()) {
+    if (!field.running) break;
 
     // 敌人蓄力结束后，边放特效边播放自己的攻击动作
     const attackStep = step - magic.wFireDelay;
     if (enemies.includes(actor) && magic.wFireDelay > 0 && attackStep >= 0 && attackStep < actor.wAttackFrames) {
       actor.currentFrame = actor.maxIdleFrames + actor.wMagicFrames + attackStep;
     }
-    if (frameIndex === magic.wFireDelay) playSoundIfAny(magic.wSound);
+    if (!isShaking && attackStep % soundInterval === 0) playSoundIfAny(magic.wSound);
     if (blow !== 0) {
       const push = Math.round(Math.random() * blow);
       enemies.forEach((enemy) => Object.assign(enemy, { x: enemy.x + push, y: enemy.y + Math.trunc(push / 2) }));
@@ -460,10 +463,7 @@ export async function playMagicEffect(castMagic, actor, target) {
     })));
     currentMagicEffect = { actorName: actor.name, wordId: castMagic.id || 0, frameIndex, totalFrames };
 
-    if (magic.wShake > 0) {
-      const [shakeX, shakeY] = [Math.random(), Math.random()].map((r) => (r - 0.5) * magic.wShake * 2);
-      canvasStyle.transform = `translate(${shakeX}px, ${shakeY}px)`;
-    }
+    if (isShaking) canvasStyle.transform = `translateY(${(step % 2 === 1 ? -SHAKE_LEVEL : SHAKE_LEVEL) / state.HEIGHT * 100}%)`;
     await drawAndWait(frameTime);
   }
 

@@ -1,4 +1,4 @@
-import { getAvailableItems } from '../engine/inventory.js';
+import { clampCursor, getAvailableItems, groupItems } from '../engine/inventory.js';
 import { state } from '../engine/state.js';
 import { loadPic, loadBall, loadWord } from '../resources/pal.js';
 import { UI } from './panel.js';
@@ -16,8 +16,9 @@ export const UseItemMenu = {
   open(filterBit = 1, reservedItems = []) {
     this.filterBit = filterBit;
     this.reservedItems = reservedItems;
-    this.selectedIndex = 0;
+    this.selectedIndex = clampCursor(state.itemCursors[filterBit], this.getUsableItems().uniqueItems.length);
     this.scrollRow = 0;
+    this.updateScroll();
 
     // 先把场景画到最新，菜单期间场景不再刷新；战斗画面由战斗系统自行绘制
     if (state.currentMode !== 'battle') update(true);
@@ -25,19 +26,7 @@ export const UseItemMenu = {
   },
 
   getUsableItems() {
-    const itemCounts = {};
-    const uniqueItems = [];
-    for (const id of getAvailableItems(this.reservedItems)) {
-      const item = state.items[id];
-      if (item && (item.flags & this.filterBit) !== 0) {
-        if (itemCounts[id] === undefined) {
-          itemCounts[id] = 0;
-          uniqueItems.push(id);
-        }
-        itemCounts[id]++;
-      }
-    }
-    return { uniqueItems, itemCounts };
+    return groupItems(getAvailableItems(this.reservedItems).filter((id) => (state.items[id]?.flags & this.filterBit) !== 0));
   },
 
   draw() {
@@ -150,6 +139,7 @@ export const UseItemMenu = {
   },
 
   updateScroll() {
+    state.itemCursors[this.filterBit] = this.selectedIndex;
     const currRow = Math.floor(this.selectedIndex / 3);
     if (currRow < this.scrollRow) {
       this.scrollRow = currRow;

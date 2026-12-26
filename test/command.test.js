@@ -290,3 +290,34 @@ test('交出物品：背包里不够时从身上脱；数量不足并有失败�
   assert.equal(await give(3, 0), '交出', '没有失败分支时有多少交多少');
   assert.deepEqual([worn(), state.ownItems], [[0, 0], [5]]);
 });
+
+test('同一种物品最多 99 件', async () => {
+  state.ownItems = [5, ...Array(98).fill(9)];
+  await run([row(0x1F, 9, 3), row(0x1F, 5, 2), END]);
+  assert.deepEqual([9, 5].map((itemId) => state.ownItems.filter((id) => id === itemId).length), [99, 3]);
+});
+
+test('直升等级后经验从零累计', async () => {
+  const stats = { maxHp: 100, maxMp: 50, attackStrength: 20, magicStrength: 20, defense: 20, dexterity: 20, fleeRate: 20 };
+  Object.assign(state.roles[0], { level: 3, ...stats });
+  state.exp = { rgPrimaryExp: [{ wExp: 77, wLevel: 3 }] };
+  await run([row(0x8D, 1), END]);
+  assert.deepEqual([state.roles[0].level, state.exp.rgPrimaryExp[0]], [4, { wExp: 0, wLevel: 4 }]);
+});
+
+test('减半与即死都显示损失的体力', async () => {
+  const enemy = { index: 1, hp: 301, deathSound: 8 };
+  services.battle = recorder('battle', { enemies: [{ index: 0, hp: 50 }, enemy], players: [] });
+  Script.init(scriptCodes, services);
+  await run([row(0x5B, 1000), row(0x60), END], { obj: enemy, type: 'item' });
+  assert.deepEqual(calls.map(([name, ...args]) => [name, args.at(-2)]), [['battle.addDamagePopup', 151], ['battle.addDamagePopup', 150], ['audio.playSound', undefined]]);
+  assert.equal(enemy.hp, 0);
+});
+
+test('自动战斗只管下一场', async () => {
+  const seen = [];
+  services.battle = { start: async () => { seen.push(state.fAutoBattle); return 3; } };
+  Script.init(scriptCodes, services);
+  await run([row(0x8A), row(0x07, 1), row(0x07, 1), END]);
+  assert.deepEqual(seen, [true, false]);
+});

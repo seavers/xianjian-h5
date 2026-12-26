@@ -100,6 +100,12 @@ export const state = {
   // 全局逻辑帧计数器，用于部分周期性逻辑（如驱魔香状态下怪兽每两帧原地旋转一次）
   dwFrameNum: 0,
 
+  // 物品列表上次停在第几项，再次打开时从那里开始；读档后归零。map 为地图上的使用与装备，战斗中按用途标志区分（1 使用，4 投掷）
+  itemCursors: { map: 0, 1: 0, 4: 0 },
+
+  // 下一场战斗由系统替我方出招（0x8A），打完后恢复
+  fAutoBattle: false,
+
   // 标志当前是否处于敌方行动回合（用来支撑 0x68 jumpIfEnemyTurn 指令判定）
   fEnemyMoving: false,
 

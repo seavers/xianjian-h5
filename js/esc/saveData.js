@@ -321,6 +321,7 @@ export function applySaveData(buffer) {
 }
 
 function readSaveData(buffer) {
+  state.itemCursors = { map: 0, 1: 0, 4: 0 };
   const byteArray = new ByteArray(new Uint8Array(buffer));
   const view = byteArray.toDataView();
   const isEarly = isEarlyLayout(byteArray);

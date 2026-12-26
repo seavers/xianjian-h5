@@ -14,9 +14,13 @@ const press = async (...keys) => { for (const key of keys) { await screens.onInp
 const MUSIC = 2; // 从上往下第几项
 const EFFECTS = 3;
 const QUIT = 4;
+// 菜单会停在上次那一项，因此按离当前位置的距离移动
+const ITEM_COUNT = 5;
+let current = 0;
 const pick = async (position) => {
   ESC.onSystem();
-  await press(...Array(position).fill('down'), 'blank');
+  await press(...Array((position - current + ITEM_COUNT) % ITEM_COUNT).fill('down'), 'blank');
+  current = position;
 };
 
 beforeEach(() => {

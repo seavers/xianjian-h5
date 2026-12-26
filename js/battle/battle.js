@@ -33,7 +33,7 @@ import {
 } from './battleAnim.js';
 import { loadBattleFields, loadEnemySlots, loadLevelUpMagics } from './battleData.js';
 import { createEmptySlot, createEnemy, getEnemyPosition, getEnemyTraits } from './createEnemy.js';
-import { planTurn } from '../rules/strategy.js';
+import { pickStoryAction, planTurn } from '../rules/strategy.js';
 import { addDamagePopup, draw, resetView } from './battleView.js';
 import { enemies, field, players } from './field.js';
 import { settleVictory } from './victory.js';
@@ -308,12 +308,13 @@ export function setAutoPlay(next) {
 }
 
 function playAutomatically() {
-  planTurn({ players, enemies, data: state }, getStrategy).forEach((action, i) => { if (action) players[i].action = action; });
+  if (getStrategy) planTurn({ players, enemies, data: state }, getStrategy).forEach((action, i) => { if (action) players[i].action = action; });
+  else for (const player of players.filter(isControllable)) player.action = pickStoryAction(player, enemies, state, Math.random);
   runActionPhase();
 }
 
 function showCommands() {
-  if (getStrategy) {
+  if (getStrategy || state.fAutoBattle) {
     playAutomatically();
     return;
   }
@@ -401,9 +402,9 @@ export function onInput(input) {
     return;
   }
 
-  // 快捷键处理：处理选择行动阶段的各种快捷按键操作
+  // 快捷键处理：处理选择行动阶段的各种快捷按键操作。查看状态随时可以，其余只在主菜单有效
   const activePlayer = players[field.activePlayerIndex];
-  if (activePlayer && activePlayer.hp > 0) {
+  if (activePlayer && activePlayer.hp > 0 && (field.menuState === 'main' || input === 's')) {
     switch (input) {
       case 'q': {
         // 逃跑
@@ -1204,6 +1205,7 @@ async function runPoisons(info) {
 // 敌人出手后，我方的反应至多演一段：有人倒下时，负责掩护他的队友发怒；否则由刚跌进濒死的人喊话
 // 掩护的人（coveredBy）要在队里、活着，并且没有乱、定、眠。hpBefore 是出手之前各人的体力
 async function runInjuryScripts(hpBefore) {
+  if (state.fAutoBattle) return;
   const getCover = (player) => players.find(({ index }) => index === state.roles[player.index].coveredBy);
 
   for (const [i, player] of players.entries()) {
@@ -1398,7 +1400,7 @@ async function runPlayerMagic(index, { magicId, target }) {
   if (!magic) return;
   const { x, y } = player;
 
-  player.mp = Math.max(0, player.mp - magic.wCostMP);
+  if (!state.fAutoBattle) player.mp = Math.max(0, player.mp - magic.wCostMP); // 剧情自动战斗不耗真气
   const role = state.roles[player.index];
   if (role) role.mp = player.mp;
 

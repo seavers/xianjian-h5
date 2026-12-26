@@ -1,4 +1,4 @@
-import { consumeItem } from '../engine/inventory.js';
+import { addOwnItem, clampCursor, consumeItem, countOwnItem, getWornUsableItems, groupItems } from '../engine/inventory.js';
 import { state } from '../engine/state.js';
 import { loadFbp, loadPic, loadRgm, loadBall, loadWord } from '../resources/pal.js';
 import { UI, PanelFactory } from '../ui/panel.js';
@@ -32,9 +32,16 @@ function createMenu(draw, onInput) {
   };
 }
 
-// 创建以列表面板为主体的菜单，取消时关闭自己
-function createPanelMenu(panel, draw = () => panel.draw()) {
-  const menu = createMenu(draw, (input) => panel.onInput(input));
+// 菜单上次停在第几项，再次打开时从那里开始
+const cursors = { main: 0, system: 0 };
+
+// 创建以列表面板为主体的菜单，取消时关闭自己。cursorName 为 cursors 里的名称，不传则每次从第一项开始
+function createPanelMenu(panel, draw = () => panel.draw(), cursorName = undefined) {
+  if (cursorName) panel.value = cursors[cursorName];
+  const menu = createMenu(draw, (input) => {
+    panel.onInput(input);
+    if (cursorName) cursors[cursorName] = panel.value;
+  });
   panel.oncancel(() => screens.close(menu));
   return menu;
 }
@@ -230,7 +237,7 @@ export const ESC = {
       }
     });
 
-    screens.open(createPanelMenu(mainPanel, renderFn));
+    screens.open(createPanelMenu(mainPanel, renderFn, 'main'));
   },
 
   onItem() {
@@ -262,7 +269,15 @@ export const ESC = {
   },
 
   openItemSelector(mode, targetRole = null) {
-    let selectedIndex = 0;
+
+    // 使用时，穿在身上而又能用的也列在后面，不标数量
+    const listItems = () => {
+      const bag = groupItems(state.ownItems);
+      if (mode !== 'use') return bag;
+      return { uniqueItems: [...new Set([...bag.uniqueItems, ...getWornUsableItems()])], itemCounts: bag.itemCounts };
+    };
+
+    let selectedIndex = clampCursor(state.itemCursors.map, listItems().uniqueItems.length);
     let scrollRow = 0;
 
     const renderFn = () => {
@@ -270,16 +285,7 @@ export const ESC = {
       if (!startupCtx) return;
 
       // 步骤 1：动态统计行囊道具种类和数量，支持在穿脱装备后的数量变化同步刷新
-      const itemCounts = {};
-      const uniqueItems = [];
-      const ownItems = state.ownItems || [];
-      for (const id of ownItems) {
-        if (itemCounts[id] === undefined) {
-          itemCounts[id] = 0;
-          uniqueItems.push(id);
-        }
-        itemCounts[id]++;
-      }
+      const { uniqueItems, itemCounts } = listItems();
 
       // 步骤 2：对选择索引进行双向夹逼限幅保护，防止数量缩水导致越界崩溃
       if (selectedIndex >= uniqueItems.length) {
@@ -402,16 +408,7 @@ export const ESC = {
 
     const onInputFn = async (input) => {
       // 步骤 9：按键时动态收集最新的背包道具信息以保证逻辑一致
-      const itemCounts = {};
-      const uniqueItems = [];
-      const ownItems = state.ownItems || [];
-      for (const id of ownItems) {
-        if (itemCounts[id] === undefined) {
-          itemCounts[id] = 0;
-          uniqueItems.push(id);
-        }
-        itemCounts[id]++;
-      }
+      const { uniqueItems } = listItems();
 
       const n = uniqueItems.length;
       if (input === 'e') {
@@ -489,8 +486,10 @@ export const ESC = {
       } else if (currRow >= scrollRow + 7) {
         scrollRow = currRow - 7 + 1;
       }
+      state.itemCursors.map = selectedIndex;
     };
 
+    updateScroll();
     const menu = createMenu(renderFn, onInputFn);
     screens.open(menu);
   },
@@ -615,7 +614,7 @@ export const ESC = {
 
         if (curRole.equipments[part] === itemId) {
           // 脱下，装备归还背包
-          state.ownItems.push(itemId);
+          addOwnItem(itemId);
           curRole.equipments[part] = 0;
         } else {
           // 穿上，旧装备归还背包，并成为当前手里待比对的装备
@@ -1144,9 +1143,7 @@ export const ESC = {
 
           consumeItem(itemId);
 
-          // 重新检查道具在背包中是否耗尽
-          const remainingCount = (state.ownItems || []).filter(id => id === itemId).length;
-          if (remainingCount === 0) {
+          if (countOwnItem(itemId) === 0) {
             screens.close(menu); // 道具耗尽，退回道具列表
           }
         }
@@ -1183,7 +1180,7 @@ export const ESC = {
       }
     });
 
-    screens.open(createPanelMenu(systemPanel));
+    screens.open(createPanelMenu(systemPanel, undefined, 'system'));
   },
 
   // 选择开或关，之后关闭全部菜单
