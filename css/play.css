@@ -28,19 +28,118 @@
   color: #fff;
 }
 
-#tips-bar .touch-key { display: none; }
+#touch-pad,
+#touch-keys { display: none; }
 
-/* 触屏设备用不上键盘提示，换成代替按键的按钮 */
+/* 触屏设备用不上键盘提示，换成方向盘和按钮：竖屏在画面下方，横屏在画面两侧，都靠近拇指 */
 @media (hover: none) and (pointer: coarse) {
   #tips-bar .key-tip { display: none; }
 
-  #tips-bar .touch-key {
-    display: block;
-    min-width: 96px;
-    min-height: 44px;
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    border-radius: 8px;
-    font-size: 15px;
-    touch-action: manipulation; /* 连点时不要放大页面 */
+  #game-section {
+    --pad-size: clamp(120px, 40vmin, 156px);
+    display: grid;
+    grid-template:
+      ". ." 1fr
+      "stage stage" auto
+      "tips tips" auto
+      ". ." 1fr
+      "pad keys" auto / minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: 6px;
+    overflow: hidden;
   }
+
+  #game-section.is-wide {
+    grid-template:
+      "pad stage keys" 1fr
+      "pad tips keys" auto / auto 1fr auto;
+  }
+
+  #canvas-container { grid-area: stage; place-self: center; }
+  #tips-bar { grid-area: tips; }
+
+  /* 外圈透明边框也能按到，拇指不必对得很准 */
+  #touch-pad {
+    grid-area: pad;
+    place-self: end start;
+    display: grid;
+    place-items: center;
+    position: relative;
+    width: calc(var(--pad-size) + 32px);
+    height: calc(var(--pad-size) + 32px);
+    margin-bottom: 12px;
+    touch-action: none;
+  }
+
+  #touch-pad::before {
+    content: '';
+    position: absolute;
+    inset: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  #touch-pad > * { pointer-events: none; }
+
+  /* 斜 45 度的场景里，箭头指向主角实际走的方向 */
+  .pad-arrows {
+    position: absolute;
+    inset: 16px;
+    transition: transform 0.15s;
+  }
+  .is-diagonal .pad-arrows { transform: rotate(45deg); }
+
+  .pad-arrows i {
+    position: absolute;
+    inset: 9px calc(50% - 13px) auto;
+    height: 17px;
+    background: rgba(255, 255, 255, 0.45);
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+    transform-origin: 50% calc(var(--pad-size) / 2 - 9px); /* 盘的中心 */
+  }
+  .pad-arrows [data-direction="right"] { transform: rotate(90deg); }
+  .pad-arrows [data-direction="down"] { transform: rotate(180deg); }
+  .pad-arrows [data-direction="left"] { transform: rotate(270deg); }
+  .pad-arrows .is-active { background: var(--glow-yellow); }
+
+  .pad-knob {
+    position: relative;
+    width: 36%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  #touch-keys {
+    grid-area: keys;
+    place-self: end;
+    display: flex;
+    align-items: flex-end;
+    --keys-gap: min(18px, 4vmin); /* 窄屏上收紧，不与方向盘相碰 */
+    gap: var(--keys-gap);
+    padding: 0 var(--keys-gap) 28px 0;
+  }
+  .is-wide #touch-keys {
+    flex-direction: column;
+    padding-left: 12px;
+  }
+
+  #touch-keys button {
+    width: 60px;
+    height: 60px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.75);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.25;
+    touch-action: none; /* 连点时不要放大页面 */
+  }
+  #touch-keys [data-input="blank"] {
+    width: 80px;
+    height: 80px;
+    font-size: 17px;
+  }
+  #touch-keys button:active { background: rgba(255, 208, 0, 0.3); }
 }

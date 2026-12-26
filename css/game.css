@@ -7,6 +7,11 @@
   position: relative;
   overflow: auto;
   background: #08080c;
+  /* 长按不要选中文字、弹出系统菜单 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* 不用 border，否则画布会少 2 像素，像素画不再是整数倍 */

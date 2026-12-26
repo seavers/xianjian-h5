@@ -10,6 +10,7 @@ import { ESC } from '../esc/esc.js';
 
 import { Talk } from './talk.js';
 import { screens } from './screenStack.js';
+import { initTouchPad } from './touchPad.js';
 
 // 保留空函数以维持兼容性，防止其它模块导入失败
 export function registerBlank(callback) {}
@@ -90,8 +91,8 @@ if (typeof document !== 'undefined') {
     dispatchInput(input, ev);
   });
 
-  // 触屏没有键盘，点画面只有四个方向，确认与取消由页面上的按钮代替
-  document.addEventListener('click', (ev) => {
+  // 触屏没有键盘，确认与取消由页面上的按钮代替。左手按着方向盘时，浏览器不会给右手的点按发 click，所以用 pointerdown
+  document.addEventListener('pointerdown', (ev) => {
     const key = /** @type {Element} */ (ev.target).closest?.('[data-input]');
     if (key) dispatchInput(key.getAttribute('data-input'), ev);
   });
@@ -158,8 +159,27 @@ function handleGameInput(input, ev) {
   }
 }
 
-// 触屏：以画面中心为界分成四块，对应四个方向。只响应游戏区域，不影响按钮、链接和旁边的面板
-const isGameTouch = (ev) => ev.target.closest('#game-section') && !ev.target.closest('a, button');
+let touchPad = null; // 页面提供的方向盘，非触屏设备上是隐藏的
+const isPadShown = () => touchPad !== null && touchPad.getClientRects().length > 0;
+
+export function connectTouchPad(pad) {
+  touchPad = pad;
+  initTouchPad(pad, {
+    // 在场景里（包括对话时）为斜向，与主角实际走的方向一致
+    isDiagonal: () => state.currentMode === 'game' && state.uiMode !== 'menu',
+    onChange(direction, ev) {
+      heldDirection.releaseAll();
+      if (!direction) return;
+      heldDirection.press(direction, canControlParty());
+      dispatchInput(direction, ev);
+    },
+    onRepeat: dispatchInput
+  });
+}
+
+// 触摸画面：对话时点任意处继续。页面上没有方向盘时，还以画面中心为界分成四块，对应四个方向
+const isOnGame = (ev) => ev.target.closest('#game-section') && !ev.target.closest('a, button');
+const isGameTouch = (ev) => isOnGame(ev) && !ev.target.closest('#touch-pad');
 
 function toTapDirection({ clientX, clientY }) {
   const { left, top, width, height } = document.getElementById('canvas-container').getBoundingClientRect();
@@ -177,9 +197,18 @@ function walkByTouch(touch) {
 }
 
 if (typeof document !== 'undefined') {
+  // 拦下默认动作，长按才不会选中文字、弹出系统菜单；按钮和链接不拦，否则点不动
   document.addEventListener('touchstart', (ev) => {
-    isTouchWalking = isGameTouch(ev) && canControlParty();
+    if (isOnGame(ev) && ev.cancelable) ev.preventDefault();
+    if (!isGameTouch(ev)) return;
+    isTouchWalking = !isPadShown() && canControlParty();
     if (isTouchWalking) walkByTouch(ev.changedTouches[0]);
+  }, { passive: false });
+
+  // 长按按钮和链接也会弹出系统菜单；鼠标右键照常
+  document.addEventListener('contextmenu', (ev) => {
+    const isTouch = /** @type {PointerEvent} */ (ev).pointerType === 'touch';
+    if (isTouch && /** @type {Element} */ (ev.target).closest('#game-section')) ev.preventDefault();
   });
 
   // 按住不放持续行走，手指移到另一块就换方向
@@ -210,11 +239,11 @@ if (typeof document !== 'undefined') {
       return;
     }
 
-    // 步骤 2：分发触屏输入
-    const input = toTapDirection(ev.changedTouches[0]);
+    // 步骤 2：分发触屏输入；有方向盘时，点画面不再换算成方向
+    const input = isPadShown() ? null : toTapDirection(ev.changedTouches[0]);
     if (state.uiMode === 'menu') {
       screens.onTap(input);
-    } else if (state.uiMode === 'operate' && state.currentMode === 'battle') {
+    } else if (input && state.uiMode === 'operate' && state.currentMode === 'battle') {
       Battle.onInput(input);
     }
   });

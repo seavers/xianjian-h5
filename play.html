@@ -29,8 +29,6 @@
 		</div>
 
 		<div id="tips-bar">
-			<button class="touch-key" type="button" data-input="ESC">菜单 / 返回</button>
-			<button class="touch-key" type="button" data-input="blank">确认</button>
 			<span class="key-tip"><kbd>方向键</kbd>行走</span>
 			<span class="key-tip"><kbd>空格</kbd>确认</span>
 			<span class="key-tip"><kbd>Esc</kbd>菜单</span>
@@ -39,6 +37,21 @@
 			<button id="btn-sound-toggle" type="button">🔊 声音: 开启</button>
 			<a href="library.html" target="pal-library">资料库</a>
 			<a href="studio.html" target="_blank">开发者模式</a>
+		</div>
+
+		<!-- 触屏设备用来代替键盘：左手方向盘，右手按钮 -->
+		<div id="touch-pad">
+			<div class="pad-arrows">
+				<i data-direction="up"></i>
+				<i data-direction="right"></i>
+				<i data-direction="down"></i>
+				<i data-direction="left"></i>
+			</div>
+			<div class="pad-knob"></div>
+		</div>
+		<div id="touch-keys">
+			<button type="button" data-input="ESC">菜单<br>返回</button>
+			<button type="button" data-input="blank">确认</button>
 		</div>
 	</section>
 

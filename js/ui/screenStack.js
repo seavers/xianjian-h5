@@ -72,8 +72,10 @@ export function createScreenStack({ state, clearCanvas, setVisible }) {
     if (entries.length > 0) redraw();
   }
 
+  // direction 为 null 表示点按没有对应的方向，只有指定了 tapInput 的界面会响应
   function onTap(direction) {
-    return onInput(top()?.screen.tapInput ?? direction);
+    const input = top()?.screen.tapInput ?? direction;
+    return input ? onInput(input) : undefined;
   }
 
   return { open, close, closeAll, onInput, onTap };

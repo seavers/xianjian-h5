@@ -137,3 +137,12 @@ test('点击默认当作方向键，界面可以指定改发的按键；没有�
   await screens.onTap('up');
   assert.deepEqual([title.inputs, menu.inputs], [['blank'], ['up']]);
 });
+
+test('有方向盘时点画面没有对应的方向，只有指定了按键的界面响应', async () => {
+  const [title, menu] = [createScreen('title', { tapInput: 'blank' }), createScreen('menu')];
+  screens.open(title);
+  await screens.onTap(null);
+  screens.open(menu);
+  await screens.onTap(null);
+  assert.deepEqual([title.inputs, menu.inputs], [['blank'], []]);
+});
