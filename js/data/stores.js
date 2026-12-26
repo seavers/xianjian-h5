@@ -4,6 +4,10 @@ import { loadMkf } from '../resources/loader.js';
 
 const ITEMS_PER_STORE = 9;
 
+// 0 号不是店铺，而是灵葫炼丹（指令 0x34）的产物：花掉几点就得到第几种
+export const REFINING_STORE = 0;
+export const getStoreName = (storeId) => (storeId === REFINING_STORE ? '灵葫炼丹' : `商店 #${storeId}`);
+
 export function loadStores() {
   if (state.stores?.length) return state.stores;
   const data = loadMkf('data.mkf', 0);

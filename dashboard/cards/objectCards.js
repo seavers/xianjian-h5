@@ -4,7 +4,7 @@ import { EQUIP_PARTS, getElementName, getMagicTypeName, getStatName } from '../.
 import { ROLE_COUNT, describeEnemy, describeItem, describeMagic, describePoison, getObjectName, getRoleName } from '../../js/data/objects.js';
 import { loadBall } from '../../js/resources/pal.js';
 import { getEnemyStats } from '../../js/rules/battleRules.js';
-import { loadStores } from '../../js/data/stores.js';
+import { REFINING_STORE, getStoreName, loadStores } from '../../js/data/stores.js';
 import { listLevelUpMagics } from '../../js/data/world.js';
 import { FramePlayer } from '../ui/framePlayer.js';
 import { React, html } from '../ui/react.js';
@@ -188,7 +188,8 @@ export function PoisonCard({ id }) {
 export function StoreCard({ id }) {
   const items = useLinks().useData(() => (loadStores()[id] ?? []).map(describeItem).map(({ id: itemId, imageId, price, flags }) => ({ itemId, imageId, price, flags })), [id]);
   return html`
-    <${CardHead} kind="商店" id=${id} name=${`商店 #${id}`}>${items.length === 0 && html`<p class="dim">没有货物</p>`}</${CardHead}>
+    <${CardHead} kind="商店" id=${id} name=${getStoreName(id)}>${items.length === 0 && html`<p class="dim">没有货物</p>`}</${CardHead}>
+    ${id === REFINING_STORE && html`<p class="note">这不是店铺，买不到。炼丹时随机花掉 1～9 点灵葫点数（不超过现有的），花几点就得到第几种</p>`}
     <${Section} title="货物" count=${items.length} actions=${html`<${Edit} keys=${[`data store ${id} items`]} />`}>
       <table class="table"><tbody>
         ${items.map(({ itemId, imageId, price, flags }, i) => html`

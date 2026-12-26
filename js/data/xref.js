@@ -8,7 +8,7 @@ import { getEquipEffects } from '../rules/roleStats.js';
 import { listReferences } from './instructions.js';
 import { ROLE_COUNT, getObjectKind, getRoleName, listObjects } from './objects.js';
 import { getFlow, walkScript } from './scriptFlow.js';
-import { loadStores } from './stores.js';
+import { REFINING_STORE, loadStores } from './stores.js';
 import { getMessageText } from './words.js';
 import { findSceneOfObject, listLevelUpMagics } from './world.js';
 
@@ -23,7 +23,7 @@ const OBJECT_SCRIPTS = {
 const ROLE_SCRIPTS = [['useScr', '队友倒下时'], ['equScr', '濒死时']];
 const OBJECT_FIELDS = ['useScr', 'equScr', 'dropScr']; // 指令 0x90 按这个次序指定改哪一个
 
-const CODE = { battle: 0x07, setPosition: 0x46, setAutoScript: 0x24, setTriggerScript: 0x25, setScene: 0x59, setSceneScripts: 0x6D, setObjectScript: 0x90, obtain: 0x1F, talk: 0xFFFF };
+const CODE = { battle: 0x07, setPosition: 0x46, setAutoScript: 0x24, setTriggerScript: 0x25, setScene: 0x59, setSceneScripts: 0x6D, setObjectScript: 0x90, obtain: 0x1F, refine: 0x34, talk: 0xFFFF };
 const SELF = 0xFFFF;
 
 export const getTeamCount = () => Math.floor(loadMkf('data.mkf', 2).length / 10);
@@ -99,18 +99,33 @@ function build() {
       if (kind !== 'script') push(users, toKey(kind, id), { scriptId, label });
       else push(type === 'script' ? users : jumps, type === 'script' ? toKey('script', id) : id, { scriptId, label });
     }
+    if (script.code === CODE.refine) push(users, toKey('store', REFINING_STORE), { scriptId, label: '炼丹' });
   });
 
   addFacts((kind, id, fact) => push(facts, toKey(kind, id), fact));
   return { owners, scripts, users, jumps, facts };
 }
 
+// 角色最初的装备与仙术（data.mkf #3，每行为六个角色的同一项）。角色的现状会变，因此读原始数据
+const [FIRST_EQUIP_ROW, FIRST_MAGIC_ROW] = [11, 32];
+function* listInitial() {
+  const table = loadMkf('data.mkf', 3);
+  const read = (row, role) => table.getShort((row * ROLE_COUNT + role) * 2);
+  for (let role = 0; role < ROLE_COUNT; role++) {
+    for (let row = FIRST_EQUIP_ROW; row < FIRST_EQUIP_ROW + 6; row++) yield { kind: 'item', id: read(row, role), role };
+    for (let row = FIRST_MAGIC_ROW; row < FIRST_MAGIC_ROW + 32; row++) yield { kind: 'magic', id: read(row, role), role };
+  }
+}
+
 // 数据表之间的引用
 function addFacts(add) {
+  for (const { kind, id, role } of listInitial()) {
+    if (id > 0) add(kind, id, { kind: 'role', id: role, label: kind === 'item' ? '谁一开始就穿戴' : '谁一开始就会' });
+  }
   for (let teamId = 0; teamId < getTeamCount(); teamId++) {
     for (const enemyId of new Set(loadEnemyTeam(teamId))) add('enemy', enemyId, { kind: 'team', id: teamId, label: '所在敌队' });
   }
-  loadStores().forEach((items, storeId) => items.forEach((itemId) => add('item', itemId, { kind: 'store', id: storeId, label: '哪里能买' })));
+  loadStores().forEach((items, storeId) => items.forEach((itemId) => add('item', itemId, { kind: 'store', id: storeId, label: storeId === REFINING_STORE ? '怎样炼成' : '哪里能买' })));
   const configs = loadEnemies();
   for (const id of listObjects('enemy')) {
     const config = configs[state.items[id].roleId];

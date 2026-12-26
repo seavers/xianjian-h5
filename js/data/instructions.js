@@ -6,6 +6,7 @@
 //   说明  {0}、{1}、{2} 处填入参数；需要视参数而变时写成函数 (a, b, c) => 说明
 import { DIRECTIONS, EQUIP_PARTS, STATUSES, getObjectStateName, getStatName, getTriggerModeName } from './labels.js';
 import { getObjectKind, getObjectName, getRoleName } from './objects.js';
+import { getStoreName } from './stores.js';
 import { getMessageText, getWordText } from './words.js';
 
 const SELF = 0xFFFF; // 物件编号为 0 或它时，指正在执行脚本的物件自己
@@ -31,7 +32,7 @@ const FORMATS = {
   enemy: objectLink('enemy'),
   object: (id) => getObjectName(id),
   team: (id) => link('team', id, `敌队 #${id}`),
-  store: (id) => link('store', id, `商店 #${id}`),
+  store: (id) => link('store', id, getStoreName(id)),
   scene: (id) => (id === SELF ? '当前场景' : link('scene', id, `场景 #${id}`)),
   // 四种指向脚本的参数：jump 立刻跳过去，entry 下次从那里开始，call 执行完回来，script 交给别人用
   jump: (id) => (id > 0 ? link('script', id, `#${id}`) : '结尾'), // 原版 0 号脚本就是一条“结束”

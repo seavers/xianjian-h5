@@ -2,6 +2,7 @@
 import { ELEMENTS, STATUSES, getStatName } from '../../js/data/labels.js';
 import { describeInstruction } from '../../js/data/instructions.js';
 import { getObjectName, getRoleName } from '../../js/data/objects.js';
+import { getStoreName } from '../../js/data/stores.js';
 import { describePurpose } from '../../js/data/xref.js';
 import { state } from '../../js/engine/state.js';
 import { playSound } from '../../js/resources/sound.js';
@@ -46,7 +47,7 @@ export function AnyRef({ kind, id }) {
     case 'script': return html`<${ScriptRef} id=${id} />`;
     case 'role': return html`<${Ref} kind="role" id=${id}>${getRoleName(id)}</${Ref}>`;
     case 'team': return html`<${Ref} kind="team" id=${id}>敌队 #${id}</${Ref}>`;
-    case 'store': return html`<${Ref} kind="store" id=${id}>商店 #${id}</${Ref}>`;
+    case 'store': return html`<${Ref} kind="store" id=${id}>${getStoreName(id)}</${Ref}>`;
     default: return html`<${ObjectRef} kind=${kind} id=${id} />`;
   }
 }

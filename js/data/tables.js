@@ -10,7 +10,7 @@ import { loadSss } from '../resources/pal.js';
 import { formatParam, getInstructionName, getInstructionParams } from './instructions.js';
 import { ELEMENTS, getElementName } from './labels.js';
 import { getObjectKind, getObjectName, listObjects } from './objects.js';
-import { loadStores } from './stores.js';
+import { getStoreName, loadStores } from './stores.js';
 import { getTeamCount } from './xref.js';
 
 const MAX_WORD = 0xFFFF;
@@ -85,7 +85,7 @@ const TABLES = {
   },
   store: {
     ids: () => range(loadStores().length), getField: (_id, field) => (field === 'items' ? ['货物', { type: 'list', kind: 'item', max: 9 }] : null),
-    getOwner: (id) => ({ owner: { kind: 'store', id }, name: `商店 #${id}` }),
+    getOwner: (id) => ({ owner: { kind: 'store', id }, name: getStoreName(id) }),
     read: (id) => toList(loadStores()[id]), write: (id, _field, value) => { loadStores()[id] = toIds(value); }
   },
   script: {

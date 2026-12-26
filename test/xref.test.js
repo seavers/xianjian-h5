@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 const { state } = await import('../js/engine/state.js');
 const { searchObjects } = await import('../js/data/search.js');
+const { getStoreName } = await import('../js/data/stores.js');
 const { describePurpose, getFacts, getIncomingJumps, getOwners, getUsers, getXrefVersion, listEntrances, listExits, onXrefReset, resetXref } = await import('../js/data/xref.js');
 
 test('十里香：三处脚本送出，商店 #18 出售，能从敌人 #400 偷到', () => {
@@ -12,6 +13,24 @@ test('十里香：三处脚本送出，商店 #18 出售，能从敌人 #400 偷
   assert.deepEqual(obtained, [2034, 2997, 6350]);
   const facts = getFacts('item', 91).map(({ kind, id }) => `${kind}${id}`);
   assert.ok(facts.includes('store18') && facts.includes('enemy400'));
+});
+
+test('一开始就有的仙术与装备列为来源，不受角色现状影响', () => {
+  const original = state.roles[0].magics;
+  state.roles[0].magics = [];
+  resetXref();
+  const rolesOf = (kind, id, label) => getFacts(kind, id).filter((fact) => fact.label === label).map(({ id: role }) => role);
+  assert.deepEqual(rolesOf('magic', 296, '谁一开始就会'), [0]); // 气疗术
+  assert.deepEqual(rolesOf('magic', 297, '谁一开始就会'), [1]); // 观音咒
+  assert.deepEqual(rolesOf('item', 166, '谁一开始就穿戴'), [0]); // 木剑
+  state.roles[0].magics = original;
+});
+
+test('灵葫炼丹的产物不当作商店出售', () => {
+  const [fact] = getFacts('item', 72).filter(({ kind, id }) => kind === 'store' && id === 0); // 舍利子
+  assert.equal(fact.label, '怎样炼成');
+  assert.equal(getStoreName(0), '灵葫炼丹');
+  assert.ok(getUsers('store', 0).every(({ scriptId }) => state.scripts[scriptId].code === 0x34) && getUsers('store', 0).length > 0);
 });
 
 test('敌队 #3 由脚本 #40155 触发，它属于四个物件', () => {
