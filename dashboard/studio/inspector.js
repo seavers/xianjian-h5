@@ -8,7 +8,7 @@ import { Button, ErrorBoundary } from '../ui/widgets.js';
 import { formatScene } from '../places.js';
 import { useBreakpoints } from './attention.js';
 import { setOpponent } from './lab/experiment.js';
-import { getSelection, goBack, setStudio, useStudio } from './store.js';
+import { getSelection, goBack, openWorkspace, setInspectorSplit, useStudio } from './store.js';
 import { runCommand, useGame } from './useGame.js';
 import { Value } from './valueMenu.js';
 
@@ -60,30 +60,32 @@ const SceneActions = ({ id }) => html`
 `;
 
 const TeamActions = ({ id }) => html`
-  <${Button} title="到“实验”里和它试打" onClick=${() => { setOpponent(id); setStudio({ workspace: 'lab' }); }}>拿它做实验</${Button}>
+  <${Button} title="到“实验”里和它试打" onClick=${() => { setOpponent(id); openWorkspace('lab'); }}>拿它做实验</${Button}>
   <${BreakpointButton} kind="battle" id=${id}>开战时停下</${BreakpointButton}>
 `;
 
 const ACTIONS = { item: ItemActions, npc: NpcActions, scene: SceneActions, team: TeamActions };
 
 export function Inspector() {
-  const { history, position } = useStudio();
+  const { history, position, isInspectorSplit } = useStudio();
   const selection = getSelection();
   const route = selection && OBJECT_PAGES[selection.kind];
   const Actions = selection && ACTIONS[selection.kind];
   return html`
     <div class="panel-head">
-      <h2>检查器</h2>
+      ${isInspectorSplit && html`<h2>检查器</h2>`}
       <${Button} title="上一个" disabled=${position <= 0} onClick=${() => goBack(1)}>←</${Button}>
       <${Button} title="下一个" disabled=${position >= history.length - 1} onClick=${() => goBack(-1)}>→</${Button}>
       <span class="grow"></span>
       ${route && html`<a class="btn is-plain" href=${`library.html${formatRoute(...route, selection.id)}`} target="pal-library">在资料库打开</a>`}
+      <${Button} title=${isInspectorSplit ? '并入左边的标签，给游戏画面让出位置' : '单独占右边一栏，点列表时两边一起看'}
+        onClick=${() => setInspectorSplit(!isInspectorSplit)}>${isInspectorSplit ? '合并' : '分离'}</${Button}>
     </div>
-    <div class="inspector-body">
+    <div class="inspector-body" key=${selection ? `${selection.kind} ${selection.id}` : ''}>
       ${selection ? html`
         <${ErrorBoundary} resetKey=${`${selection.kind} ${selection.id}`}><${ObjectCard} kind=${selection.kind} id=${selection.id} /></${ErrorBoundary}>
         ${Actions && html`<div class="row" style=${{ marginTop: '16px' }}><${Actions} key=${selection.id} id=${selection.id} /></div>`}
-      ` : html`<p class="empty">点画面里的人物、列表里的物件，或任何蓝色的名字，这里会显示它的详细情况</p>`}
+      ` : html`<p class="empty">点画面里的主角和人物、列表里的物件，或任何蓝色的名字，这里会显示它的详细情况</p>`}
     </div>
   `;
 }

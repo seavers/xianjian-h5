@@ -1,4 +1,4 @@
-/* studio.html 的布局：顶栏；左侧画面与时间线，中间工作区，右侧检查器 */
+/* studio.html 的布局：顶栏；左侧画面与时间线，右侧工作区；检查器是其中一个标签，也可以单独占最右边一栏 */
 :root {
   --left-width: 640px;
   --right-width: 380px;
@@ -25,8 +25,10 @@ body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: var(--left-width) 6px minmax(0, 1fr) 6px var(--right-width);
+  grid-template-columns: var(--left-width) 6px minmax(0, 1fr);
 }
+#studio.is-split { grid-template-columns: var(--left-width) 6px minmax(0, 1fr) 6px var(--right-width); }
+#studio:not(.is-split) > :is(#right-splitter, #inspector) { display: none; }
 
 .column { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--ui-panel); }
 .splitter { background: var(--ui-bg); cursor: col-resize; }
@@ -61,13 +63,16 @@ body {
   .workspace-tab { padding: 9px 4px; }
 }
 .workspace-tab.is-on { color: var(--ui-gold); border-bottom-color: var(--ui-gold); }
+.workspace-stack { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.inspector-page { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--ui-panel); }
+.is-covered { visibility: hidden; }
 .workspace-body { flex: 1; min-height: 0; overflow: auto; padding: 12px; container-type: inline-size; }
 .workspace-body.is-fixed { overflow: hidden; display: flex; flex-direction: column; }
 
-/* 右栏 */
+/* 检查器 */
 .inspector-body { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
-.panel-head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 10px; border-bottom: 1px solid var(--ui-line); flex-shrink: 0; }
-.panel-head h2 { font-size: 13px; font-weight: 600; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 40px; padding: 4px 10px; border-bottom: 1px solid var(--ui-line); flex-shrink: 0; }
+.panel-head h2 { white-space: nowrap; font-size: 13px; font-weight: 600; }
 
 /* 顶栏的弹出面板 */
 .popover-anchor { position: relative; }

@@ -8,7 +8,7 @@ import { formatScene } from '../places.js';
 import { initAttention, useBreakpoints } from './attention.js';
 import { initPatch } from './patch.js';
 import { initAutoSnapshot } from './snapshotPanel.js';
-import { openObject, setStudio, useStudio } from './store.js';
+import { openObject, openWorkspace, setStudio, useStudio } from './store.js';
 import { Timeline } from './timeline.js';
 import { Topbar } from './topbar.js';
 import { useGame } from './useGame.js';
@@ -27,19 +27,30 @@ const WORKSPACES = [
   { id: 'lab', label: '实验', View: LabWorkspace }
 ];
 
+const Tab = ({ isOn, onClick, children }) => html`
+  <button type="button" class=${`workspace-tab ${isOn ? 'is-on' : ''}`} onClick=${(ev) => { ev.currentTarget.blur(); onClick(); }}>${children}</button>`;
+
+// 检查器作为标签时叠在工作区上面，两边都不卸载，来回切换时列表滚到哪里、筛选了什么都还在
 function Workspaces() {
-  const { workspace, isLocked } = useStudio();
+  const { workspace, isLocked, isInspectorSplit, isInspecting } = useStudio();
+  const isCovered = isInspecting && !isInspectorSplit;
   const { View, isFixed } = WORKSPACES.find(({ id }) => id === workspace) ?? WORKSPACES[0];
   return html`
     <nav class="workspace-tabs">
       ${WORKSPACES.map(({ id, label }) => html`
-        <button key=${id} type="button" class=${`workspace-tab ${id === workspace ? 'is-on' : ''}`} onClick=${(ev) => { ev.currentTarget.blur(); setStudio({ workspace: id }); }}>${label}</button>`)}
+        <${Tab} key=${id} isOn=${id === workspace && !isCovered} onClick=${() => openWorkspace(id)}>${label}</${Tab}>`)}
+      ${!isInspectorSplit && html`<${Tab} isOn=${isCovered} onClick=${() => setStudio({ isInspecting: true })}>检查器</${Tab}>`}
       <span class="grow"></span>
       <${Check} title="不勾选时，进入战斗会自动切到“队伍战斗”，打完再切回来" checked=${isLocked} onChange=${(value) => setStudio({ isLocked: value })}>锁定</${Check}>
     </nav>
-    <div class=${`workspace-body ${isFixed ? 'is-fixed' : ''}`}><${ErrorBoundary} resetKey=${workspace}><${View} /></${ErrorBoundary}></div>
+    <div class="workspace-stack">
+      <div class=${`workspace-body ${isFixed ? 'is-fixed' : ''} ${isCovered ? 'is-covered' : ''}`}><${ErrorBoundary} resetKey=${workspace}><${View} /></${ErrorBoundary}></div>
+      ${!isInspectorSplit && html`<div class=${`inspector-page ${isCovered ? '' : 'is-covered'}`}><${Inspector} /></div>`}
+    </div>
   `;
 }
+
+const SideInspector = () => (useStudio().isInspectorSplit ? html`<${Inspector} />` : null);
 
 const StageOptions = () => html`<${OverlayOptions} keys=${[['labels', '物件编号'], ['ranges', '触发范围']]} />`;
 
@@ -56,7 +67,7 @@ export function initShell() {
   mount('stage-options', StageOptions);
   mount('timeline', Timeline);
   mount('workspaces', Workspaces);
-  mount('inspector', Inspector);
+  mount('inspector', SideInspector);
   mount('toasts', Toasts);
   mount('floating', ValueMenu);
   initWorkspaceSwitch();

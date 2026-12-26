@@ -1,6 +1,7 @@
 // 盖在游戏画面上的一层：标出物件编号、触发范围、选中的对象，并可以直接点选
 // 自己有一张画布，不碰游戏的画面；游戏每画一帧就跟着重画一次
 import { game } from '../../js/debug/index.js';
+import { getRoleName } from '../../js/data/objects.js';
 import { describeNpc } from '../../js/data/world.js';
 import { describePurpose } from '../../js/data/xref.js';
 import { getSearchPoints, getSearchReach, getTouchDistance } from '../../js/engine/walk.js';
@@ -30,6 +31,17 @@ function readObjects(state) {
   return objects;
 }
 
+// 队伍里的角色，脚下的位置与游戏画的一致
+function readParty(state) {
+  return state.party.flatMap((role) => {
+    const image = loadMgo(role.tileId, role.frame);
+    if (!image) return [];
+    const x = role.x - state.mapX + SCREEN.leaderX;
+    const y = role.y - state.mapY + SCREEN.leaderY;
+    return [{ kind: 'role', id: role.index, x, y, box: [x - image.width / 2, y - image.height + 4, image.width, image.height] }];
+  });
+}
+
 function readFighters(battle) {
   const toObject = (kind, getId) => (fighter, index) => {
     const [width, height] = [fighter.width || 40, fighter.height || 40];
@@ -45,7 +57,7 @@ const readScreen = () => game.read((state, live) => {
   if (live.battle) return { mode: 'battle', objects: readFighters(live.battle) };
   const isCovered = state.currentFbpId !== -1 || state.uiMode === 'menu'; // 整屏图片或菜单、商店盖住了场景
   if (state.currentMode !== 'game' || isCovered) return { mode: 'none', objects: [] };
-  return { mode: 'scene', objects: readObjects(state) };
+  return { mode: 'scene', objects: [...readObjects(state), ...readParty(state)] };
 });
 
 function drawDiamond(ctx, x, y, halfWidth, halfHeight) {
@@ -113,15 +125,16 @@ export function initOverlay() {
     for (const object of objects) {
       const isChosen = isSelected(object.kind, object.id);
       const isHovered = hovered?.kind === object.kind && hovered.id === object.id;
-      const isMarked = mode === 'scene' && matchesFilter(object.npc, overlay);
-      if (mode === 'scene' && (isChosen || (isMarked && overlay.ranges))) drawRange(ctx, object);
+      const isMarked = object.kind === 'npc' && matchesFilter(object.npc, overlay);
+      if (object.kind === 'npc' && (isChosen || (isMarked && overlay.ranges))) drawRange(ctx, object);
       if (isChosen || isHovered) {
         ctx.strokeStyle = isChosen ? COLOR.selected : COLOR.normal;
         const [left, top, width, height] = object.box;
         ctx.strokeRect(left, top, width, height);
       }
       if (mode === 'scene' && (isChosen || isHovered || (isMarked && overlay.labels))) {
-        drawLabel(ctx, `${describePurpose(object.id).speaker}#${object.id}`, object.x, object.box[1], isChosen ? COLOR.selected : object.npc.isVisible ? COLOR.normal : COLOR.hidden);
+        const name = object.kind === 'role' ? getRoleName(object.id) : `${describePurpose(object.id).speaker}#${object.id}`;
+        drawLabel(ctx, name, object.x, object.box[1], isChosen ? COLOR.selected : object.npc?.isVisible === false ? COLOR.hidden : COLOR.normal);
       }
     }
   }

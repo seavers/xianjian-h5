@@ -1,23 +1,33 @@
 // studio.html 的入口：游戏，加上围绕它的研究工具
 import { startGame } from '../js/app.js';
-import { initStage, setStageScale } from '../js/ui/stage.js';
+import { fitScale, initStage, setStageScale } from '../js/ui/stage.js';
 import { initOverlay } from './studio/overlay.js';
 import { initShell } from './studio/shell.js';
-import { getStudio, setStudio } from './studio/store.js';
+import { getStudio, setStudio, subscribeStudio } from './studio/store.js';
 
 
 const STAGE_WIDTH = 320;
 const RIGHT = { min: 260, normal: 380, narrow: 330 };
 const MIN_CENTER = 320;
 
-// 没有选过大小时，按窗口宽度取一个，保证中间和右边够用
-const getDefaultScale = () => (window.innerWidth < 1440 ? 1.5 : window.innerWidth < 2100 ? 2 : 3);
+// 检查器并入标签时，画面取放得下的最大倍数：右边至少留一栏的宽度，下面留出工具栏与时间线
+const RESERVED = { width: 446, height: 290 };
+const MIN_SCALE = 1.5;
+
+function getAutoScale(isSplit) {
+  const { innerWidth, innerHeight, devicePixelRatio } = window;
+  if (isSplit) return innerWidth < 1440 ? MIN_SCALE : innerWidth < 2100 ? 2 : 3; // 保证中间和右边够用
+  return Math.max(MIN_SCALE, fitScale(innerWidth - RESERVED.width, innerHeight - RESERVED.height, devicePixelRatio || 1));
+}
 
 function applySizes() {
-  const { scale: savedScale, right } = getStudio().sizes;
-  const scale = savedScale ?? getDefaultScale();
+  const { sizes, isInspectorSplit } = getStudio();
+  const { right } = sizes;
+  const chosen = isInspectorSplit ? sizes.scale : sizes.tabScale;
+  const scale = chosen ?? getAutoScale(isInspectorSplit);
   setStageScale(scale);
-  document.querySelectorAll('[data-scale]').forEach((button) => button.classList.toggle('is-on', Number(button.getAttribute('data-scale')) === scale));
+  document.getElementById('studio').classList.toggle('is-split', isInspectorSplit);
+  document.querySelectorAll('[data-scale]').forEach((button) => button.classList.toggle('is-on', button.getAttribute('data-scale') === String(chosen ?? 'auto')));
 
   const left = STAGE_WIDTH * scale;
   const widest = Math.max(RIGHT.min, window.innerWidth - left - MIN_CENTER);
@@ -30,10 +40,10 @@ function applySizes() {
 function initSizes() {
   const setSizes = (changes) => {
     setStudio({ sizes: { ...getStudio().sizes, ...changes } });
-    applySizes();
   };
   for (const button of document.querySelectorAll('[data-scale]')) {
-    button.addEventListener('click', () => setSizes({ scale: Number(button.getAttribute('data-scale')) }));
+    const value = button.getAttribute('data-scale');
+    button.addEventListener('click', () => setSizes({ [getStudio().isInspectorSplit ? 'scale' : 'tabScale']: value === 'auto' ? null : Number(value) }));
   }
   const splitter = document.getElementById('right-splitter');
   splitter.addEventListener('pointerdown', (ev) => {
@@ -46,6 +56,13 @@ function initSizes() {
   splitter.addEventListener('lostpointercapture', () => splitter.classList.remove('is-dragging'));
   splitter.addEventListener('dblclick', () => setSizes({ right: null }));
   window.addEventListener('resize', applySizes);
+  let applied = getStudio();
+  subscribeStudio(() => {
+    const studio = getStudio();
+    if (studio.sizes === applied.sizes && studio.isInspectorSplit === applied.isInspectorSplit) return;
+    applied = studio;
+    applySizes();
+  });
   applySizes();
 }
 

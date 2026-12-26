@@ -3,15 +3,17 @@ import { React } from '../ui/react.js';
 
 const { useSyncExternalStore } = React;
 const SAVED_KEY = 'PAL_STUDIO';
-const SAVED_FIELDS = ['workspace', 'isLocked', 'overlay', 'sizes', 'timeline', 'watches', 'breakpoints', 'autoSnapshot', 'patch', 'lab'];
+const SAVED_FIELDS = ['workspace', 'isLocked', 'isInspectorSplit', 'overlay', 'sizes', 'timeline', 'watches', 'breakpoints', 'autoSnapshot', 'patch', 'lab'];
 
 const initial = {
   workspace: 'scene',
   isLocked: false,        // 锁定后不随进出战斗切换工作区
+  isInspectorSplit: false, // 检查器单独占右边一栏；否则与工作区共用一栏，作为其中一个标签
+  isInspecting: false,    // 检查器作为标签时，是否正盖在工作区上面
   history: [],            // 检查器看过的对象 { kind, id }
   position: -1,           // 正在看 history 中的第几个
   overlay: { labels: false, ranges: false, onlyPeople: false, onlyVisible: true, onlyTriggers: false },
-  sizes: { scale: null, right: null },
+  sizes: { tabScale: null, scale: null, right: null }, // 画面倍数两种布局各记一个（scale 为分栏时的），null 为自动
   timeline: { stats: true, story: true, battle: true }, // 时间线显示哪几类
   watches: [],            // 盯住的数值与断点，改动一律经 attention.js
   breakpoints: [],
@@ -56,10 +58,16 @@ export const isSelected = (kind, id) => {
   return selection?.kind === kind && selection.id === id;
 };
 
+export const openWorkspace = (workspace) => setStudio({ workspace, isInspecting: false });
+
+// 换布局后仍看着同一个对象
+export const setInspectorSplit = (isInspectorSplit) => setStudio({ isInspectorSplit, isInspecting: !isInspectorSplit });
+
 const MAX_HISTORY = 100;
 
 // 在检查器里打开一个对象，像浏览器一样可以前进后退
 export function openObject(kind, id) {
+  setStudio({ isInspecting: true });
   if (isSelected(kind, id)) return;
   const history = [...current.history.slice(0, current.position + 1), { kind, id }].slice(-MAX_HISTORY);
   setStudio({ history, position: history.length - 1 });

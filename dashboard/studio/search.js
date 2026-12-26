@@ -5,7 +5,7 @@ import { formatTile } from '../../js/data/world.js';
 import { html } from '../ui/react.js';
 import { SearchBox, searchEntries } from '../ui/searchBox.js';
 import { formatScene, getPlaces, getSceneName } from '../places.js';
-import { openObject, setStudio, showToast } from './store.js';
+import { openObject, openWorkspace, setInspectorSplit, showToast } from './store.js';
 import { runCommand } from './useGame.js';
 
 const PLENTY_OF_MONEY = 9999;
@@ -28,7 +28,9 @@ const COMMANDS = [
   command('单步：帧', () => runCommand('step', { kind: 'frame' })),
   ...SPEEDS.map((speed) => command(`速度 ${speed}×`, () => runCommand('setSpeed', { speed }))),
   ...[['scene', '现场'], ['battle', '队伍战斗'], ['story', '剧情'], ['map', '地图'], ['lab', '实验']]
-    .map(([workspace, label]) => command(`打开工作区：${label}`, () => setStudio({ workspace }))),
+    .map(([workspace, label]) => command(`打开工作区：${label}`, () => openWorkspace(workspace))),
+  command('分离检查器（单独一栏）', () => setInspectorSplit(true)),
+  command('合并检查器（并入标签）', () => setInspectorSplit(false)),
   command('存快照', () => runCommand('takeSnapshot', {}, ({ id }) => `已存快照 #${id}`)),
   command('倒回最近的快照', restoreLatest),
   command('存到新存档', () => runCommand('saveNewGame', {}, ({ slot }) => `已保存到存档 #${slot}`)),
