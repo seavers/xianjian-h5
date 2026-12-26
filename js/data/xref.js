@@ -24,7 +24,7 @@ const ROLE_SCRIPTS = [['useScr', '队友倒下时'], ['equScr', '濒死时']];
 const OBJECT_FIELDS = ['useScr', 'equScr', 'dropScr']; // 指令 0x90 按这个次序指定改哪一个
 
 const CODE = { battle: 0x07, setPosition: 0x46, setAutoScript: 0x24, setTriggerScript: 0x25, setScene: 0x59, setSceneScripts: 0x6D, setObjectScript: 0x90, obtain: 0x1F, refine: 0x34, setStates: 0x9A, talk: 0xFFFF,
-  setState: 0x49, setMode: 0x40, money: 0x1E, buy: 0x26, sell: 0x27, learn: 0x55 };
+  setBattlefield: 0x4A, setState: 0x49, setMode: 0x40, money: 0x1E, buy: 0x26, sell: 0x27, learn: 0x55 };
 const MOVE_CODES = [0x3F, 0x44, 0x46, 0x6E, 0x70, 0x7A, 0x7B, 0x97]; // 乘坐、放置队伍与各种走法
 const SELF = 0xFFFF;
 
@@ -213,6 +213,32 @@ export function listEntrances(sceneId) {
 }
 
 export const getSceneOfOwner = toSceneId;
+
+// 场景自己的进入脚本设定的战斗背景，没有设定时为 null
+function getOwnBattlefield(sceneId) {
+  const scriptId = getScriptsOf('scene', sceneId).find((id) => state.scripts[id].code === CODE.setBattlefield
+    && getOwners(id).some((owner) => owner.kind === 'scene' && owner.id === sceneId && owner.label === '进入脚本'));
+  return scriptId === undefined ? null : state.scripts[scriptId].param1;
+}
+
+/**
+ * 正常走到 sceneId 时用哪个战斗背景。约一半有战斗的场景自己不设定，沿用来路上的，因此顺着入口往回找最近的一个。
+ * fromSceneId 为现在所在的场景：它就在隔壁时，走过去本来就沿用现在的，返回 null；找不到时也返回 null
+ * @returns {{ id: number, sceneId: number } | null} sceneId 为设定它的场景
+ */
+export function inferBattlefield(sceneId, fromSceneId) {
+  const own = getOwnBattlefield(sceneId);
+  if (own !== null) return { id: own, sceneId };
+  const seen = new Set([sceneId]);
+  for (let near = [sceneId]; near.length > 0;) {
+    near = [...new Set(near.flatMap((id) => listEntrances(id).map((entrance) => entrance.sceneId)))].filter((id) => !seen.has(id));
+    if (seen.size === 1 && near.includes(fromSceneId)) return null;
+    near.forEach((id) => seen.add(id));
+    const found = near.map((id) => ({ id: getOwnBattlefield(id), sceneId: id })).find(({ id }) => id !== null);
+    if (found) return found;
+  }
+  return null;
+}
 
 // ---- 物件是谁、做什么用 ----
 

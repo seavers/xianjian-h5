@@ -18,11 +18,14 @@ const MAX_LINES = 200;
 const NEAR_BOTTOM = 40; // 像素，离底部这么近就算在看最新的
 const BATTLE_RESULTS = { 0: '剧情中止', 1: '战败', 3: '胜利', 0xFFFF: '逃跑' };
 
+// 传送时换过战斗背景的，说明是照哪个场景换的
+const describeBattlefield = ({ battlefield }) => (battlefield ? `，战斗背景换成 #${battlefield.id}（沿用${formatScene(battlefield.sceneId)}的）` : '');
+
 // 有记录价值的调试命令；暂停、变速等不改变游戏内容的不列出
 const COMMANDS = {
-  teleport: ({ result }) => `手动传送到${formatScene(result.sceneId)}`,
-  visitObject: ({ args, result }) => `手动走到物件 #${args.id} 旁边（${formatScene(result.sceneId)}）`,
-  switchScene: ({ result }) => `手动切换到${formatScene(result.sceneId)}`,
+  teleport: ({ result }) => `手动传送到${formatScene(result.sceneId)}${describeBattlefield(result)}`,
+  visitObject: ({ args, result }) => `手动走到物件 #${args.id} 旁边（${formatScene(result.sceneId)}）${describeBattlefield(result)}`,
+  switchScene: ({ result }) => `手动切换到${formatScene(result.sceneId)}${describeBattlefield(result)}`,
   moveTo: ({ result }) => `手动移动到 ${formatTile(result)}`,
   obtainItem: ({ args }) => `手动获得${getObjectName(args.itemId)} × ${args.count ?? 1}`,
   useItem: ({ args }) => `手动使用${getObjectName(args.itemId)}`,

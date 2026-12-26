@@ -5,7 +5,7 @@ import { currentMagicEffect } from '../battle/battleAnim.js';
 import { loadBattleFields, loadEnemyTeam } from '../battle/battleData.js';
 import { enemies, field, players } from '../battle/field.js';
 import { describeNpc } from '../data/world.js';
-import { getTeamCount } from '../data/xref.js';
+import { getTeamCount, inferBattlefield } from '../data/xref.js';
 import { refreshRoleFrame, setRolePos } from '../engine/actor.js';
 import { equipItem, obtain } from '../engine/command.js';
 import { consumeItem } from '../engine/inventory.js';
@@ -103,6 +103,7 @@ export const game = createGame({
   builtInSaves: 5, // 服务器上自带 1～5 号存档
   findLanding,
   findLandingBeside,
+  inferBattlefield,
   describeNpc,
   inspectTile
 });

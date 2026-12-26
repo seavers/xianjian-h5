@@ -7,7 +7,7 @@ const { state } = await import('../js/engine/state.js');
 const { searchObjects } = await import('../js/data/search.js');
 const { describeUse } = await import('../dashboard/purpose.js');
 const { getStoreName } = await import('../js/data/stores.js');
-const { describePurpose, getFacts, getIncomingJumps, getOwners, getUsers, getXrefVersion, listEntrances, listExits, onXrefReset, resetXref } = await import('../js/data/xref.js');
+const { describePurpose, getFacts, getIncomingJumps, getOwners, getUsers, getXrefVersion, inferBattlefield, listEntrances, listExits, onXrefReset, resetXref } = await import('../js/data/xref.js');
 
 test('十里香：三处脚本送出，商店 #18 出售，能从敌人 #400 偷到', () => {
   const obtained = getUsers('item', 91).filter(({ scriptId }) => state.scripts[scriptId].code === 0x1F).map(({ scriptId }) => scriptId);
@@ -56,6 +56,12 @@ test('出口与入口互相对应', () => {
   const entrance = listEntrances(4).find(({ sceneId }) => sceneId === 3);
   assert.ok(exits.some(({ scriptId }) => scriptId === entrance.scriptId));
   assert.ok(entrance.landing);
+});
+
+test('战斗背景：自己设定的用自己的，没有设定的沿用来路上最近的', () => {
+  assert.deepEqual(inferBattlefield(68, 3), { id: 6, sceneId: 68 });
+  assert.deepEqual(inferBattlefield(288, 68), { id: 16, sceneId: 279 });
+  assert.equal(inferBattlefield(288, 279), null); // 从隔壁走过去，本来就沿用现在的
 });
 
 test('物件的称呼取自对白', () => {

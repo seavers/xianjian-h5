@@ -35,6 +35,7 @@ beforeEach(() => {
     obtain: (id, count) => { for (let i = 0; i < count; i++) state.ownItems.push(id); },
     findLanding: () => ({ x: 7, y: 8, half: 0 }),
     inspectTile: () => 'ok',
+    inferBattlefield: () => null,
     createSave: () => ({ money: state.money }),
     restoreSave: (buffer) => { state.money = buffer.money; },
     snapshotStore: createMemoryStore()
@@ -52,6 +53,17 @@ test('传送：黑屏后先定坐标再进场景，并返回实际落点', async
   const result = await game.run('teleport', { sceneId: 3, position: { x: 1, y: 2 } });
   assert.deepEqual(result, { sceneId: 3, position: { x: 7, y: 8, half: 0 } });
   assert.deepEqual(calls, [['fadeOut'], ['setRolePos', 7, 8, 0], ['enterScene', 3], ['fadeIn']]);
+});
+
+test('传送：换上正常走过来时的战斗背景，并说明沿用自哪个场景', async () => {
+  state.battlefieldId = 6;
+  ctx.inferBattlefield = (...args) => { calls.push(['inferBattlefield', ...args]); return { id: 16, sceneId: 2 }; };
+  const result = await game.run('teleport', { sceneId: 3 });
+  assert.deepEqual([state.battlefieldId, result.battlefield, calls[0]], [16, { id: 16, sceneId: 2 }, ['inferBattlefield', 3, 1]]);
+  assert.equal((await game.run('teleport', { sceneId: 3 })).battlefield, undefined); // 已经一样
+  ctx.inferBattlefield = () => ({ id: 9, sceneId: 3 }); // 场景自己设定的，不必说明
+  assert.equal((await game.run('switchScene', { sceneId: 3 })).battlefield, undefined);
+  assert.equal(state.battlefieldId, 9);
 });
 
 test('传送到当前场景：只移动主角，不重新进入场景', async () => {

@@ -121,16 +121,23 @@ export function createCommands(ctx, { pauser, journal, attention, edits, patcher
     }
   }
 
-  async function moveParty(sceneId, { x, y, half }) {
-    if (sceneId === state.sceneId) {
-      ctx.setRolePos(x, y, half);
-      ctx.redraw();
-      return;
-    }
+  // 直接进入场景，战斗背景换成正常走过来时的。换过时返回 { battlefield: { id, sceneId } }，sceneId 为原本设定它的场景
+  async function jumpTo(sceneId, prepare = () => {}) {
+    const battlefield = ctx.inferBattlefield(sceneId, state.sceneId);
+    const isChanged = battlefield !== null && battlefield.id !== state.battlefieldId;
     await withFade(() => {
-      ctx.setRolePos(x, y, half);
+      prepare();
+      if (isChanged) state.battlefieldId = battlefield.id; // 进入脚本若自己设定，随后会盖过它
       ctx.enterScene(sceneId);
     });
+    return isChanged && battlefield.sceneId !== sceneId ? { battlefield } : {};
+  }
+
+  async function moveParty(sceneId, { x, y, half }) {
+    if (sceneId !== state.sceneId) return jumpTo(sceneId, () => ctx.setRolePos(x, y, half));
+    ctx.setRolePos(x, y, half);
+    ctx.redraw();
+    return {};
   }
 
   return {
@@ -143,8 +150,7 @@ export function createCommands(ctx, { pauser, journal, attention, edits, patcher
       const landing = ctx.findLanding({ mapId, sceneId, scripts: state.scripts, preferred });
       if (!landing) throw new CommandError(`场景 #${sceneId} 的地图上没有可以站立的位置`);
 
-      await moveParty(sceneId, landing);
-      return { sceneId, position: landing };
+      return { sceneId, position: landing, ...await moveParty(sceneId, landing) };
     } },
 
     // 走到某个物件旁边并面向它。碰到就触发的，停在触发范围外一步
@@ -155,10 +161,10 @@ export function createCommands(ctx, { pauser, journal, attention, edits, patcher
       const landing = ctx.findLandingBeside(mapId, npc.tile, Math.max(ONE_STEP, getTouchDistance(npc.trigMode)));
       if (!landing) throw new CommandError(`物件 #${id} 附近没有可以站立的位置`);
       const { dir, ...position } = landing;
-      await moveParty(npc.sceneId, position);
+      const moved = await moveParty(npc.sceneId, position);
       ctx.turnLeader(dir);
       ctx.redraw();
-      return { id, sceneId: npc.sceneId, position };
+      return { id, sceneId: npc.sceneId, position, ...moved };
     } },
 
     // 只切换场景、不改主角坐标；tile 说明主角此刻脚下的情况
@@ -167,8 +173,7 @@ export function createCommands(ctx, { pauser, journal, attention, edits, patcher
       if (sceneId === state.sceneId) throw new CommandError(`当前已经在场景 #${sceneId}`);
 
       const tile = ctx.inspectTile(mapId, { x: state.mx, y: state.my, half: state.mhalf });
-      await withFade(() => ctx.enterScene(sceneId));
-      return { sceneId, tile };
+      return { sceneId, tile, ...await jumpTo(sceneId) };
     } },
 
     // 把主角放到指定的格子，哪怕那里不能站人；tile 说明那一格的情况
