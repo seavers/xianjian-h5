@@ -13,10 +13,11 @@ import { playMusic, stopMusic } from '../resources/music.js';
 import { playSound } from '../resources/sound.js';
 import {
   STATUS, calcConfusedAttack, calcCoopStrength, calcEnemyAttackOnAlly, canControl, canCooperate, canTargetFallen, getAliveIndexes,
-  getForcedAction, hasStatus, hitsEveryone, isAttackMagic, isDisabled, isDying, isGroupMagic, isSummonMagic, pickRandomTarget, resolveAction, retarget,
+  getForcedAction, hasStatus, hitsEveryone, isAttackMagic, isDisabled, isDying, isSummonMagic, needsNoTarget, pickRandomTarget, resolveAction, retarget,
   rollAttackEffect, rollEnemyAttack, rollEnemyMagicHits, rollEnemyUsesMagic, rollFlee, rollMagicGuards, rollMagicHits, rollPlayerAttack,
   rollTurnOrder, tickStatus
 } from '../rules/battleRules.js';
+import { clearAfterBattle } from '../rules/battleReward.js';
 import { canAttackAll, getCooperativeMagic, getEquipEffects, getRoleStats } from '../rules/roleStats.js';
 import { checkAndFadeOut, fadeIn } from '../ui/fade.js';
 import { Talk } from '../ui/talk.js';
@@ -170,8 +171,14 @@ export async function start(id, failScriptId, fleeScriptId) {
   enemies.length = 0;
   slots.forEach((objId, i) => enemies.push(objId ? createEnemy(objId, i, slots.length) : createEmptySlot(i)));
 
-  // 初始化玩家角色
+  // 初始化玩家角色；上一场倒下的人以 1 点体力参战
   players.length = 0;
+  for (const { index } of state.party) {
+    const role = state.roles[index];
+    if (role.hp > 0) continue;
+    role.hp = 1;
+    delete role.status?.[STATUS.puppet];
+  }
   const partySize = state.party.length;
   const posPreset = PLAYER_POS_PRESETS[Math.min(2, Math.max(0, partySize - 1))];
 
@@ -319,10 +326,10 @@ function showCommands() {
 // 进入选择敌人目标的菜单。持鞭子等武器的攻击、部分合击针对全体，不分目标
 function selectEnemyTarget(menuState) {
   const role = state.roles[players[field.activePlayerIndex].index];
-  const coopMagic = getMagic(getCooperativeMagic(role, state));
+  const coopMagicId = getCooperativeMagic(role, state);
   field.menuState = menuState;
   field.targetsAll = menuState === 'target' ? canAttackAll(role, state)
-    : menuState === 'coop_target' && !!coopMagic && isGroupMagic(coopMagic);
+    : menuState === 'coop_target' && !!getMagic(coopMagicId) && needsNoTarget(coopMagicId, state);
 }
 
 // 合击由全队合力放出，后面的队员本回合不再行动
@@ -482,7 +489,7 @@ export function onInput(input) {
                 valid = false;
               } else {
                 const isToEnemy = isAttackMagic(magic);
-                const isTargetAll = isGroupMagic(magic);
+                const isTargetAll = needsNoTarget(magicId, state);
                 if (!isTargetAll) {
                   if (isToEnemy) {
                     if (act.target >= enemies.length || enemies[act.target].hp <= 0) {
@@ -583,7 +590,7 @@ export function onInput(input) {
         if (bestMagicId !== -1 && bestMagic) {
           if (activePlayer.mp >= bestMagic.wCostMP) {
             playSound(29);
-            const isTargetAll = isGroupMagic(bestMagic);
+            const isTargetAll = needsNoTarget(bestMagicId, state);
             if (isTargetAll) {
               activePlayer.action = {
                 type: 'magic',
@@ -814,7 +821,7 @@ export function onInput(input) {
         // wType: 
         // 0: 攻击单体敌方, 1: 攻击全体敌方, 2: 攻击全体敌方全屏, 3: 攻击全体敌方战场, 4: 治疗单体我方, 5: 治疗全体我方, 8: 治疗单体我方, 9: 攻击全体敌方召唤
         const isToEnemy = isAttackMagic(magic);
-        const isTargetAll = isGroupMagic(magic);
+        const isTargetAll = needsNoTarget(magicId, state);
 
         player.pendingMagic = magicId;
 
@@ -1719,6 +1726,8 @@ async function endBattle(result) {
     if (!state.levelUpMagic) loadLevelUpMagics();
     await showVictory(settleVictory({ players, enemies: [...field.defeated, ...enemies] }, state, Math.random));
   }
+
+  for (const { index } of state.party) Object.assign(state.roles[index], clearAfterBattle(state.roles[index], state.items));
 
   // 只清空战斗用到的画面层。不在这里淡入，因为许多战后脚本自己会淡入（如腐尸战斗 40653）
   field.running = false;

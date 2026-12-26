@@ -6,7 +6,7 @@
 //   target     'first' 按站位从头打起 | 'weakest' 先打体力最少的
 //   healBelow  有队友体力低于这个百分比时先救治，0 为从不；先用仙术，没有再用行囊里的药
 import { intToShort } from '../utils/number.js';
-import { STATUS, canControl, canCooperate, canTargetFallen, hasStatus, isAttackMagic, isGroupMagic } from './battleRules.js';
+import { STATUS, canControl, canCooperate, canTargetFallen, hasStatus, isAttackMagic, needsNoTarget } from './battleRules.js';
 import { getCooperativeMagic } from './roleStats.js';
 
 export const DEFAULT_STRATEGY = { action: 'attack', target: 'first', healBelow: 0 };
@@ -101,7 +101,7 @@ export function planTurn({ players, enemies, data }, getStrategy) {
     const magicId = action === 'strongest' ? pickStrongest(player) : typeof action === 'number' ? action : undefined;
     const magic = magicId === undefined ? null : getMagic(magicId);
     if (!player.magics?.includes(magicId) || !canCast(player, magic)) return attack;
-    if (isAttackMagic(magic)) return { type: 'magic', magicId, target: isGroupMagic(magic) ? 0 : attack.target };
+    if (isAttackMagic(magic)) return { type: 'magic', magicId, target: needsNoTarget(magicId, data) ? 0 : attack.target };
     return { type: 'magic', magicId, target: players.indexOf(player) };
   }
 

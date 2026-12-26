@@ -114,12 +114,16 @@ export function retarget(actors, index) {
   return actors[index]?.hp > 0 ? index : actors.findIndex(isAlive);
 }
 
+const FLAG_APPLY_TO_ALL = 16;
+
 // ---- 法术分类（wType：0 敌单体 1 敌全体 2 敌整队 3 战场 4 我单体 5 我全体 9 召唤） ----
 
 export const isAttackMagic = (magic) => [0, 1, 2, 3, 9].includes(magic.wType);
-export const isGroupMagic = (magic) => [1, 2, 3, 5, 9].includes(magic.wType); // 选择时不需要指定目标
 export const isSummonMagic = (magic) => magic.wType === 9; // 先请出神将，画面与伤害随后结算
 export const hitsEveryone = (magic) => [1, 2, 3, 6, 9].includes(magic.wType); // 结算时伤害对方全体
+
+// 选择时不需要指定目标的仙术：对全体的，以及只作用于自己的“梦蛇”“金蝉脱壳”
+export const needsNoTarget = (magicId, { items }) => (items[magicId].flags & FLAG_APPLY_TO_ALL) !== 0;
 
 // 仙术或道具能否对倒下的队友使用：其使用脚本中含有复活（0x22）或傀儡（0x2D）指令
 export function canTargetFallen(itemId, { items, scripts }) {

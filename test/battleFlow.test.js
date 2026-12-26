@@ -785,3 +785,63 @@ test('吸星锁：选中的敌人损失体力，投掷的人恢复同样多', as
   assert.deepEqual([roleOf(0).hp, roleOf(1).hp], [100, 280]);
   await finish(result);
 });
+
+test('“梦蛇”只作用于自己，“金蝉脱壳”不分目标，选好仙术就轮到下一个人', async () => {
+  const DREAM_SNAKE = 295;
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  Object.assign(roleOf(1), { magics: [DREAM_SNAKE, MAGIC.slipAway] });
+  players[1].magics = roleOf(1).magics;
+  const choose = async (position) => {
+    battle.onInput('left');
+    battle.onInput('blank');
+    if (position === 1) battle.onInput('right');
+    battle.onInput('blank');
+  };
+  players[0].lastAction = { type: 'defend' };
+  battle.onInput('r');
+  assert.equal(field.activePlayerIndex, 1);
+  const turn = field.turn;
+  await choose(0);
+  assert.equal(field.phase, 'action', '没有停下来选队友');
+  assert.deepEqual(players[1].action, { type: 'magic', magicId: DREAM_SNAKE, target: 1 });
+  await until(() => field.phase === 'select' && field.turn > turn);
+  assert.equal(roleOf(0).tempEffects, undefined);
+  assert.ok(roleOf(1).tempEffects.battleSprite > 0 && Object.keys(roleOf(1).tempEffects.stats).length > 0);
+
+  battle.onInput('r');
+  await choose(1);
+  assert.equal(field.phase, 'action', '没有停下来选敌人');
+  assert.equal(await result, 0xFFFF);
+});
+
+test('逃跑后也解除临时状态与低级毒；倒下的人下一场以 1 点体力参战', async () => {
+  const { result } = await begin(TEAM, 1);
+  roleOf(0).status = { [STATUS.sleep]: 3 };
+  roleOf(0).poisons = [551];
+  setHp(1, 0);
+  roleOf(1).status = { [STATUS.puppet]: 5 };
+  battle.setBattleResult(0xFFFF);
+  await result;
+  assert.deepEqual([roleOf(0).status, roleOf(0).poisons, roleOf(1).status], [{}, [], {}]);
+  assert.equal(roleOf(1).hp, 0, '逃跑不休整');
+
+  roleOf(1).status = { [STATUS.puppet]: 5 };
+  const next = await begin(TEAM);
+  assert.deepEqual([roleOf(1).hp, players[1].hp, roleOf(1).status], [1, 1, {}]);
+  await finish(next.result);
+});
+
+test('大蒜：本场战斗避毒提高 30，再吃不叠加，战后恢复', async () => {
+  const GARLIC = 84;
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  state.ownItems = [GARLIC, GARLIC];
+  const before = players[1].poisonResistance;
+  await playTurn({ type: 'useItem', itemId: GARLIC, target: 1 });
+  assert.equal(players[1].poisonResistance, before + 30);
+  await playTurn({ type: 'useItem', itemId: GARLIC, target: 1 });
+  assert.equal(players[1].poisonResistance, before + 30);
+  await finish(result);
+  assert.equal(players[1].poisonResistance, before);
+});

@@ -8,6 +8,9 @@ import { setRolePos } from '../engine/actor.js';
 import { getRoleStats, getEquipPart } from '../rules/roleStats.js';
 import { update } from '../ui/draw.js';
 import { loadArchive, saveArchive } from './archive.js';
+import { isAudioOn, setAudioOn } from '../resources/audioSettings.js';
+import { stopMusic } from '../resources/music.js';
+import { Confirm, ON_OFF } from '../ui/confirm.js';
 import { fadeOut } from '../ui/fade.js';
 import { screens } from '../ui/screenStack.js';
 import {
@@ -1169,21 +1172,34 @@ export const ESC = {
           ESC.onLoadGameMenu();
           break;
         case 13:
-          console.log('系统设置 - 音乐选项选中');
-          screens.closeAll();
+          ESC.onSwitchAudio('music');
           break;
         case 14:
-          console.log('系统设置 - 音效选项选中');
-          screens.closeAll();
+          ESC.onSwitchAudio('effects');
           break;
         case 15:
-          console.log('系统设置 - 结束游戏选项选中');
-          screens.closeAll();
+          ESC.onQuit();
           break;
       }
     });
 
     screens.open(createPanelMenu(systemPanel));
+  },
+
+  // 选择开或关，之后关闭全部菜单
+  async onSwitchAudio(channel) {
+    setAudioOn(channel, await Confirm.open(undefined, { words: ON_OFF, initial: isAudioOn(channel) }));
+    screens.closeAll();
+  },
+
+  // 结束游戏：确认后回到标题页。重新载入页面，才能把数据都恢复成开始时的样子
+  async onQuit() {
+    const isConfirmed = await Confirm.open();
+    screens.closeAll();
+    if (!isConfirmed) return;
+    stopMusic(1);
+    await fadeOut();
+    location.assign(location.pathname); // 不带参数，否则工作台会直接载入网址里指定的存档
   },
 
   onSaveGameMenu() {

@@ -241,3 +241,52 @@ test('改场景脚本：参数为 0 的一项保留原来的，两项都为 0 �
   assert.deepEqual(await change(0, 51), [40, 51]);
   assert.deepEqual(await change(0, 0), [0, 0]);
 });
+
+test('复活：没有倒下的人时算失败，道具与真气不应消耗', async () => {
+  const [hero, fallen] = state.party = state.roles = [0, 1].map((index) => ({ type: 'role', index, hp: index ? 0 : 50, maxHp: 100 }));
+  const revive = async (toAll, obj) => {
+    state.scriptSuccess = true;
+    await run([row(0x22, toAll, 3), END], { obj });
+    return state.scriptSuccess;
+  };
+  assert.equal(await revive(0, hero), false);
+  assert.equal(hero.hp, 50);
+  assert.equal(await revive(0, fallen), true);
+  assert.equal(fallen.hp, 30);
+  assert.equal(await revive(1, hero), false);
+  fallen.hp = 0;
+  assert.equal(await revive(1, hero), true);
+});
+
+test('传送出迷宫：战斗中或没有出口时失败，转到提示不能使用的脚本', async () => {
+  const leave = async () => {
+    Object.assign(state, { scriptSuccess: true, money: 0 });
+    Script.nextThreads = [];
+    await run([row(0x38, 2), END, row(0x1E, 7), END]);
+    return [state.scriptSuccess, state.money, Script.nextThreads.map(({ scriptId }) => scriptId)];
+  };
+  assert.deepEqual(await leave(), [false, 7, []], '没有出口');
+  state.scenes[1].exitScriptId = 40;
+  assert.deepEqual(await leave(), [true, 0, [40]]);
+  state.currentMode = 'battle';
+  assert.deepEqual(await leave(), [false, 7, []], '战斗中');
+});
+
+test('交出物品：背包里不够时从身上脱；数量不足并有失败分支时一件也不扣', async () => {
+  const [hero, friend] = state.party = state.roles = [0, 1].map((index) => ({ type: 'role', index, equipments: { 3: 166 } }));
+  const worn = () => [hero, friend].map(({ equipments }) => equipments[3]);
+  const give = async (count, failScriptId) => {
+    state.money = 0;
+    await run([row(0x20, 166, count, failScriptId), END, row(0x1E, 7), END]);
+    return state.money === 7 ? '不够' : '交出';
+  };
+  state.ownItems = [166, 5];
+  assert.equal(await give(4, 2), '不够');
+  assert.deepEqual([worn(), state.ownItems], [[166, 166], [166, 5]]);
+  assert.equal(await give(0, 2), '交出');
+  assert.deepEqual([worn(), state.ownItems], [[166, 166], [5]], '先拿背包里的');
+  assert.equal(await give(1, 2), '交出');
+  assert.deepEqual(worn(), [0, 166]);
+  assert.equal(await give(3, 0), '交出', '没有失败分支时有多少交多少');
+  assert.deepEqual([worn(), state.ownItems], [[0, 0], [5]]);
+});

@@ -4,6 +4,7 @@
 // 指令只直接使用状态、规则与资源数据；画面、界面、音频、时钟、战斗一律经 ctx 调用（见 context.js）。
 import { state } from './state.js';
 import { CIRCLE_SCRIPT, GOTO_SCRIPT, REPLACE_ENTRY, RESET_SCRIPT } from './scriptSignals.js';
+import { countOwnItem, giveAway } from './inventory.js';
 import { refreshRoleFrame, refreshWalkFrame, setRolePos, startEventTrig } from './actor.js';
 import { Npc } from './anim.js';
 import { getRoleAttr, setRoleAttr } from './role.js';
@@ -1375,36 +1376,16 @@ export function obtain(itemId, amount) {
   console.log(`[0x1F obtain] 获得物品 ID: ${itemId}, 数量: ${count}`);
 }
 
-export async function removeItem(itemId, count, failScriptId) {
-  // 步骤 1：若扣除数量为 0，则默认扣除 1 个
-  const amount = count === 0 ? 1 : count;
-
-  // 步骤 2：获取背包中当前拥有该物品的总数
-  const ownedCount = state.ownItems.filter(id => id === itemId).length;
-
-  // 步骤 3：如果背包数量充足，或者没有指定失败跳转脚本（即 failScriptId 为 0），则直接从背包执行扣除
-  if (ownedCount >= amount || !failScriptId) {
-    let removed = 0;
-    
-    // 逆向遍历删除背包中的指定道具
-    for (let i = state.ownItems.length - 1; i >= 0; i--) {
-      if (state.ownItems[i] === itemId) {
-        state.ownItems.splice(i, 1);
-        removed++;
-        if (removed === amount) {
-          break;
-        }
-      }
-    }
-
-    // 步骤 4：由于目前 H5 暂不支持复杂的穿戴装备属性和装备扣除，暂不执行装备栏扣除，直接输出扣除成功的调试日志
-    console.log(`[0x20 removeItem] 成功扣除物品 (ID: ${itemId}), 扣除数量: ${removed}/${amount}`);
-  } else {
-    // 步骤 5：背包数量不足且提供了失败跳转脚本，则扣除失败，跳转到指定的分支脚本
+// 交出物品，包括穿在身上的；数量不够并且指定了 failScriptId 时，一件也不扣，转到那里执行
+export function removeItem(itemId, count, failScriptId) {
+  const amount = count || 1;
+  const ownedCount = countOwnItem(itemId);
+  if (ownedCount < amount && failScriptId) {
     console.log(`[0x20 removeItem] 物品数量不足 (拥有: ${ownedCount}, 需扣除: ${amount}), 跳转至分支脚本: ${failScriptId}`);
-    
     return failScriptId;
   }
+  giveAway(itemId, amount);
+  console.log(`[0x20 removeItem] 扣除物品 (ID: ${itemId}), 数量: ${amount}, 原有: ${ownedCount}`);
 }
 
 // 扣减一个敌人的体力，显示数字，打倒时播放倒下的声音
@@ -1461,6 +1442,11 @@ export async function confirmMenu(failScriptId, _2, _3, ctx) {
   }
 }
 
+// 设置只在本场战斗有效的属性加成
+function setTempStat(role, statId, bonus) {
+  role.tempEffects = { ...role.tempEffects, stats: { ...role.tempEffects?.stats, [statId]: bonus } };
+}
+
 export function increasePlayerStatTemp(statId, percent, roleId) {
   let roleIndex = roleId;
   if (roleId === 0 || roleId === 0xFFFF) {
@@ -1475,8 +1461,7 @@ export function increasePlayerStatTemp(statId, percent, roleId) {
     if (key) {
       // 只在本场战斗有效，按基础属性的百分比计算，不写回基础属性
       const bonus = Math.trunc((role[key] || 0) * intToShort(percent) / 100);
-      role.tempEffects ??= {};
-      role.tempEffects.stats = { ...role.tempEffects.stats, [statId]: bonus };
+      setTempStat(role, statId, bonus);
       console.log(`[0x30 increasePlayerStatTemp] 临时按百分比 ${percent}% 提升角色 (Index: ${roleIndex}) 的属性 ${key} (属性ID: ${statId})，临时加成: ${bonus}`);
     }
   }
@@ -1546,7 +1531,11 @@ export function jumpIfPlayerNotPoisonedByKind(poisonId, targetScriptId) {
 
 
 // 装备脚本的加成由 rules/roleStats.js 按身上装备实时算出，执行到这条指令时无需另外记录
+const EXTRA_PART = 6; // 不属于任何装备部位，只在本场战斗有效
+
+// 装备脚本里的属性加成由 getRoleStats 按身上的装备算出，这里只需处理“大蒜”这类道具的
 export function setPlayerExtraAttribute(partId, statId, value) {
+  if (partId - 0x0B === EXTRA_PART) setTempStat(state.roles[getRoleIndex(this)], statId, intToShort(value));
   console.log(`[0x17 setPlayerExtraAttribute] 角色 Index: ${getRoleIndex(this)}, 装备部件: ${partId - 0x0B}, 属性ID: ${statId}, 属性值: ${value}`);
 }
 
@@ -1754,6 +1743,8 @@ export function revivePlayer(toAll, hpPercent, _3, ctx) {
       }
     }
   }
+  if (!success) state.scriptSuccess = false; // 没有人需要复活，道具与真气不应消耗
+  else if (toAll) state.scriptSuccess = true;
   console.log(`[0x22 revivePlayer] 范围: ${toAll ? '全队' : '主角'}, 恢复HP百分比: ${hpPercent * 10}%, 复活成功: ${success}`);
 }
 
@@ -1905,17 +1896,15 @@ export function waveScreen(level, progression) {
   state.waveProgression = intToShort(progression);
 }
 
+// 离开迷宫；战斗中或没有出口的地方不能用
 export function teleportOut(failScriptId, _2, _3, ctx) {
-  const scene = state.scenes[state.sceneId];
-  if (scene && scene.exitScriptId) {
-    ctx.engine.start(scene.exitScriptId, state.party[0] || state.roles[0], 'trig');
-  } else {
-    if (failScriptId) {
-      state.scriptSuccess = false;
-      return failScriptId;
-    }
+  const exitScriptId = state.currentMode === 'battle' ? 0 : state.scenes[state.sceneId]?.exitScriptId;
+  console.log(`[0x38 teleportOut] 传送出当前迷宫, 传送脚本: ${exitScriptId || '无'}`);
+  if (!exitScriptId) {
+    state.scriptSuccess = false;
+    return failScriptId || undefined;
   }
-  console.log(`[0x38 teleportOut] 执行传送出当前迷宫场景指令, 传送脚本: ${scene?.exitScriptId || '无'}`);
+  ctx.engine.start(exitScriptId, state.party[0] || state.roles[0], 'trig');
 }
 
 export function playerEscape(failScriptId, _2, _3, ctx) {

@@ -1,9 +1,9 @@
 import { ByteArray } from '../utils/view.js';
 import { DBOPL } from '../utils/dbopl.js';
 import { RixPlayer } from '../utils/rixplayer.js';
+import { isAudioOn, onAudioChange } from './audioSettings.js';
 
-// 判定全局声音是否开启
-const isSoundEnabled = () => localStorage.getItem('sound_enabled') !== 'false';
+const isMusicOn = () => isAudioOn('music');
 
 // 全局背景音乐状态与 Web Audio 节点
 let musMkf = null;
@@ -184,8 +184,8 @@ export async function playMusic(musicNum, loop = true, fadeTime = 0) {
   // 创建音量 GainNode 并根据是否淡入设置音量渐变
   gainNode = ctx.createGain();
   const now = ctx.currentTime;
-  const targetVol = isSoundEnabled() ? 0.5 : 0;
-  if (fadeTime > 0 && isSoundEnabled()) {
+  const targetVol = isMusicOn() ? 0.5 : 0;
+  if (fadeTime > 0 && isMusicOn()) {
     gainNode.gain.setValueAtTime(0, now);
     gainNode.gain.linearRampToValueAtTime(targetVol, now + fadeTime);
   } else {
@@ -241,10 +241,12 @@ export function stopMusic(fadeTime = 0) {
   }
 }
 
-// 联动更新当前的 GainNode 音量，在页面点击声音开关时被触发
-export function updateVolume() {
+// 开关音乐后，立即改变正在播放的音量
+function updateVolume() {
   if (gainNode && audioCtx) {
-    const targetVol = isSoundEnabled() ? 0.5 : 0;
+    const targetVol = isMusicOn() ? 0.5 : 0;
     gainNode.gain.setValueAtTime(targetVol, audioCtx.currentTime);
   }
 }
+
+onAudioChange(updateVolume);

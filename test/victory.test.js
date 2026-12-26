@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { settleVictory } from '../js/battle/victory.js';
+import { clearAfterBattle } from '../js/rules/battleReward.js';
 
 let data, players;
 
@@ -56,17 +57,13 @@ test('达到等级后领悟法术，已会的不重复', () => {
   assert.deepEqual(data.roles[0].magics, [300, 301]);
 });
 
-test('休整：回复损失的一半，解除临时状态，保留装备赋予的永久状态', () => {
-  data.roles[0].status = { 1: 3, 8: 0xFFFF };
+test('打赢后回复损失的一半', () => {
   settle(1);
-  assert.deepEqual([data.roles[0].hp, data.roles[0].mp, data.roles[0].status], [75, 30, { 8: 0xFFFF }]);
+  assert.deepEqual([data.roles[0].hp, data.roles[0].mp], [75, 30]);
 });
 
-test('休整只解除 3 级及以下的毒', () => {
-  data.items[551] = { roleId: 0 };
-  data.items[556] = { roleId: 3 };
-  data.items[563] = { roleId: 99 };
-  data.roles[0].poisons = [551, 563, 556];
-  settle(1);
-  assert.deepEqual(data.roles[0].poisons, [563]);
+test('战斗结束后解除临时状态，保留装备赋予的永久状态；只解除 3 级及以下的毒', () => {
+  const items = { 551: { roleId: 0 }, 556: { roleId: 3 }, 563: { roleId: 99 } };
+  assert.deepEqual(clearAfterBattle({ status: { 1: 3, 8: 0xFFFF }, poisons: [551, 563, 556] }, items), { status: { 8: 0xFFFF }, poisons: [563] });
+  assert.deepEqual(clearAfterBattle({}, items), { status: {}, poisons: [] });
 });

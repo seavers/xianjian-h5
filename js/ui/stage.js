@@ -1,6 +1,6 @@
 // 游戏画面在页面上的部分：显示大小与声音开关。play.html 与 studio.html 共用。
 import { state } from '../engine/state.js';
-import { updateVolume } from '../resources/music.js';
+import { isAnyAudioOn, onAudioChange, setAllAudioOn } from '../resources/audioSettings.js';
 
 // 能放进给定区域的最大倍数；每个游戏像素占整数个屏幕像素，避免像素大小不一
 export function fitScale(width, height, pixelRatio = 1) {
@@ -16,17 +16,13 @@ export function setStageScale(scale) {
 
 export function initStage() {
   const soundButton = document.getElementById('btn-sound-toggle');
-  const isSoundEnabled = () => localStorage.getItem('sound_enabled') !== 'false';
   const showSoundState = () => {
-    soundButton.textContent = isSoundEnabled() ? '🔊 声音: 开启' : '🔇 声音: 关闭';
-    soundButton.classList.toggle('is-muted', !isSoundEnabled());
+    soundButton.textContent = isAnyAudioOn() ? '🔊 声音: 开启' : '🔇 声音: 关闭';
+    soundButton.classList.toggle('is-muted', !isAnyAudioOn());
   };
 
-  soundButton.addEventListener('click', () => {
-    localStorage.setItem('sound_enabled', isSoundEnabled() ? 'false' : 'true');
-    showSoundState();
-    updateVolume();
-  });
+  soundButton.addEventListener('click', () => setAllAudioOn(!isAnyAudioOn()));
+  onAudioChange(showSoundState); // 游戏内的系统菜单也能开关
   showSoundState();
 
   // 点过的按钮和链接要让出焦点，否则回到游戏按空格或回车时会再次触发

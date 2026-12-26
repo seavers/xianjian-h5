@@ -1,4 +1,5 @@
 import { ByteArray } from '../utils/view.js';
+import { isAudioOn } from './audioSettings.js';
 
 // 全局 Web Audio 上下文与已加载的音频包缓存
 let audioCtx = null;
@@ -206,9 +207,7 @@ export function stopAllSounds() {
 // 根据音效 ID 读取音频归档并播放
 export async function playSound(soundId, loop = false) {
   if (soundId <= 0) return;
-  if (localStorage.getItem('sound_enabled') === 'false') {
-    return;
-  }
+  if (!isAudioOn('effects')) return;
   await initSound();
   
   let chunk = null;
@@ -240,9 +239,7 @@ export async function playSound(soundId, loop = false) {
 // 显式指定音频包播放音效，用于在控制台音效列表精准试听
 export async function playSoundFromMkf(mkfName, soundId, loop = false) {
   if (soundId <= 0) return;
-  if (localStorage.getItem('sound_enabled') === 'false') {
-    return;
-  }
+  if (!isAudioOn('effects')) return;
   await initSound();
 
   let mkf = null;

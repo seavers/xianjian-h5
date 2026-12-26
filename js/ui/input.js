@@ -147,7 +147,7 @@ function handleGameInput(input, ev) {
     }
     case 'q': {
       ev.preventDefault();
-      console.log('系统设置 - 结束游戏选项选中');
+      ESC.onQuit();
       break;
     }
     case 'blank': {
