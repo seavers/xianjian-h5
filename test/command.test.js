@@ -228,3 +228,16 @@ test('0xA2 从指令自身往下随机跳，与主线程停在哪里无关（战
     Script.activeThread = null;
   }
 });
+
+test('改场景脚本：参数为 0 的一项保留原来的，两项都为 0 时一起清空', async () => {
+  const scene = state.scenes[2];
+  const change = async (enterScriptId, exitScriptId) => {
+    Object.assign(scene, { enterScriptId: 40, exitScriptId: 50 });
+    await run([row(0x6D, 2, enterScriptId, exitScriptId), END]);
+    return [scene.enterScriptId, scene.exitScriptId];
+  };
+  assert.deepEqual(await change(41, 51), [41, 51]);
+  assert.deepEqual(await change(41, 0), [41, 50]);
+  assert.deepEqual(await change(0, 51), [40, 51]);
+  assert.deepEqual(await change(0, 0), [0, 0]);
+});

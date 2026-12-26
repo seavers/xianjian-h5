@@ -757,10 +757,13 @@ export function changeHpMp(toAll, value, _3, ctx) {
   console.log(`[0x1D changeHpMp] 范围: ${toAll ? '全队' : '个人'}, HP/MP 变动量: ${change}`);
 }
 
+// 为 0 的一项保留原来的；两项都为 0 时一起清空
 export function setSceneEnterScr(sceneId, enterScriptId, teleportScriptId) {
   const scene = state.scenes[sceneId];
-  scene.enterScriptId = enterScriptId;
-  scene.exitScriptId = teleportScriptId;
+  if (!scene) return;
+  const isClearing = !enterScriptId && !teleportScriptId;
+  if (enterScriptId || isClearing) scene.enterScriptId = enterScriptId;
+  if (teleportScriptId || isClearing) scene.exitScriptId = teleportScriptId;
 }
 
 export function setNpcAutoScr(objId, autoScr) {

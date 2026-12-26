@@ -38,6 +38,12 @@ test('说明写出名字而不是编号', () => {
   assert.match(read(40155), /敌队 #3/);
 });
 
+test('改场景脚本：只说明真正改动的那一项', () => {
+  assert.match(read(7074), /的进入脚本改为 #?9541$/);
+  assert.match(read(16790), /的离开脚本改为 #?16277$/);
+  assert.match(read(32661), /的进入脚本和离开脚本都清空$/);
+});
+
 test('流程：普通指令接着往下，结束指令停住，跳转能走到', () => {
   const end = state.scripts.findIndex(({ code }, id) => id > 0 && code === 0);
   assert.equal(getFlow(end).next, null);
