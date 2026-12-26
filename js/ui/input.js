@@ -52,40 +52,48 @@ const canControlParty = () => state.uiMode === 'operate' && state.currentMode ==
 // 正在页面的输入框里打字，按键与游戏无关
 const isTyping = (ev) => /** @type {Element} */ (ev.target).closest?.('input, textarea, select') != null;
 
-// 按当前交互状态，把键盘按键交给对应的模块
+// 按当前交互状态，把按键交给对应的模块；ev 为触发它的键盘或点击事件
+function dispatchInput(input, ev) {
+  // 处理完再报告。在商店里确认买下东西等，要等几个 Promise 依次完成，因此排到它们之后
+  setTimeout(() => emit('input', { input }));
+
+  if (state.uiMode === 'operate' && state.currentMode === 'game') {
+    if (DIRECTIONS.includes(input)) {
+      ev.preventDefault();
+      return;
+    }
+    handleGameInput(input, ev);
+    return;
+  }
+
+  ev.preventDefault();
+  if (state.uiMode === 'talk') {
+    Talk.onInput(input);
+  } else if (state.uiMode === 'menu') {
+    screens.onInput(input);
+  } else if (state.uiMode === 'operate' && state.currentMode === 'battle') {
+    Battle.onInput(input);
+  }
+  // 其余情况（'block'：动作结算、前置脚本执行等交互未就绪阶段）拦截全部输入
+}
+
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (ev) => {
     if (isTyping(ev)) return;
     const input = convertKeyToInput(ev.keyCode);
     if (!input) return;
 
-    const isDirection = DIRECTIONS.includes(input);
     // 按住 Cmd 等组合键时，系统不会通知方向键已松开，不能登记
-    if (isDirection && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+    if (DIRECTIONS.includes(input) && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
       heldDirection.press(input, !ev.repeat && canControlParty());
     }
+    dispatchInput(input, ev);
+  });
 
-    // 处理完再报告。在商店里确认买下东西等，要等几个 Promise 依次完成，因此排到它们之后
-    setTimeout(() => emit('input', { input }));
-
-    if (state.uiMode === 'operate' && state.currentMode === 'game') {
-      if (isDirection) {
-        ev.preventDefault();
-        return;
-      }
-      handleGameInput(input, ev);
-      return;
-    }
-
-    ev.preventDefault();
-    if (state.uiMode === 'talk') {
-      Talk.onInput(input);
-    } else if (state.uiMode === 'menu') {
-      screens.onInput(input);
-    } else if (state.uiMode === 'operate' && state.currentMode === 'battle') {
-      Battle.onInput(input);
-    }
-    // 其余情况（'block'：动作结算、前置脚本执行等交互未就绪阶段）拦截全部输入
+  // 触屏没有键盘，点画面只有四个方向，确认与取消由页面上的按钮代替
+  document.addEventListener('click', (ev) => {
+    const key = /** @type {Element} */ (ev.target).closest?.('[data-input]');
+    if (key) dispatchInput(key.getAttribute('data-input'), ev);
   });
 
   document.addEventListener('keyup', (ev) => {

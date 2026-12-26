@@ -1,3 +1,4 @@
+import { getAvailableItems } from '../engine/inventory.js';
 import { state } from '../engine/state.js';
 import { loadPic, loadBall, loadWord } from '../resources/pal.js';
 import { UI } from './panel.js';
@@ -9,10 +10,12 @@ export const UseItemMenu = {
   selectedIndex: 0,
   scrollRow: 0,
   filterBit: 1,
+  reservedItems: [], // 本回合已被队友选走的，不再列出
 
   // 选择一件道具，得到其 itemId；取消得到 -1。filterBit 为道具用途标志（1 使用，4 投掷）
-  open(filterBit = 1) {
+  open(filterBit = 1, reservedItems = []) {
     this.filterBit = filterBit;
+    this.reservedItems = reservedItems;
     this.selectedIndex = 0;
     this.scrollRow = 0;
 
@@ -24,8 +27,7 @@ export const UseItemMenu = {
   getUsableItems() {
     const itemCounts = {};
     const uniqueItems = [];
-    const ownItems = state.ownItems || [];
-    for (const id of ownItems) {
+    for (const id of getAvailableItems(this.reservedItems)) {
       const item = state.items[id];
       if (item && (item.flags & this.filterBit) !== 0) {
         if (itemCounts[id] === undefined) {

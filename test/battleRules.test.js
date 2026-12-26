@@ -211,6 +211,8 @@ test('出手时按当时的状态决定实际行动', () => {
   assert.equal(type({ action: magic }), 'magic');
   assert.equal(type({ action: magic, canCast: false }), 'attack');
   assert.equal(type({ action: magic, canCast: false, isSupport: true }), 'defend');
+  assert.equal(type({ action: { type: 'useItem' }, hasItem: false }), 'defend', '道具已经用完');
+  assert.equal(type({ action: { type: 'throwItem' }, hasItem: false }), 'attack');
 });
 
 test('附加状态：异常不叠加，增益取较长回合且只给活人，傀儡只给死者', () => {

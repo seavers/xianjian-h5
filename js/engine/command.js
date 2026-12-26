@@ -1407,33 +1407,22 @@ export async function removeItem(itemId, count, failScriptId) {
   }
 }
 
+// 扣减一个敌人的体力，显示数字，打倒时播放倒下的声音
+function damageEnemy(enemy, damage, ctx) {
+  if (!(enemy?.hp > 0)) return;
+  enemy.hp = Math.max(0, enemy.hp - damage);
+  ctx.battle.addDamagePopup(enemy, damage, false);
+  if (enemy.hp === 0 && enemy.deathSound > 0) ctx.audio.playSound(enemy.deathSound);
+}
+
 export function inflictDamage(allEnemies, damage, _3, ctx) {
   const target = allEnemies ? '全体敌人' : `当前敌人 (ID: ${this?.id || '未知'})`;
   console.log(`[0x21 inflictDamage] 造成伤害: ${damage}, 目标: ${target}`);
 
   // 战斗模式下扣减敌人生命值并展示飘字
   if (state.currentMode === 'battle') {
-    if (allEnemies) {
-      ctx.battle.enemies.forEach(e => {
-        if (e && e.hp > 0) {
-          e.hp = Math.max(0, e.hp - damage);
-          ctx.battle.addDamagePopup(e, damage, false);
-          if (e.hp <= 0 && e.deathSound > 0) {
-            ctx.audio.playSound(e.deathSound);
-          }
-        }
-      });
-    } else {
-      const enemyIndex = (this && typeof this.index === 'number') ? this.index : 0;
-      const enemy = ctx.battle.enemies[enemyIndex];
-      if (enemy && enemy.hp > 0) {
-        enemy.hp = Math.max(0, enemy.hp - damage);
-        ctx.battle.addDamagePopup(enemy, damage, false);
-        if (enemy.hp <= 0 && enemy.deathSound > 0) {
-          ctx.audio.playSound(enemy.deathSound);
-        }
-      }
-    }
+    if (allEnemies) ctx.battle.enemies.forEach((enemy) => damageEnemy(enemy, damage, ctx));
+    else damageEnemy(ctx.battle.enemies[this?.index ?? 0], damage, ctx);
   }
 }
 
@@ -2280,23 +2269,11 @@ export function jumpRandomly(branchesCount, _2, _3, ctx) {
   return ctx.scriptId + 1 + Math.floor(Math.random() * Math.max(1, branchesCount));
 }
 
+// 投出“吸星锁”：打中的敌人（this）损失体力，投掷的人恢复同样多
 export function drainHpFromEnemy(amount, _2, _3, ctx) {
-  // 步骤 1：确定要恢复 HP 的主角角色，优先选择当前行动角色
-  const roleIndex = getRoleIndex(this);
-  const role = state.roles[roleIndex];
-  if (role) {
-    role.hp = Math.min(role.maxHp || 100, (role.hp || 0) + amount);
-  }
-
-  // 步骤 2：对当前被选中的敌人（若存在）进行 HP 扣减
-  if (ctx.battle.enemies.length > 0) {
-    const enemy = ctx.battle.enemies.find(e => e && e.hp > 0);
-    if (enemy) {
-      enemy.hp = Math.max(0, enemy.hp - amount);
-    }
-  }
-
-  console.log(`[0x39 drainHpFromEnemy] 吸取敌人 HP: ${amount}，角色 Index: ${roleIndex} 当前 HP: ${role?.hp}`);
+  damageEnemy(this, amount, ctx);
+  addHpMp(state.roles[state.activePlayer.index], amount, 0, ctx);
+  console.log(`[0x39 drainHpFromEnemy] 吸取敌人 (Index: ${this.index}) HP: ${amount}，归角色 Index: ${state.activePlayer.index}`);
 }
 
 export function halveEnemyHp(limit, _2, _3, ctx) {

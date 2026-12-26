@@ -10,6 +10,9 @@ const { scriptCodes, setRoleGroup } = await import('../js/engine/command.js');
 const battle = await import('../js/battle/battle.js');
 const { field } = await import('../js/battle/field.js');
 const { loadEnemies, loadEnemySlots } = await import('../js/battle/battleData.js');
+const { confirmPanel } = await import('../js/battle/victoryView.js');
+const { screens } = await import('../js/ui/screenStack.js');
+const { UseItemMenu } = await import('../js/ui/useItemMenu.js');
 
 const realRandom = Math.random;
 const { enemies, players } = battle;
@@ -705,4 +708,80 @@ test('全队一开始就不能行动：照常开战并由敌人先手，剧情�
   assert.equal(field.phase, 'select', '醒来后轮到我方');
   await battle.setBattleResult(1);
   assert.equal(await result, 1);
+});
+
+test('只有一件的道具，前一个人选走后，后面的人选不到也用不出来', async () => {
+  const JADE_CREAM = 103; // 紫菁玉蓉膏，恢复 1000 体力
+  const NEEDLE = 161; // 无影神针，伤害 400
+  const { getElementById } = document;
+  /** @type {any} */ (document).getElementById = () => ({ style: {} }); // 道具菜单要显示菜单图层
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  state.ownItems = [JADE_CREAM, NEEDLE, NEEDLE];
+  battle.onInput('e');
+  assert.deepEqual(UseItemMenu.getUsableItems().uniqueItems, [JADE_CREAM]);
+  screens.onInput('blank');
+  await until(() => field.menuState === 'target_player_item');
+  battle.onInput('blank');
+  assert.equal(field.activePlayerIndex, 1);
+  battle.onInput('e');
+  assert.deepEqual(UseItemMenu.getUsableItems().uniqueItems, [], '已被前一个人选走');
+  screens.onInput('ESC');
+  await until(() => field.menuState === 'more_item');
+  for (const key of ['ESC', 'ESC', 'ESC', 'e']) battle.onInput(key); // 退回前一个人重选
+  assert.equal(field.activePlayerIndex, 0);
+  assert.deepEqual(UseItemMenu.getUsableItems().uniqueItems, [JADE_CREAM], '反悔后又能选');
+  screens.onInput('ESC');
+  await until(() => field.menuState === 'more_item');
+
+  // 两人各投一根是够的；同一回合里道具被别的途径用掉时，改为普通攻击
+  const turn = field.turn;
+  players.forEach((player) => { player.lastAction = { type: 'throwItem', itemId: NEEDLE, target: 0 }; });
+  for (const _ of players) battle.onInput('r');
+  state.ownItems = [JADE_CREAM, NEEDLE];
+  const actions = [];
+  const off = onProbe('actionEnd', ({ side, action }) => { if (side === 'player') actions.push(action.type); });
+  await until(() => field.phase === 'select' && field.turn > turn);
+  off();
+  assert.deepEqual(actions, ['throwItem', 'attack']);
+  assert.deepEqual(state.ownItems, [JADE_CREAM]);
+  await finish(result);
+  document.getElementById = getElementById;
+});
+
+test('敌人的掉落物打赢才有，逃跑与战败都拿不到', async () => {
+  const MADAM_KNIFE = 409; // 菜刀婆婆，必定掉落一个 97
+  const teamId = Array.from({ length: 380 }, (_, id) => id).find((id) => id > 0 && loadEnemySlots(id).includes(MADAM_KNIFE));
+  const { equScr } = state.items[MADAM_KNIFE];
+  const drops = async (outcome) => {
+    state.ownItems = [];
+    const { result } = await begin(teamId, 1);
+    enemies.forEach((enemy) => { enemy.wScriptOnBattleEnd = enemy.objId === MADAM_KNIFE ? equScr : 0; });
+    battle.setBattleResult(outcome);
+    let isOver = false;
+    result.then(() => { isOver = true; });
+    await until(() => { confirmPanel(); return isOver; });
+    return state.ownItems;
+  };
+  assert.deepEqual(await drops(3), [97]);
+  assert.deepEqual(await drops(1), [], '战败');
+  assert.deepEqual(await drops(0xFFFF), [], '逃跑');
+});
+
+test('吸星锁：选中的敌人损失体力，投掷的人恢复同样多', async () => {
+  const STAR_LOCK = 158;
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  setHp(0, 100);
+  setHp(1, 100);
+  state.ownItems = [STAR_LOCK];
+  const turn = field.turn;
+  players[0].lastAction = { type: 'defend' };
+  players[1].lastAction = { type: 'throwItem', itemId: STAR_LOCK, target: 2 };
+  for (const _ of players) battle.onInput('r');
+  await until(() => field.phase === 'select' && field.turn > turn);
+  assert.deepEqual(losses(), enemies.map((_, i) => (i === 2 ? 180 : 0)));
+  assert.deepEqual(players.map(({ hp }) => hp), [100, 280]);
+  assert.deepEqual([roleOf(0).hp, roleOf(1).hp], [100, 280]);
+  await finish(result);
 });

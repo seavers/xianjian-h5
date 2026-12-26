@@ -495,6 +495,13 @@ export const ESC = {
   openEquipComparison(itemId) {
     let roleIndexInParty = 0;
 
+    // 手里的这件能否由该角色穿上或脱下：职业相符，并且背包里还有，或者正穿在他身上
+    const canChangeEquip = (role) => {
+      const { flags } = state.items[itemId];
+      const isSuitable = (flags & 2) !== 0 && (flags & (1 << (6 + role.index))) !== 0;
+      return isSuitable && (state.ownItems.includes(itemId) || role.equipments[getEquipPart(itemId, state)] === itemId);
+    };
+
     const renderFn = () => {
       const startupCtx = state.contexts.startup;
       if (!startupCtx) return;
@@ -545,7 +552,7 @@ export const ESC = {
         if (!pRole || !state.roles[pRole.index]) continue;
         const nameId = state.roles[pRole.index].nameId;
         const isSelected = (i === roleIndexInParty);
-        const isEquipable = ((state.items[itemId].flags & 2) !== 0) && ((state.items[itemId].flags & (1 << (6 + pRole.index))) !== 0);
+        const isEquipable = canChangeEquip(state.roles[pRole.index]);
 
         let color = COLOR_DARK_GRAY;
         if (isEquipable) {
@@ -598,11 +605,7 @@ export const ESC = {
         roleIndexInParty = (roleIndexInParty + 1) % partyLen;
       } else if (input === 'blank') {
         // 步骤 10：空格键穿戴/卸下对比装备，属性由 getRoleStats 随装备实时变化
-        const curItem = state.items[itemId];
-        if (!curItem) return;
-
-        const isEquipable = ((curItem.flags & 2) !== 0) && ((curItem.flags & (1 << (6 + curRole.index))) !== 0);
-        if (!isEquipable) return;
+        if (!canChangeEquip(curRole)) return;
 
         const part = getEquipPart(itemId, state);
         if (part === -1) return;

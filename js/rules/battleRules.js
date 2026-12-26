@@ -32,13 +32,15 @@ export function getForcedAction(hp, status) {
 }
 
 // 轮到出手时实际执行的行动：选好指令之后，体力、真气和状态可能又变了
-// canCast 表示没有被封且真气足够，isSupport 表示所选仙术是对己方使用的
-export function resolveAction({ hp, maxHp, status, action, canCast = true, isSupport = false }) {
+// canCast 表示没有被封且真气足够，isSupport 表示所选仙术是对己方使用的，hasItem 表示所选道具还有
+export function resolveAction({ hp, maxHp, status, action, canCast = true, isSupport = false, hasItem = true }) {
   const pass = { type: 'pass' };
   if (hp <= 0) return hasStatus(status, STATUS.puppet) ? { type: 'attack', target: 0 } : pass; // 傀儡只会普通攻击
   if (hasStatus(status, STATUS.sleep) || hasStatus(status, STATUS.paralyzed)) return pass;
   if (hasStatus(status, STATUS.confused)) return isDying({ hp, maxHp }) ? pass : { type: 'confused' };
   if (action?.type === 'magic' && !canCast) return isSupport ? { type: 'defend' } : { type: 'attack', target: action.target };
+  if (action?.type === 'useItem' && !hasItem) return { type: 'defend' };
+  if (action?.type === 'throwItem' && !hasItem) return { type: 'attack', target: action.target };
   return action || pass;
 }
 

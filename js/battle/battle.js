@@ -3,7 +3,7 @@
 // 每个行动都分三步：先由 js/rules/battleRules.js 算出结果，再由 battleAnim.js 播放动作，
 // 在命中的那一刻用 applyHits 让结果生效。规则不碰画面，动画不改数值，两边可以分别修改。
 // 法术要等施法脚本与特效结束后才计算，因为脚本可能改变敌人的状态。
-import { consumeItem, removeOwnItem } from '../engine/inventory.js';
+import { consumeItem, getAvailableItems, getReservedItems, removeOwnItem } from '../engine/inventory.js';
 import { emit, passGate } from '../engine/probe.js';
 import { state } from '../engine/state.js';
 import { Script } from '../engine/script.js';
@@ -343,8 +343,11 @@ function advanceToNextPlayer() {
   field.selectedAction = 0;
 }
 
+// 前面的队员本回合已经选走的道具
+const getChosenItems = () => getReservedItems(players.slice(0, field.activePlayerIndex).map(({ action }) => action));
+
 function openItemMenuForActivePlayer(filterBit) {
-  UseItemMenu.open(filterBit).then(itemId => {
+  UseItemMenu.open(filterBit, getChosenItems()).then(itemId => {
     if (itemId === -1) {
       field.menuState = 'more_item';
       draw();
@@ -499,9 +502,7 @@ export function onInput(input) {
             }
           } else if (act.type === 'useItem' || act.type === 'throwItem') {
             const itemId = act.itemId;
-            const ownItems = state.ownItems || [];
-            const idx = ownItems.indexOf(itemId);
-            if (idx === -1) {
+            if (!getAvailableItems(getChosenItems()).includes(itemId)) {
               valid = false;
             } else {
               const itemObj = state.items[itemId];
@@ -1236,7 +1237,8 @@ async function runPlayerAction(index, info) {
   const player = players[index];
   const magic = player.action?.type === 'magic' && getMagic(player.action.magicId);
   const action = resolveAction({
-    ...getCondition(player), action: player.action, canCast: magic && canCast(player, magic), isSupport: isSupportAction(player.action)
+    ...getCondition(player), action: player.action, canCast: magic && canCast(player, magic), isSupport: isSupportAction(player.action),
+    hasItem: state.ownItems.includes(player.action?.itemId)
   });
   info.action = action; // 混乱、真气不足等情况下，做的不是原来选的
   switch (action.type) {
@@ -1710,11 +1712,10 @@ async function endBattle(result) {
   clearTempEffects();
   draw();
 
-  for (const enemy of enemies) {
-    if (enemy.wScriptOnBattleEnd) await Script.runTriggerScript(enemy.wScriptOnBattleEnd, enemy, 'enemy');
-  }
-
   if (result === RESULT.won || result === true) {
+    for (const enemy of enemies) { // 掉落物品等，打赢才有
+      if (enemy.wScriptOnBattleEnd) await Script.runTriggerScript(enemy.wScriptOnBattleEnd, enemy, 'enemy');
+    }
     if (!state.levelUpMagic) loadLevelUpMagics();
     await showVictory(settleVictory({ players, enemies: [...field.defeated, ...enemies] }, state, Math.random));
   }

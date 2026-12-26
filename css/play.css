@@ -28,7 +28,19 @@
   color: #fff;
 }
 
-/* 触屏设备用不上键盘提示，把地方留给画面 */
+#tips-bar .touch-key { display: none; }
+
+/* 触屏设备用不上键盘提示，换成代替按键的按钮 */
 @media (hover: none) and (pointer: coarse) {
   #tips-bar .key-tip { display: none; }
+
+  #tips-bar .touch-key {
+    display: block;
+    min-width: 96px;
+    min-height: 44px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 8px;
+    font-size: 15px;
+    touch-action: manipulation; /* 连点时不要放大页面 */
+  }
 }
