@@ -5,12 +5,16 @@ function createLocalStorage() {
     get length() { return data.size; },
     key: (i) => [...data.keys()][i] ?? null,
     getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => { data.set(key, String(value)); }
+    setItem: (key, value) => { data.set(key, String(value)); },
+    removeItem: (key) => { data.delete(key); }
   };
 }
 
 // 与真实 IndexedDB 一致：回调异步触发，写入时保存副本而不是引用
 export const savedSlots = new Map();
+
+// 模拟故障：isBroken(连接的序号) 为真时，这个连接开始不了事务，如同被浏览器断开；isAborted 为真时写入在最后作废
+export const storageFaults = { isBroken: (_connection) => false, isAborted: false };
 
 function createIndexedDB() {
   const request = (result) => {
@@ -23,12 +27,26 @@ function createIndexedDB() {
     put: (value, key) => { savedSlots.set(key, structuredClone(value)); return request(key); },
     getAllKeys: () => request([...savedSlots.keys()])
   });
-  const transaction = () => {
-    const tx = { objectStore, oncomplete: null, onerror: null };
-    setTimeout(() => tx.oncomplete?.({ target: tx }));
-    return tx;
+  let connections = 0;
+  const connect = () => {
+    const connection = ++connections;
+    return {
+      transaction(_names, mode) {
+        if (storageFaults.isBroken(connection)) throw new Error('The database connection is closing.');
+        const before = new Map(savedSlots);
+        const tx = { objectStore, error: null, oncomplete: null, onerror: null, onabort: null };
+        setTimeout(() => {
+          if (!storageFaults.isAborted || mode !== 'readwrite') return tx.oncomplete?.({ target: tx });
+          savedSlots.clear();
+          before.forEach((value, key) => savedSlots.set(key, value));
+          tx.error = new Error('QuotaExceededError');
+          return tx.onabort?.({ target: tx });
+        });
+        return tx;
+      }
+    };
   };
-  return { open: () => request({ transaction }) };
+  return { open: () => request(connect()) };
 }
 
 const define = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });

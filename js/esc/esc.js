@@ -46,6 +46,15 @@ function createPanelMenu(panel, draw = () => panel.draw(), cursorName = undefine
   return menu;
 }
 
+// 选择进度一至五，停在上次存取的那一个
+const SLOT_WORDS = [43, 44, 45, 46, 47];
+function openSlotMenu(onSelect) {
+  const panel = PanelFactory.createList(SLOT_WORDS);
+  Object.assign(panel, { x: 54, y: 90, value: Math.max(0, SLOT_WORDS.indexOf(42 + state.currentSaveSlot)) });
+  panel.onchange((word) => onSelect(SLOT_WORDS.indexOf(word) + 1));
+  screens.open(createPanelMenu(panel));
+}
+
 export const ESC = {
   onStatus() {
     const fbp = loadFbp(0);
@@ -1200,46 +1209,18 @@ export const ESC = {
   },
 
   onSaveGameMenu() {
-    const savePanel = PanelFactory.createList([43, 44, 45, 46, 47]);
-    savePanel.x = 54;
-    savePanel.y = 90;
-
-    savePanel.onchange((value) => {
-      let slotId = 1;
-      if (value === 43 || value === 0x43) slotId = 1;
-      else if (value === 44 || value === 0x44) slotId = 2;
-      else if (value === 45 || value === 0x45) slotId = 3;
-      else if (value === 46 || value === 0x46) slotId = 4;
-      else if (value === 47 || value === 0x47) slotId = 5;
-
+    openSlotMenu((slotId) => {
       saveArchive(slotId);
       screens.closeAll();
     });
-
-    screens.open(createPanelMenu(savePanel));
   },
 
   // 读档成功后调用 onLoaded，默认关闭全部菜单回到游戏
   onLoadGameMenu(onLoaded = () => screens.closeAll()) {
-    const loadPanel = PanelFactory.createList([43, 44, 45, 46, 47]);
-    loadPanel.x = 54;
-    loadPanel.y = 90;
-
-    loadPanel.onchange((value) => {
-      let slotId = 1;
-      if (value === 43 || value === 0x43) slotId = 1;
-      else if (value === 44 || value === 0x44) slotId = 2;
-      else if (value === 45 || value === 0x45) slotId = 3;
-      else if (value === 46 || value === 0x46) slotId = 4;
-      else if (value === 47 || value === 0x47) slotId = 5;
-
-      loadArchive(slotId, () => {
-        setRolePos(state.mx, state.my, state.mhalf);
-        update(true);
-        onLoaded();
-      });
-    });
-
-    screens.open(createPanelMenu(loadPanel));
+    openSlotMenu((slotId) => loadArchive(slotId, () => {
+      setRolePos(state.mx, state.my, state.mhalf);
+      update(true);
+      onLoaded();
+    }));
   }
 };
