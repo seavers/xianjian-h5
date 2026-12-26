@@ -19,7 +19,7 @@ const NEAR_BOTTOM = 40; // 像素，离底部这么近就算在看最新的
 const BATTLE_RESULTS = { 0: '剧情中止', 1: '战败', 3: '胜利', 0xFFFF: '逃跑' };
 
 // 传送时换过战斗背景的，说明是照哪个场景换的
-const describeBattlefield = ({ battlefield }) => (battlefield ? `，战斗背景换成 #${battlefield.id}（沿用${formatScene(battlefield.sceneId)}的）` : '');
+const describeBattlefield = ({ battlefield }) => (battlefield ? `，战斗背景换成 #${battlefield.id}（沿用${formatScene(battlefield.sceneId)}）` : '');
 
 // 有记录价值的调试命令；暂停、变速等不改变游戏内容的不列出
 const COMMANDS = {
