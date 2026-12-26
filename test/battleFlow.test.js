@@ -4,6 +4,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import './helpers/battleEnv.js';
 
 const { state } = await import('../js/engine/state.js');
+const { onProbe } = await import('../js/engine/probe.js');
 const { Script } = await import('../js/engine/script.js');
 const { scriptCodes, setRoleGroup } = await import('../js/engine/command.js');
 const battle = await import('../js/battle/battle.js');
@@ -607,5 +608,82 @@ test('分身：最后一个敌人与分身平分体力，至多五个', async ()
   await runAsEnemy(0x9C, [1, 88, 0]);
   assert.deepEqual(enemies.map(({ hp }) => hp), [50, 50, 0]);
   assert.notDeepEqual([enemies[0].x, enemies[0].y], [enemies[1].x, enemies[1].y]);
+  await finish(result);
+});
+
+// ---- 队友倒下与濒死时的脚本 ----
+
+// 角色脚本的入口：李逍遥、林月如在队友倒下时发怒，赵灵儿濒死时喊话
+const REACTION = { liFriendDown: 42234, linFriendDown: 42263, zhaoDying: 42163 };
+
+// 由 roleIndexes 组队，让第二人挨一下打，返回触发了哪些角色脚本
+async function beginReactions(roleIndexes) {
+  state.party = roleIndexes.map((index) => Object.assign(state.roles[index], {
+    type: 'role', index, hp: 500, maxHp: 500, mp: 300, maxMp: 300, status: {}, poisons: []
+  }));
+  const { result } = await begin(TEAM);
+  enemies.slice(1).forEach((enemy) => { enemy.hp = 0; });
+  const strike = async (attackStrength) => {
+    const entries = [];
+    const off = onProbe('instruction', ({ scriptId }) => {
+      if (!Object.values(REACTION).includes(scriptId)) return;
+      entries.push(scriptId);
+      Math.random = () => 0; // 脚本开头随机选一种反应，固定走第一种
+    });
+    enemies[0].attackStrength = attackStrength;
+    Math.random = () => 0.5; // 打中间那个人，不会挡下
+    await playTurn({ type: 'defend' });
+    off();
+    return entries;
+  };
+  return { result, strike };
+}
+const KILL = 30000;
+
+test('队友倒下时，只有负责掩护的人发怒，体力当场恢复、武术提高', async () => {
+  const { result, strike } = await beginReactions([0, 4, 2]); // 阿奴由李逍遥掩护
+  setHp(0, 120);
+  assert.deepEqual(await strike(KILL), [REACTION.liFriendDown]);
+  assert.equal(roleOf(4).hp, 0);
+  assert.deepEqual([roleOf(0).hp, players[0].hp], [500, 500]);
+  assert.ok(roleOf(0).tempEffects.stats[17] > 0);
+  assert.equal(roleOf(2).tempEffects, undefined);
+  await finish(result);
+});
+
+test('李逍遥倒下时由林月如发怒；她昏睡时没有反应', async () => {
+  let { result, strike } = await beginReactions([2, 0, 1]);
+  assert.deepEqual(await strike(KILL), [REACTION.linFriendDown]);
+  await finish(result);
+
+  ({ result, strike } = await beginReactions([2, 0, 1]));
+  giveStatus(2, STATUS.sleep, 9);
+  assert.deepEqual(await strike(KILL), []);
+  await finish(result);
+});
+
+test('刚跌进濒死时喊话一次，治好后再受伤会再喊；掩护的人不在队里则不喊', async () => {
+  let { result, strike } = await beginReactions([0, 1, 2]);
+  setHp(1, 100);
+  assert.deepEqual(await strike(0), [REACTION.zhaoDying]);
+  assert.ok(roleOf(1).hp > 0 && roleOf(1).hp < 100);
+  assert.deepEqual(await strike(0), [], '已经濒死，不再重复');
+  setHp(1, 100);
+  assert.deepEqual(await strike(0), [REACTION.zhaoDying]);
+  await finish(result);
+
+  ({ result, strike } = await beginReactions([2, 1, 4]));
+  setHp(1, 100);
+  assert.deepEqual(await strike(0), []);
+  await finish(result);
+});
+
+test('毒发身亡不触发队友的脚本，与原版一致', async () => {
+  const { result, strike } = await beginReactions([0, 1, 2]);
+  freezeEnemies();
+  setHp(1, 1);
+  roleOf(1).poisons = [551];
+  assert.deepEqual(await strike(0), []);
+  assert.equal(roleOf(1).hp, 0);
   await finish(result);
 });

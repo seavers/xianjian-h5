@@ -220,8 +220,9 @@ export async function start(id, failScriptId, fleeScriptId) {
       magicSound: roleStats.magicSound || defSounds.magic || 0,
       deathSound: roleStats.deathSound || defSounds.death || 0,
       dyingSound: roleStats.dyingSound || defSounds.dying || 0,
-      wScriptOnFriendDeath: state.items[role.index + 1]?.useScr || 0,
-      wScriptOnDying: state.items[role.index + 1]?.equScr || 0
+      // 角色的脚本记在与名字同编号的物件上
+      wScriptOnFriendDeath: state.items[role.nameId]?.useScr || 0,
+      wScriptOnDying: state.items[role.nameId]?.equScr || 0
     });
   }
 
@@ -1183,7 +1184,6 @@ async function runPoisons() {
     player.hp = role.hp;
     if (player.hp === hpBefore) continue;
     await showChange(player);
-    await runInjuryScripts(player, hpBefore);
   }
   for (const enemy of enemies) {
     if (enemy.hp <= 0 || !enemy.poisons?.length) continue;
@@ -1193,15 +1193,33 @@ async function runPoisons() {
   }
 }
 
-// 我方受伤后：倒下时触发队友的脚本，体力首次低于两成时触发自己的濒死脚本
-async function runInjuryScripts(player, hpBefore) {
-  if (player.hp <= 0 && hpBefore > 0) {
-    for (const friend of players) {
-      if (friend.index === player.index || friend.hp <= 0 || !friend.wScriptOnFriendDeath) continue;
-      friend.wScriptOnFriendDeath = await Script.runTriggerScript(friend.wScriptOnFriendDeath, friend, 'player');
+// 敌人出手后，我方的反应至多演一段：有人倒下时，负责掩护他的队友发怒；否则由刚跌进濒死的人喊话
+// 掩护的人（coveredBy）要在队里、活着，并且没有乱、定、眠。hpBefore 是出手之前各人的体力
+async function runInjuryScripts(hpBefore) {
+  const getCover = (player) => players.find(({ index }) => index === state.roles[player.index].coveredBy);
+
+  for (const [i, player] of players.entries()) {
+    if (player.hp > 0 || hpBefore[i] <= 0) continue;
+    const cover = getCover(player);
+    if (!cover || !isControllable(cover) || !cover.wScriptOnFriendDeath) continue;
+    cover.wScriptOnFriendDeath = await Script.runTriggerScript(cover.wScriptOnFriendDeath, cover, 'player');
+    syncPlayers();
+    return;
+  }
+
+  for (const [i, player] of players.entries()) {
+    const status = getStatus(player);
+    if (player.hp <= 0 || !isDying(player) || hpBefore[i] < Math.floor(player.maxHp / 5)) continue;
+    if (hasStatus(status, STATUS.sleep) || hasStatus(status, STATUS.confused)) continue;
+    const cover = getCover(player);
+    if (cover && isDisabled(getStatus(cover))) continue;
+    playSoundIfAny(player.dyingSound);
+    if (!cover || cover.hp <= 0) continue;
+    if (player.wScriptOnDying) {
+      player.wScriptOnDying = await Script.runTriggerScript(player.wScriptOnDying, player, 'player');
+      syncPlayers();
     }
-  } else if (player.hp > 0 && isDying(player) && hpBefore >= Math.floor(player.maxHp / 5) && player.wScriptOnDying) {
-    player.wScriptOnDying = await Script.runTriggerScript(player.wScriptOnDying, player, 'player');
+    return;
   }
 }
 
@@ -1300,7 +1318,6 @@ async function runConfusedAttack(index) {
   }
 
   const target = players[targetIndex];
-  const hpBefore = target.hp;
   const hit = calcConfusedAttack(player, players, targetIndex, getStatus(target));
   await playConfusedLunge(player, target);
   const recover = await playRecoil([target]);
@@ -1310,7 +1327,6 @@ async function runConfusedAttack(index) {
   restorePlayerFrame(player);
   draw();
   await sleep(400);
-  await runInjuryScripts(target, hpBefore);
 }
 
 async function runFlee(player) {
@@ -1508,7 +1524,7 @@ async function runEnemyAttack(enemy, targetIndex, info) {
   info.action = { type: 'attack', target: targetIndex };
 
   const target = players[targetIndex];
-  const hpBefore = target.hp;
+  const hpBefore = players.map(({ hp }) => hp);
   const { coverIndex, isGuarded, hit } = rollEnemyAttack({ enemy, players, targetIndex, getGuard }, Math.random);
   const guard = isGuarded ? players[coverIndex] || target : null;
   const reset = await playEnemyLunge(enemy, target, guard);
@@ -1530,7 +1546,7 @@ async function runEnemyAttack(enemy, targetIndex, info) {
     await Script.runTriggerScript(state.items[enemy.wAttackEquivItem].useScr, state.roles[target.index], 'role');
     syncPlayers();
   }
-  await runInjuryScripts(target, hpBefore);
+  await runInjuryScripts(hpBefore);
   reset();
   draw();
   await sleep(100);
@@ -1569,7 +1585,7 @@ async function runEnemyMagic(enemy, magic, targetIndex) {
   reset();
   draw();
   await sleep(400);
-  for (const [index, player] of players.entries()) await runInjuryScripts(player, hpBefore[index]);
+  await runInjuryScripts(hpBefore);
 }
 
 async function hitPlayersWithMagic(enemy, magic, targetIndexes, guardIndexes) {
