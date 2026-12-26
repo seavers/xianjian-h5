@@ -8,10 +8,8 @@ const isSoundEnabled = () => localStorage.getItem('sound_enabled') !== 'false';
 // 全局背景音乐状态与 Web Audio 节点
 let musMkf = null;
 let currentMusicNum = -1;
-let currentLoop = true;
 
 let audioCtx = null;
-let oplInstance = null;
 let rixPlayer = null;
 let scriptNode = null;
 let gainNode = null;
@@ -89,7 +87,6 @@ export async function playMusic(musicNum, loop = true, fadeTime = 0) {
   stopMusic(0);
 
   currentMusicNum = musicNum;
-  currentLoop = loop;
 
   console.log(`[Music] playMusic 开始播放音乐 ID: ${musicNum}, 循环: ${loop}, 渐入: ${fadeTime} 秒`);
 
@@ -108,24 +105,28 @@ export async function playMusic(musicNum, loop = true, fadeTime = 0) {
   const rixData = toUint8Array(chunk);
   const ctx = getAudioContext();
 
-  // 实例化 OPL3 合成核心（配置采样率及双声道）
-  oplInstance = new DBOPL.OPL(ctx.sampleRate, 2);
-
-  // 初始化 RIX 播放器逻辑
-  rixPlayer = new RixPlayer(oplInstance);
-  rixPlayer.load(rixData);
+  // 每首乐曲用自己的合成器与播放器：淡出期间它还要接着演奏，这时下一首可能已经开始
+  const opl = new DBOPL.OPL(ctx.sampleRate, 2); // OPL3 合成核心（配置采样率及双声道）
+  const player = new RixPlayer(opl);
+  player.load(rixData);
+  let isEnded = false;
 
   // 精准计算 70Hz 背景音乐节拍在当前上下文采样率下的样本步长
   const samplesPerTick = ctx.sampleRate / 70;
   let sampleCounter = 0;
 
   // 创建 PCM 采样混音 ScriptProcessorNode (缓冲区设为 4096 双通道输出)
-  scriptNode = ctx.createScriptProcessor(4096, 2, 2);
-  scriptNode.onaudioprocess = (e) => {
+  const node = ctx.createScriptProcessor(4096, 2, 2);
+  node.onaudioprocess = (e) => {
     const outputBuffer = e.outputBuffer;
     const left = outputBuffer.getChannelData(0);
     const right = outputBuffer.getChannelData(1);
     const len = outputBuffer.length;
+    if (isEnded) {
+      left.fill(0);
+      right.fill(0);
+      return;
+    }
 
     let offset = 0;
     while (offset < len) {
@@ -142,7 +143,7 @@ export async function playMusic(musicNum, loop = true, fadeTime = 0) {
             chunk = 2;
           }
 
-          const buf = oplInstance.generate(chunk);
+          const buf = opl.generate(chunk);
           const activeSamples = Math.min(chunk, toRender - rendered);
           for (let i = 0; i < activeSamples; i++) {
             const outIdx = offset + rendered + i;
@@ -159,26 +160,26 @@ export async function playMusic(musicNum, loop = true, fadeTime = 0) {
       // 累加样本到达节拍步长，触发 RixPlayer 状态步进
       if (sampleCounter >= samplesPerTick) {
         sampleCounter -= samplesPerTick;
-        if (rixPlayer) {
-          const active = rixPlayer.update();
-          if (!active) {
-            if (currentLoop) {
-              console.log(`[Music] 音乐 ID ${currentMusicNum} 到达乐谱末尾，触发循环重播`);
-              // 循环播放模式：重新加载 RIX 缓存重头开始
-              rixPlayer.load(rixData);
-            } else {
-              console.log(`[Music] 音乐 ID ${currentMusicNum} 到达乐谱末尾，单次播放模式，开始静音停止`);
-              // 单次播放模式：填充剩余静音并终止
-              left.fill(0, offset);
-              right.fill(0, offset);
-              stopMusic(0);
-              break;
-            }
+        if (!player.update()) {
+          if (loop) {
+            console.log(`[Music] 音乐 ID ${musicNum} 到达乐谱末尾，触发循环重播`);
+            // 循环播放模式：重新加载 RIX 缓存重头开始
+            player.load(rixData);
+          } else {
+            console.log(`[Music] 音乐 ID ${musicNum} 到达乐谱末尾，单次播放模式，开始静音停止`);
+            // 单次播放模式：填充剩余静音并终止；淡出中的乐曲已经让位，不能停掉下一首
+            left.fill(0, offset);
+            right.fill(0, offset);
+            isEnded = true;
+            if (scriptNode === node) stopMusic(0);
+            break;
           }
         }
       }
     }
   };
+  rixPlayer = player;
+  scriptNode = node;
 
   // 创建音量 GainNode 并根据是否淡入设置音量渐变
   gainNode = ctx.createGain();
@@ -210,15 +211,16 @@ export function stopMusic(fadeTime = 0) {
   gainNode = null;
   scriptNode = null;
   rixPlayer = null;
-  oplInstance = null;
   currentMusicNum = -1;
 
   if (ctx && currentGainNode) {
     const now = ctx.currentTime;
     if (fadeTime > 0) {
-      currentGainNode.gain.setValueAtTime(currentGainNode.gain.value, now);
+      const volume = currentGainNode.gain.value;
+      currentGainNode.gain.cancelScheduledValues(now); // 可能还在淡入
+      currentGainNode.gain.setValueAtTime(volume, now);
       currentGainNode.gain.linearRampToValueAtTime(0, now + fadeTime);
-      
+
       // 在淡出时间到了之后，真正释放节点链路
       setTimeout(() => {
         try {
