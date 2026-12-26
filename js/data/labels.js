@@ -35,6 +35,6 @@ export function getTriggerModeName(mode) {
 }
 
 export function getObjectStateName(state) {
-  if (state < 0) return `暂时消失（${state}）`;
+  if (state < 0) return `暂时消失（回来后${getObjectStateName(-state)}）`; // 指令 0x52 把原来的状态取负，到时再还原
   return ['隐藏', '出现', '挡路'][state] ?? `状态 ${state}`;
 }

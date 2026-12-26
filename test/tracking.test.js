@@ -161,6 +161,7 @@ test('数值的键都能读回来，并有叫法', () => {
 
 test('变化写成一句话', () => {
   assert.equal(formatChange({ key: 'item 99', from: 0, to: 3 }), '＋3，现有 3');
+  assert.equal(formatChange({ key: 'npc 83 state', from: 2, to: -2 }), '挡路 → 暂时消失（回来后挡路）');
   assert.equal(describeChange({ key: 'enemy 1 399 hp', from: 30, to: 18 }), '灯笼 1 体力 30 → 18');
   assert.equal(formatChange({ key: 'role 0 magics', from: '296', to: '296,297' }), `＋${state.items[297].name ?? formatValue('role 0 magics', '297')}`);
 });

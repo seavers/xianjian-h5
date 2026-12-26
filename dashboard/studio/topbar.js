@@ -45,7 +45,7 @@ export function RunControls() {
       ${isPaused
         ? html`<${Button} tone="primary" onClick=${() => runCommand('resume')}>继续</${Button}>`
         : html`<${Button} disabled=${!canPause} title="停在下一条指令、下一帧或下一次行动之前" onClick=${() => runCommand('pause')}>暂停</${Button}>`}
-      <span class="dim nowrap">单步</span>
+      <span class="dim nowrap is-optional">单步</span>
       ${STEPS.map(([kind, label, title]) => html`
         <${Button} key=${kind} title=${title} disabled=${!canPause} onClick=${() => runCommand('step', { kind })}>${label}</${Button}>`)}
       ${canAbort && html`<${Button} tone="danger" title="放弃正在执行的脚本，下次触发时从头执行" onClick=${() => runCommand('abortScript', {}, '已中断脚本')}>中断脚本</${Button}>`}
@@ -56,7 +56,7 @@ export function RunControls() {
 function SpeedSelect() {
   const speed = useGame((_state, live) => live.speed);
   return html`
-    <label class="row-tight"><span class="dim">速度</span>
+    <label class="row-tight" title="速度"><span class="dim nowrap is-optional">速度</span>
       <select class="input" value=${speed} onChange=${(ev) => { runCommand('setSpeed', { speed: Number(ev.target.value) }); ev.target.blur(); }}>
         ${SPEEDS.map((value) => html`<option key=${value} value=${value}>${value}×</option>`)}
       </select>

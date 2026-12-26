@@ -7,7 +7,7 @@ import { getStudio, setStudio } from './studio/store.js';
 
 
 const STAGE_WIDTH = 320;
-const RIGHT = { min: 300, normal: 380, narrow: 330 };
+const RIGHT = { min: 260, normal: 380, narrow: 330 };
 const MIN_CENTER = 320;
 
 // 没有选过大小时，按窗口宽度取一个，保证中间和右边够用

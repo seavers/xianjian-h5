@@ -32,6 +32,12 @@ body {
 .splitter { background: var(--ui-bg); cursor: col-resize; }
 .splitter:hover, .splitter.is-dragging { background: var(--ui-line); }
 
+/* 窄窗口：顶栏省去说明文字，把位置留给按钮 */
+@media (max-width: 1180px) {
+  #topbar { gap: 6px; padding: 0 8px; }
+  #topbar .is-optional { display: none; }
+}
+
 /* 左栏 */
 #game-section { flex-shrink: 0; background: #000; }
 #overlay { z-index: 50; cursor: crosshair; }
@@ -46,9 +52,14 @@ body {
 .watch { display: flex; align-items: center; gap: 6px; padding: 1px 8px; background: var(--ui-gold-soft); border-radius: 10px; }
 
 /* 中栏 */
+#workspaces { container: workspaces / inline-size; }
 .workspace-tabs { display: flex; flex-shrink: 0; flex-wrap: wrap; align-items: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--ui-line); }
 .workspace-tab { padding: 9px 12px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ui-dim); cursor: pointer; white-space: nowrap; }
 .workspace-tab:hover { color: var(--ui-text); }
+@container workspaces (max-width: 360px) {
+  .workspace-tabs { gap: 0; }
+  .workspace-tab { padding: 9px 4px; }
+}
 .workspace-tab.is-on { color: var(--ui-gold); border-bottom-color: var(--ui-gold); }
 .workspace-body { flex: 1; min-height: 0; overflow: auto; padding: 12px; container-type: inline-size; }
 .workspace-body.is-fixed { overflow: hidden; display: flex; flex-direction: column; }
