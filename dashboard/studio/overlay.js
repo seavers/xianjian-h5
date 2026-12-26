@@ -111,6 +111,7 @@ export function initOverlay() {
   let hovered = null;
 
   function draw() {
+    if (canvas.hidden) return; // 工作台收起了
     const { clientWidth, clientHeight } = canvas;
     const ratio = window.devicePixelRatio || 1;
     const [width, height] = [Math.round(clientWidth * ratio), Math.round(clientHeight * ratio)];

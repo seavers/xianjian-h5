@@ -61,9 +61,10 @@ function Toasts() {
 
 const links = { open: openObject, useData: useGame, formatScene, Value, Edit, useBreakpoints };
 
-export function initShell() {
-  const mount = (id, View) => ReactDOM.createRoot(document.getElementById(id)).render(html`<${LinkContext.Provider} value=${links}><${ErrorBoundary}><${View} /></${ErrorBoundary}></${LinkContext.Provider}>`);
-  mount('topbar', Topbar);
+// onClose：工作台是在游玩页里展开的，顶栏提供收起的按钮
+export function initShell({ onClose = null } = {}) {
+  const mount = (id, View, props = {}) => ReactDOM.createRoot(document.getElementById(id)).render(html`<${LinkContext.Provider} value=${links}><${ErrorBoundary}><${View} ...${props} /></${ErrorBoundary}></${LinkContext.Provider}>`);
+  mount('topbar', Topbar, { onClose });
   mount('stage-options', StageOptions);
   mount('timeline', Timeline);
   mount('workspaces', Workspaces);

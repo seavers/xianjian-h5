@@ -6,7 +6,7 @@
 
 | 页面 | 用途 |
 |------|------|
-| [play.html](https://seavers.github.io/xianjian-h5/play.html) | 只有游戏，给玩家；首页会直接转到这里 |
+| [play.html](https://seavers.github.io/xianjian-h5/play.html) | 只有游戏，给玩家；首页会直接转到这里。点“开发者模式”就地展开研究工作台，游戏不中断 |
 | [studio.html](https://seavers.github.io/xianjian-h5/studio.html) | 研究工作台：一边玩，一边查看、追踪、修改和试验游戏内部的数据 |
 | [library.html](https://seavers.github.io/xianjian-h5/library.html) | 资料库：角色、物品、敌人、脚本、图片、音乐等，不启动游戏 |
 
@@ -41,7 +41,7 @@
 ```
 xianjian-h5/
 ├── index.html              # 首页，转到 play.html；带 debug 参数时转到 studio.html
-├── play.html               # 🎮 游玩页（入口 js/play.js）
+├── play.html               # 🎮 游玩页（入口 js/play.js、dashboard/launcher.js）
 ├── studio.html             # 🛠️ 研究工作台（入口 dashboard/studio.js）
 ├── library.html            # 📚 资料库（入口 dashboard/library.js）
 ├── css/                    # 三个页面的共用样式、画面样式与游玩页样式
@@ -147,8 +147,10 @@ xianjian-h5/
 │       └── htm.umd.js
 └── dashboard/              # 🛠️ 功能区（研究工作台与资料库）
     ├── studio.js            #    studio.html 的入口
+    ├── launcher.js          #    在 play.html 里就地展开、收起研究工作台，点了才下载
     ├── studio/              #    研究工作台
     │   ├── shell.js         #      组装顶栏、工作区、检查器
+    │   ├── sizes.js         #      画面倍数与各栏宽度
     │   ├── store.js         #      界面自己的状态（工作区、选中对象、选项）
     │   ├── useGame.js       #      组件读取游戏数据、执行命令
     │   ├── search.js        #      顶栏搜索：对象与命令
@@ -233,7 +235,7 @@ http://localhost:8080/library.html#battle/enemy/399
 在研究工作台里点任何数值都可以修改，全部改动列在顶栏的“改动”里，可以逐条撤销：
 
 - 角色、行囊、战斗中的敌人、物件状态：只改正在玩的这一局。
-- 物品、仙术、敌人、敌队、商店、剧情指令的参数：改的是原版数据，合称补丁。下次打开时自动套用，可以导出成文件再导入。存档里保存的仍是原版的值，游玩页（`play.html`）不受影响。
+- 物品、仙术、敌人、敌队、商店、剧情指令的参数：改的是原版数据，合称补丁。下次打开研究工作台时自动套用，可以导出成文件再导入。存档里保存的仍是原版的值；游玩页（`play.html`）没有打开过开发者模式时不受影响。
 
 ### 战斗实验
 

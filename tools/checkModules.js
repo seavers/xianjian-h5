@@ -4,7 +4,7 @@
 //   3. 不允许循环引用
 //   4. 规则、指令与脚本引擎不允许依赖界面，需要的功能经 ctx 传入
 //   5. 战斗的“算”与“演”分开：规则不直接取随机数、不碰浏览器；动画与绘制不调用规则、不修改体力
-//   6. 页面各管各的：play.html 不加载功能区和 React，library.html 不加载游戏本体
+//   6. 页面各管各的：play.html 开始时不加载功能区和 React，library.html 不加载游戏本体
 //   7. 功能区只经 js/debug 与运行中的游戏通信，不直接调用引擎、战斗与界面
 //   8. 每个页面用到的模块，getElementById 读取的 id 必须在该页面定义过
 // 用法：npm run check:modules；消除历史问题后运行 npm run check:modules -- --update 收紧基线
@@ -93,20 +93,22 @@ for (const [file, text] of sources) {
   }
 }
 
-// 每个页面实际会用到的模块
-const pageFiles = new Map([...pages].map(([page, html]) => {
+// 每个页面实际会用到的模块；deps 为 staticDeps 时是一打开就下载的那些
+const collectPageFiles = (deps) => new Map([...pages].map(([page, html]) => {
   const entries = [...html.matchAll(/<script type="module" src="([^"]+)"/g)].map((m) => m[1]).filter((f) => sources.has(f));
-  return [page, new Set(entries.flatMap((entry) => [entry, ...reachableFrom(entry, allDeps)]))];
+  return [page, new Set(entries.flatMap((entry) => [entry, ...reachableFrom(entry, deps)]))];
 }));
+const pageFiles = collectPageFiles(allDeps);
 
-// 步骤 6：玩家不必下载调试面板；资料库不能把游戏跑起来
+// 步骤 6：玩家不必下载调试面板，点了“开发者模式”才由 launcher.js 下载；资料库不能把游戏跑起来
 const PAGE_FORBIDDEN = {
-  'play.html': { files: /^dashboard\//, html: /vendor\/react/, reason: '只放游戏，不加载功能区和 React' },
-  'library.html': { files: /^js\/(app|play|ui\/input|esc\/.*|debug\/.*|battle\/battle)(\.js)?$/, reason: '只放资料，不加载游戏本体' }
+  'play.html': { loaded: collectPageFiles(staticDeps), files: /^dashboard\/(?!launcher\.js$)/, html: /vendor\/react/, reason: '开始时只加载游戏，不加载功能区和 React' },
+  'library.html': { loaded: pageFiles, files: /^js\/(app|play|ui\/input|esc\/.*|debug\/.*|battle\/battle)(\.js)?$/, reason: '只放资料，不加载游戏本体' }
 };
 for (const [page, forbidden] of Object.entries(PAGE_FORBIDDEN)) {
-  if (!pageFiles.get(page)?.size) errors.push(`${page} 不存在，或没有入口模块`);
-  for (const file of pageFiles.get(page) ?? []) {
+  const loaded = forbidden.loaded.get(page) ?? new Set();
+  if (loaded.size === 0) errors.push(`${page} 不存在，或没有入口模块`);
+  for (const file of loaded) {
     if (forbidden.files.test(file)) errors.push(`${page} ${forbidden.reason}：${file}`);
   }
   if (forbidden.html?.test(pages.get(page))) errors.push(`${page} ${forbidden.reason}`);
@@ -124,10 +126,11 @@ for (const file of files.filter((f) => f.startsWith('dashboard/'))) {
 
 // 步骤 8：读取了但在该页面从未定义的 DOM id（面板按钮失效的主要原因）
 const idsIn = (text, pattern) => [...text.matchAll(pattern)].map((m) => m[1]);
+const EMBEDDED = { 'play.html': 'studio.html' }; // 运行时会把另一个页面的内容放进来
 const missingIds = [];
 for (const [page, html] of pages) {
   const texts = new Map([[page, html], ...[...pageFiles.get(page)].map((file) => [file, sources.get(file)])]);
-  const definedIds = new Set([...texts.values()].flatMap((text) => idsIn(text, /\bid\s*[:=]\s*['"]([\w-]+)['"]/g)));
+  const definedIds = new Set([...texts.values(), pages.get(EMBEDDED[page]) ?? ''].flatMap((text) => idsIn(text, /\bid\s*[:=]\s*['"]([\w-]+)['"]/g)));
   for (const [file, text] of texts) {
     for (const id of idsIn(text, /getElementById\(\s*['"]([\w-]+)['"]/g)) {
       if (!definedIds.has(id)) missingIds.push(`${page} ${file}#${id}`);

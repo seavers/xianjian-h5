@@ -38,10 +38,12 @@ body {
 @media (max-width: 1180px) {
   #topbar { gap: 6px; padding: 0 8px; }
   #topbar .is-optional { display: none; }
+  #topbar .search { min-width: 110px; }
 }
 
 /* 左栏 */
 #game-section { flex-shrink: 0; background: #000; }
+#game-section > :is(#tips-bar, #touch-pad, #touch-keys) { display: none; } /* 从游玩页展开时带过来的 */
 #overlay { z-index: 50; cursor: crosshair; }
 #stage-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 10px; border-bottom: 1px solid var(--ui-line); flex-shrink: 0; }
 #timeline { flex: 1; min-height: 0; display: flex; flex-direction: column; }

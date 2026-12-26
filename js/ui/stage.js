@@ -14,7 +14,19 @@ export function setStageScale(scale) {
   style.height = `${state.HEIGHT * scale}px`;
 }
 
+let layout = () => {};
+
+// 画面大小由哪套布局来定：立即套用，窗口变化时重新计算。返回换下的那一套
+export function setStageLayout(next) {
+  const previous = layout;
+  layout = next;
+  layout();
+  return previous;
+}
+
 export function initStage() {
+  window.addEventListener('resize', () => layout());
+
   const soundButton = document.getElementById('btn-sound-toggle');
   const showSoundState = () => {
     soundButton.textContent = isAnyAudioOn() ? '🔊 声音: 开启' : '🔇 声音: 关闭';

@@ -1,7 +1,7 @@
-// play.html 的入口：只有游戏，画面随窗口自动缩放
+// play.html 的入口：只有游戏，画面随窗口自动缩放。开发者模式见 dashboard/launcher.js
 import { startGame } from './app.js';
 import { connectTouchPad } from './ui/input.js';
-import { fitScale, initStage, setStageScale } from './ui/stage.js';
+import { fitScale, initStage, setStageLayout, setStageScale } from './ui/stage.js';
 
 const WIDE_RATIO = 1.6; // 窗口比画面更宽时，触屏按键放到画面两侧，否则放在下方
 
@@ -21,6 +21,5 @@ function fitWindow() {
 
 initStage();
 connectTouchPad(document.getElementById('touch-pad'));
-fitWindow();
-window.addEventListener('resize', fitWindow);
+setStageLayout(fitWindow);
 startGame();

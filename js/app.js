@@ -16,6 +16,9 @@ import { sleep, timing } from './utils/timer.js';
 
 export let lastMainLoopTime = -1; // 上一帧的计算耗时（毫秒）
 
+let markReady;
+export const gameReady = new Promise((resolve) => { markReady = resolve; }); // 数据就绪、已进入标题页或存档之后完成
+
 const LAYERS = { main: 'canvas', back: 'back', talk: 'talk', startup: 'startup', fade: 'fade', battle: 'battle' };
 
 // saveSlot：直接载入该存档，跳过标题页；onReady：数据就绪、画面开始之前调用，供页面初始化自己的面板
@@ -31,6 +34,7 @@ export function startGame({ saveSlot = null, onReady = () => {} } = {}) {
 
     if (saveSlot === null) ESC.onStartup();
     else enterSavedGame(saveSlot);
+    markReady();
 
     // 资源就绪及初始化完毕后，正式开启主循环
     setTimeout(executeMainLoop, 1);
