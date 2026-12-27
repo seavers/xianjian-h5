@@ -9,28 +9,37 @@ const MAX_CACHED = 4;
 
 const cached = new Map();
 
-function draw(mapId) {
-  const canvas = Object.assign(document.createElement('canvas'), SIZE);
+// 画出地图的一块，left、top 为这一块在整张拼图里的位置
+function draw(mapId, { left, top, width, height }) {
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
   const ctx = canvas.getContext('2d');
   const data = loadMap(mapId);
-  for (let y = 0; y < GRID; y++) {
-    for (let x = 0; x < GRID; x++) {
+  const clamp = (value) => Math.min(GRID, Math.max(0, value));
+  // 图块宽 32、高 15，奇数列再低 8；多算一圈，碰到边的都画上
+  const columns = [clamp(Math.floor(left / 16) - 2), clamp(Math.ceil((left + width) / 16))];
+  const rows = [clamp(Math.floor(top / 16) - 2), clamp(Math.ceil((top + height) / 16))];
+  for (let y = rows[0]; y < rows[1]; y++) {
+    for (let x = columns[0]; x < columns[1]; x++) {
       const index = y * GRID + x;
-      const [left, top] = [16 * x, 16 * y + (x % 2) * 8];
+      const [tileLeft, tileTop] = [16 * x - left, 16 * y + (x % 2) * 8 - top];
       const ground = loadGop(mapId, u9s(data, index));
-      if (ground) ctx.drawImage(ground, left, top);
+      if (ground) ctx.drawImage(ground, tileLeft, tileTop);
       const overlayId = u9s(data, index, 2) - 1;
       const overlay = overlayId >= 0 ? loadGop(mapId, overlayId) : null;
-      if (overlay) ctx.drawImage(overlay, left, top);
+      if (overlay) ctx.drawImage(overlay, tileLeft, tileTop);
     }
   }
   return canvas;
 }
 
+// 以地图像素 (x, y) 为中心的一小块，只画用得到的图块
+export const drawMapPatch = (mapId, { x, y }, size) =>
+  draw(mapId, { left: Math.round(x + MAP_OFFSET.x - size / 2), top: Math.round(y + MAP_OFFSET.y - size / 2), width: size, height: size });
+
 // paletteKey 区分白天黑夜等不同配色，调色板变了要重新画
 export function getMapImage(mapId, paletteKey) {
   const key = `${mapId} ${paletteKey}`;
-  const image = cached.get(key) ?? draw(mapId);
+  const image = cached.get(key) ?? draw(mapId, { left: 0, top: 0, ...SIZE });
   cached.delete(key); // 重新插入，保持最近用过的在后面
   cached.set(key, image);
   if (cached.size > MAX_CACHED) cached.delete(cached.keys().next().value);

@@ -11,7 +11,6 @@ export function drawPixelatedToCanvas(srcCanvas, destCanvas) {
   }
 
   const ctx = destCanvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, destCanvas.width, destCanvas.height);
 
   if (!srcCanvas) {
@@ -21,9 +20,11 @@ export function drawPixelatedToCanvas(srcCanvas, destCanvas) {
     return;
   }
 
-  // 放大时取整数倍，避免像素大小不一；放不下时按比例缩小
+  // 放大时取整数倍，避免像素大小不一；放不下时按比例平滑缩小，否则会丢掉细节
   const scale = Math.min(destCanvas.width / srcCanvas.width, destCanvas.height / srcCanvas.height);
   const cleanScale = scale >= 1 ? Math.floor(scale) : scale;
+  ctx.imageSmoothingEnabled = scale < 1;
+  ctx.imageSmoothingQuality = 'high';
   const dx = (destCanvas.width - srcCanvas.width * cleanScale) / 2;
   const dy = (destCanvas.height - srcCanvas.height * cleanScale) / 2;
 

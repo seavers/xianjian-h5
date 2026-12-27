@@ -2,11 +2,12 @@
 import { DIRECTIONS, getObjectStateName, getTriggerModeName } from '../../js/data/labels.js';
 import { describeNpc, describeScene, formatTile } from '../../js/data/world.js';
 import { describePurpose, listEntrances, listExits } from '../../js/data/xref.js';
-import { loadMgo, loadMgoCount } from '../../js/resources/pal.js';
+import { loadMgoCount } from '../../js/resources/pal.js';
 import { React, html } from '../ui/react.js';
 import { Edit, Ref, Value, useLinks, useStatic } from '../ui/links.js';
-import { Facts, Section, Sprite, Tag } from '../ui/widgets.js';
+import { Facts, Section, Tag } from '../ui/widgets.js';
 import { AnyRef, CardHead, NpcRef, ObjectRef, SceneRef, ScriptRef } from './parts.js';
+import { NpcPicture } from './npcPicture.js';
 import { References, ShortList } from './references.js';
 
 // ---- 物件 ----
@@ -39,7 +40,7 @@ export function NpcCard({ id }) {
   if (!npc) return html`<p class="empty">没有编号为 #${id} 的物件</p>`;
   return html`
     <${CardHead} kind="物件" id=${id} name=${purpose.speaker || getNpcKind(npc)}
-      picture=${npc.mgoId > 0 && html`<${Sprite} width=${88} height=${88} imageKey=${`${npc.mgoId}-${npc.frame}`} image=${() => loadMgo(npc.mgoId, npc.frame)} />`}>
+      picture=${html`<${NpcPicture} npc=${npc} width=${88} />`}>
       <div class="row">
         <${Tag} tone=${npc.isVisible ? 'good' : undefined}>${npc.nouse !== 0 ? `消失中，还剩 ${Math.abs(npc.nouse)} 帧` : html`<${Value} k=${`npc ${id} state`}>${getObjectStateName(npc.state)}</${Value}>`}</${Tag}>
         ${npc.trigScr > 0 && html`<${Tag}><${Value} k=${`npc ${id} trigMode`}>${getTriggerModeName(npc.trigMode)}</${Value}></${Tag}>`}
@@ -104,7 +105,7 @@ function SceneDetails({ id }) {
     <${Section} title="人物" count=${people.length}>
       <div class="row">${people.map((npc) => html`
         <span key=${npc.id} class="row-tight" style=${{ opacity: npc.isVisible ? 1 : 0.5 }}>
-          <${Sprite} width=${36} imageKey=${`${npc.mgoId}-${npc.frame}`} image=${() => loadMgo(npc.mgoId, npc.frame)} /><${NpcRef} id=${npc.id} />
+          <${NpcPicture} npc=${npc} width=${36} /><${NpcRef} id=${npc.id} />
         </span>`)}</div>
     </${Section}>
     <${Section} title="物品、机关与触发点" count=${others.length}>${list(others)}</${Section}>

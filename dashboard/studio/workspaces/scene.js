@@ -1,10 +1,10 @@
 // 现场：当前场景的情况，以及场景里的每一个物件
 import { DIRECTIONS, getObjectStateName, getTriggerModeName } from '../../../js/data/labels.js';
 import { describeNpc, describeScene, formatTile } from '../../../js/data/world.js';
-import { loadMgo } from '../../../js/resources/pal.js';
+import { NpcPicture } from '../../cards/npcPicture.js';
 import { React, html } from '../../ui/react.js';
 import { Ref, useStatic } from '../../ui/links.js';
-import { Check, Facts, Section, Sprite, Tag } from '../../ui/widgets.js';
+import { Check, Facts, Section, Tag } from '../../ui/widgets.js';
 import { matchesFilter } from '../overlay.js';
 import { formatScene, getSceneName, usePlaces } from '../../places.js';
 import { describeUse } from '../../purpose.js';
@@ -76,7 +76,7 @@ function ObjectTable() {
           ${shown.map((npc) => html`
             <tr key=${npc.id} class=${`is-link ${isSelected('npc', npc.id) ? 'is-on' : ''}`} onClick=${() => openObject('npc', npc.id)}>
               <td><span class="row-tight">
-                <${Sprite} width=${32} imageKey=${`${npc.mgoId}-${npc.frame}`} image=${() => (npc.mgoId ? loadMgo(npc.mgoId, npc.frame) : null)} />
+                <${NpcPicture} npc=${npc} width=${32} />
                 <span>#${npc.id}</span></span></td>
               <td><${PurposeText} id=${npc.id} /></td>
               <td class=${npc.isVisible ? 'nowrap' : 'nowrap dim'}>${npc.nouse !== 0 ? `消失中（${Math.abs(npc.nouse)} 帧）` : getObjectStateName(npc.state)}</td>

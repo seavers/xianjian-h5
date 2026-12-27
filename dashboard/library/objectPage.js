@@ -7,8 +7,9 @@ import { getElementName } from '../../js/data/labels.js';
 import { describeNpc } from '../../js/data/world.js';
 import { getTeamCount } from '../../js/data/xref.js';
 import { state } from '../../js/engine/state.js';
-import { loadBall, loadMgo, loadRgm } from '../../js/resources/pal.js';
+import { loadBall, loadRgm } from '../../js/resources/pal.js';
 import { ObjectCard } from '../cards/index.js';
+import { getNpcPicture } from '../cards/npcPicture.js';
 import { loadEnemyImage } from '../cards/objectCards.js';
 import { formatScene, getSceneName } from '../places.js';
 import { describeUse } from '../purpose.js';
@@ -19,6 +20,7 @@ import { VirtualList } from '../ui/virtualList.js';
 const { useDeferredValue, useMemo, useState } = React;
 
 const ROW_HEIGHT = 36;
+const IMAGE_SIZE = 30;
 const range = (first, last) => Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
 const MAGIC_ELEMENTS = range(0, 7);
 
@@ -37,7 +39,7 @@ const LISTS = {
     list: () => range(1, state.eventObjects.length - 1),
     name: describeNpcName,
     meta: (id) => formatScene(describeNpc(id).sceneId),
-    image: (id) => { const { mgoId, frame } = describeNpc(id); return mgoId ? loadMgo(mgoId, frame) : null; }
+    image: (id, size) => getNpcPicture(describeNpc(id)).draw(size)
   },
   item: {
     list: () => listObjects('item'), name: getObjectName, meta: (id) => `${state.items[id].gold} 文`, image: (id) => loadBall(state.items[id].roleId),
@@ -87,7 +89,7 @@ export function ObjectPage({ kind, id, onOpen }) {
           const rowId = ids[index];
           return html`
             <button key=${rowId} type="button" class=${`library-row ${rowId === selected ? 'is-on' : ''}`} style=${{ height: `${ROW_HEIGHT}px` }} onClick=${() => onOpen(rowId)}>
-              ${image && html`<${Sprite} width=${30} imageKey=${`${kind}${rowId}`} image=${() => image(rowId)} />`}
+              ${image && html`<${Sprite} width=${IMAGE_SIZE} imageKey=${`${kind}${rowId}`} image=${() => image(rowId, IMAGE_SIZE)} />`}
               <span class="dim library-id">${rowId}</span><span class="library-name">${name(rowId)}</span>
               ${meta && html`<span class="dim nowrap">${meta(rowId)}</span>`}
             </button>`;
