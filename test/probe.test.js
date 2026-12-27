@@ -3,7 +3,7 @@ import './helpers/battleEnv.js';
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 
-const { emit, onProbe, passGate, setGate } = await import('../js/engine/probe.js');
+const { emit, onProbe, passGate, setGate, setHeld } = await import('../js/engine/probe.js');
 const { Script } = await import('../js/engine/script.js');
 const { scriptCodes } = await import('../js/engine/command.js');
 const { state } = await import('../js/engine/state.js');
@@ -32,6 +32,22 @@ test('监听者出错不影响引擎和其他监听者，取消后不再通知',
 
 test('没有闸门时直接放行', () => {
   assert.equal(passGate('instruction', {}), undefined);
+});
+
+test('按住时每道闸门都停下，放开后仍要过原来的闸门', async () => {
+  const seen = [];
+  setGate('instruction', () => { seen.push('gate'); return 'stop'; });
+  setHeld(true);
+  setHeld(true); // 重复按住不影响
+  const frame = passGate('frame')?.then(() => seen.push('frame'));
+  const instruction = passGate('instruction');
+  await sleep(5);
+  assert.deepEqual(seen, []);
+  setHeld(false);
+  await frame;
+  assert.equal(await instruction, 'stop');
+  assert.deepEqual(seen.sort(), ['frame', 'gate']);
+  assert.equal(passGate('frame'), undefined);
 });
 
 test('脚本逐条报告指令，被中断时保持原来的入口', async () => {

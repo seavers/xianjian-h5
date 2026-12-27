@@ -77,7 +77,7 @@ export function Inspector() {
       <${Button} title="上一个" disabled=${position <= 0} onClick=${() => goBack(1)}>←</${Button}>
       <${Button} title="下一个" disabled=${position >= history.length - 1} onClick=${() => goBack(-1)}>→</${Button}>
       <span class="grow"></span>
-      ${route && html`<a class="btn is-plain" href=${`library.html${formatRoute(...route, selection.id)}`} target="pal-library">在资料库打开</a>`}
+      ${route && html`<a class="btn is-plain" href=${`library.html${formatRoute(...route, selection.id)}`}>在资料库打开</a>`}
       <${Button} title=${isInspectorSplit ? '并入左边的标签，给游戏画面让出位置' : '单独占右边一栏，点列表时两边一起看'}
         onClick=${() => setInspectorSplit(!isInspectorSplit)}>${isInspectorSplit ? '合并' : '分离'}</${Button}>
     </div>

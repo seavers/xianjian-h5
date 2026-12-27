@@ -102,7 +102,7 @@ const pageFiles = collectPageFiles(allDeps);
 
 // 步骤 6：玩家不必下载调试面板，点了“开发者模式”才由 launcher.js 下载；资料库不能把游戏跑起来
 const PAGE_FORBIDDEN = {
-  'play.html': { loaded: collectPageFiles(staticDeps), files: /^dashboard\/(?!launcher\.js$)/, html: /vendor\/react/, reason: '开始时只加载游戏，不加载功能区和 React' },
+  'play.html': { loaded: collectPageFiles(staticDeps), files: /^dashboard\/(?!(?:launcher|libraryFrame)\.js$)/, html: /vendor\/react/, reason: '开始时只加载游戏，不加载功能区和 React' },
   'library.html': { loaded: pageFiles, files: /^js\/(app|play|ui\/input|esc\/.*|debug\/.*|battle\/battle)(\.js)?$/, reason: '只放资料，不加载游戏本体' }
 };
 for (const [page, forbidden] of Object.entries(PAGE_FORBIDDEN)) {

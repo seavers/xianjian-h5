@@ -42,7 +42,19 @@ export function setGate(type, gate) {
   else gates.delete(type);
 }
 
+let held = null; // 整个游戏被按住时，到放开才完成的 Promise
+let letGo = null;
+
+// 按住整个游戏：走到任何一道闸门都停下，放开后接着过原来的闸门
+export function setHeld(isHeld) {
+  if (isHeld === (held !== null)) return;
+  letGo?.();
+  letGo = null;
+  held = isHeld ? new Promise((resolve) => { letGo = resolve; }) : null;
+}
+
 // 经过闸门。没有闸门或闸门放行时返回 undefined；返回 'stop' 表示要求中断
 export function passGate(type, data) {
+  if (held) return held.then(() => passGate(type, data));
   return gates.get(type)?.(data);
 }

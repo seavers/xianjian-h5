@@ -13,16 +13,25 @@ let audioCtx = null;
 let rixPlayer = null;
 let scriptNode = null;
 let gainNode = null;
+let isPaused = false;
 
 // 获取或惰性初始化 Web Audio 上下文，并处理浏览器的暂停安全限制
 function getAudioContext() {
   if (!audioCtx) {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   }
-  if (audioCtx.state === 'suspended') {
+  if (isPaused) {
+    audioCtx.suspend();
+  } else if (audioCtx.state === 'suspended') {
     audioCtx.resume();
   }
   return audioCtx;
+}
+
+// 暂停或继续，继续时从停下的地方接着放
+export function setMusicPaused(value) {
+  isPaused = value;
+  if (audioCtx) getAudioContext();
 }
 
 // 异步加载音乐归档包文件

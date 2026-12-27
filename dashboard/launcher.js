@@ -3,6 +3,7 @@
 // 展开时把正在运行的游戏画面挪进去，收起时放回原处。
 import { gameReady } from '../js/app.js';
 import { setStageLayout } from '../js/ui/stage.js';
+import './libraryFrame.js';
 
 const STUDIO_PAGE = 'studio.html';
 const link = /** @type {HTMLAnchorElement} */ (document.getElementById('open-studio'));

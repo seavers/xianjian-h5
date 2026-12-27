@@ -105,7 +105,7 @@ export function Topbar({ onClose }) {
     <${Popover} label="快照">${(close) => html`<${SnapshotPanel} close=${close} />`}</${Popover}>
     <${Popover} label="存档">${(close) => html`<${SavePanel} close=${close} />`}</${Popover}>
     <${Popover} label="性能"><${PerformancePanel} /></${Popover}>
-    <a class="btn" href="library.html" target="pal-library">资料库</a>
+    <a class="btn" href="library.html">资料库</a>
     ${onClose && html`<${Button} title="收起工作台，接着玩。修改与断点仍然有效" onClick=${onClose}>返回游玩</${Button}>`}
   `;
 }

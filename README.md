@@ -8,7 +8,7 @@
 |------|------|
 | [play.html](https://seavers.github.io/xianjian-h5/play.html) | 只有游戏，给玩家；首页会直接转到这里。点“开发者模式”就地展开研究工作台，游戏不中断 |
 | [studio.html](https://seavers.github.io/xianjian-h5/studio.html) | 研究工作台：一边玩，一边查看、追踪、修改和试验游戏内部的数据 |
-| [library.html](https://seavers.github.io/xianjian-h5/library.html) | 资料库：角色、物品、敌人、脚本、图片、音乐等，不启动游戏 |
+| [library.html](https://seavers.github.io/xianjian-h5/library.html) | 资料库：角色、物品、敌人、脚本、图片、音乐等，不启动游戏。从上面两页打开时盖在当前页面上，游戏停在原处等着 |
 
 ---
 
@@ -175,6 +175,7 @@ xianjian-h5/
     │   ├── lab/             #      实验：对手、方案、批量模拟与结果对比、沙盒
     │   └── workspaces/      #      五个工作区：现场、队伍战斗、剧情、地图、实验
     ├── library.js           #    library.html 的入口
+    ├── libraryFrame.js      #    把资料库盖在当前页面上打开，期间游戏停住
     ├── library/             #    资料库页面：列表加卡片、成长表、战斗贴图
     ├── libraryRoute.js      #    资料库网址规则（#分区/栏目/编号）
     ├── imageExplorer.js     #    图片与音乐（MKF 全量解包展示）

@@ -5,11 +5,13 @@ import { setRolePos } from './engine/actor.js';
 import { clock } from './engine/clock.js';
 import { scriptCodes, setRoleGroup, setRoleTile } from './engine/command.js';
 import { services } from './engine/context.js';
+import { setHeld } from './engine/probe.js';
 import { Script } from './engine/script.js';
 import { state } from './engine/state.js';
 import { loadArchive } from './esc/archive.js';
 import { ESC } from './esc/esc.js';
 import { ready } from './resources/loader.js';
+import { setMusicPaused } from './resources/music.js';
 import { update as updateGameScreen } from './ui/draw.js';
 import './ui/input.js';
 import { sleep, timing } from './utils/timer.js';
@@ -39,6 +41,12 @@ export function startGame({ saveSlot = null, onReady = () => {} } = {}) {
     // 资源就绪及初始化完毕后，正式开启主循环
     setTimeout(executeMainLoop, 1);
   });
+}
+
+// 游戏被别的内容整个盖住时，停在原处，音乐也停下；放开后接着来
+export function setGameHeld(isHeld) {
+  setHeld(isHeld);
+  setMusicPaused(isHeld);
 }
 
 // 接好各层画布，并关闭图像平滑，保证像素画清晰锐利

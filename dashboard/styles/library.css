@@ -12,6 +12,8 @@ body { background: var(--ui-bg); }
   background: var(--ui-panel);
   border-bottom: 1px solid var(--ui-line);
 }
+#library-close { position: fixed; top: 9px; right: 14px; z-index: 101; }
+.is-embedded #library-nav { padding-right: 104px; }
 #library-nav h1 { font-size: 15px; font-weight: 600; margin-right: 14px; }
 #library-nav a, .library-tabs a { padding: 3px 11px; border-radius: var(--ui-radius); color: var(--ui-dim); text-decoration: none; }
 #library-nav a:hover, .library-tabs a:hover { color: var(--ui-text); background: var(--ui-raised); }

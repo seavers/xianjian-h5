@@ -12,7 +12,21 @@ import { React, ReactDOM, html } from './ui/react.js';
 import { SearchBox, searchEntries } from './ui/searchBox.js';
 import { FLASH_FILE } from './ui/spritePack.js';
 
-const { useEffect, useMemo, useReducer } = React;
+const { useEffect, useMemo, useReducer, useSyncExternalStore } = React;
+
+// 盖在游戏上打开时，自己所在的 iframe 元素；单独打开时为 null。约定见 libraryFrame.js
+const host = window.frameElement;
+const onToggle = (listener) => {
+  host?.addEventListener('library-toggle', listener);
+  return () => host?.removeEventListener('library-toggle', listener);
+};
+const isShown = () => !host || !/** @type {HTMLElement} */ (host).hidden;
+if (host) {
+  const button = document.getElementById('library-close');
+  button.hidden = false;
+  button.addEventListener('click', () => host.dispatchEvent(new Event('library-close')));
+  document.body.classList.add('is-embedded');
+}
 
 const objects = (label, kind) => ({ label, View: (props) => html`<${ObjectPage} key=${kind} kind=${kind} ...${props} />` });
 const sprites = (label, file) => ({ label, View: (props) => html`<${SpritePage} key=${file} file=${file} ...${props} />` });
@@ -45,6 +59,7 @@ const search = (text) => searchEntries(text, links.open);
 function LibraryApp() {
   const [visited, open] = useReducer(openHash, openHash(emptyVisit, location.hash));
   usePlaces();
+  const isVisible = useSyncExternalStore(onToggle, isShown); // 收起后停掉正在试听的音乐
   useEffect(() => {
     const onHashChange = () => open(location.hash);
     window.addEventListener('hashchange', onHashChange);
@@ -60,12 +75,12 @@ function LibraryApp() {
       <h1>仙剑奇侠传 资料库</h1>
       ${Object.entries(SECTIONS).map(([key, { label }]) => html`<a key=${key} href=${formatRoute(key)} class=${section === key ? 'is-on' : ''}>${label}</a>`)}
       <${SearchBox} search=${search} placeholder="搜索名字、编号、台词" />
-      <a href="play.html" target="_blank">开始游戏</a>
-      <a href="studio.html" target="_blank">研究工作台</a>
+      ${!host && html`<a href="play.html" target="_blank">开始游戏</a>
+      <a href="studio.html" target="_blank">研究工作台</a>`}
     </nav>
     <nav class="library-tabs">${Object.entries(tabs).map(([key, { label }]) => html`<a key=${key} href=${formatRoute(section, key)} class=${tab === key ? 'is-on' : ''}>${label}</a>`)}</nav>
     ${View && html`<${LinkContext.Provider} value=${links}><${View} id=${ids[tab]} onOpen=${(id) => go(section, tab, id)} /></${LinkContext.Provider}>`}
-    <${ImageExplorerApp} isActive=${section === 'image'} ...${visited.pages.image} go=${(imageTab, id) => go('image', imageTab, id)} />
+    <${ImageExplorerApp} isActive=${section === 'image' && isVisible} ...${visited.pages.image} go=${(imageTab, id) => go('image', imageTab, id)} />
   `;
 }
 
