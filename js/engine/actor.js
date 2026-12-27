@@ -1,4 +1,5 @@
 // 角色与事件物体的基础操作：主角坐标、行走帧、触发脚本。指令、动画和输入层共用
+import { loadMgoCount } from '../resources/pal.js';
 import { state } from './state.js';
 
 export function calcMap() {
@@ -51,32 +52,27 @@ export function refreshRoleFrame(role) {
   role.frame = frame;
 }
 
+// 每个朝向只有三帧时，迈步的次序是站立、左脚、站立、右脚
+export const THREE_FRAME_WALK = [0, 1, 0, 2];
+
+// 走一步换一帧。没有分朝向的物件（例如移动的地板）依次播放自己的全部帧
 export function refreshWalkFrame(role) {
   const frameWalkCount = getFrameWalkCount(role);
-
-  // 比如开局移动的地板就是 frameWalkCount == 0
   if (frameWalkCount <= 0) {
-    if (role.baseFrame) {
-      role.count = role.count ?? -1; // 默认为 -1
-      role.count++;
-
-      role.frame = role.baseFrame + (role.count % 4);
-    }
+    const total = role.mgoId ? loadMgoCount(role.mgoId) : 0;
+    if (total > 0) role.frame = (role.frame + 1) % total;
     return;
   }
 
-  role.count = role.count ?? -1; // 默认为 -1
-  role.count++;
-  
-  if (frameWalkCount == 2) {
-    role.frame = 0;
-  } else if (frameWalkCount == 2) {
-    role.frame = role.count % 2;
-  } else if (frameWalkCount == 3) {
-    role.frame = [0, 1, 0, 2][role.count % 4];
-  } else if (frameWalkCount > 3) {
-    role.frame = role.count % frameWalkCount;
-  }
+  role.count = (role.count ?? -1) + 1;
+  role.frame = frameWalkCount === 3 ? THREE_FRAME_WALK[role.count % 4] : role.count % frameWalkCount;
+  refreshRoleFrame(role);
+}
+
+// 走到目的地后收脚站好
+export function resetWalkFrame(role) {
+  role.count = 0;
+  role.frame = 0;
   refreshRoleFrame(role);
 }
 

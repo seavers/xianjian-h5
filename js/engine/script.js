@@ -2,7 +2,7 @@ import { consumeItem } from './inventory.js';
 import { emit, passGate } from './probe.js';
 import { state } from './state.js';
 import { CIRCLE_SCRIPT, REPLACE_ENTRY, RESET_SCRIPT } from './scriptSignals.js';
-import { faceTouchedNpc, isTouching, walkParty } from './walk.js';
+import { faceTouchedNpc, isTouching, stepAside, walkParty } from './walk.js';
 
 // 以画面左上角为准；下方多留 120 像素，避免高个子的怪物露出头来
 function isOutOfView({ x, y }) {
@@ -86,6 +86,7 @@ export const Script = {
 
     // 步骤 6：步进 auto NPC 漫游，再让主角走一步，最后统一重绘
     await Script.stepAutoScripts();
+    stepAside();
     const { screen, input } = Script.services;
     const direction = input.take();
     if (!state.isPaused) walkParty(direction, screen.canWalk);

@@ -60,7 +60,7 @@ export function describeNpc(id) {
     trigScr: toScript(obj.trigScr), autoScr: toScript(obj.autoScr), trigMode: obj.trigMode,
     state: obj.state, nouse: obj.nouse, mgoId: obj.mgoId, dir: obj.dir, frame: obj.frame, frameWalkCount: obj.frameWalkCount,
     isPerson: obj.mgoId !== 0 && obj.frameWalkCount > 0,
-    isVisible: obj.mgoId !== 0 && obj.state > 0 && obj.nouse === 0
+    isVisible: obj.mgoId !== 0 && obj.state > 0 && obj.nouse <= 0
   };
 }
 

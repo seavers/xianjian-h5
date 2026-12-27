@@ -72,10 +72,10 @@ function dispatchInput(input, ev) {
     Talk.onInput(input);
   } else if (state.uiMode === 'menu') {
     screens.onInput(input);
-  } else if (state.uiMode === 'operate' && state.currentMode === 'battle') {
-    Battle.onInput(input);
+  } else if (state.currentMode === 'battle') {
+    Battle.onInput(input); // 行动期间只有围攻的取消键有效
   }
-  // 其余情况（'block'：动作结算、前置脚本执行等交互未就绪阶段）拦截全部输入
+  // 其余情况（'block'：前置脚本执行等交互未就绪阶段）拦截全部输入
 }
 
 if (typeof document !== 'undefined') {
@@ -267,7 +267,7 @@ export function onBlank() {
 
     for (let j = state.startEventId + 1; j <= state.endEventId; j++) {
       const o = state.eventObjects[j];
-      if (!o || o.state <= 0 || o.nouse !== 0) continue;
+      if (!o || o.state <= 0) continue;
 
       // 只处理 Search 模式（trigMode 1-3），且检查点索引不超过该模式允许的范围
       if (o.trigMode < 1 || o.trigMode > 3 || getSearchReach(o.trigMode) < i) continue;

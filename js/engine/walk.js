@@ -1,5 +1,7 @@
 // 玩家控制的行走与碰触触发，每个逻辑帧各处理一次（对应 sdlpal 的 PAL_UpdateParty 与 PAL_GameUpdate）
 import { getFrameWalkCount, refreshRoleFrame, refreshWalkFrame, setRolePos } from './actor.js';
+import { isBlocked, isBlocker, toTile } from './obstacle.js';
+import { standParty } from './party.js';
 import { state } from './state.js';
 
 // 方向编号：0 下、1 左、2 上、3 右
@@ -17,6 +19,27 @@ function standStill(leader) {
   leader.count = ((leader.count ?? 0) & 2) ^ 2;
   leader.frame = 0;
   refreshRoleFrame(leader);
+  standParty();
+}
+
+const STEP_X = [-16, -16, 16, 16];
+const STEP_Y = [8, -8, -8, 8];
+
+// 会走动的 NPC 压到主角身上时，把主角推到旁边能站的地方
+export function stepAside() {
+  for (let i = state.startEventId + 1; i <= state.endEventId; i++) {
+    const obj = state.eventObjects[i];
+    if (!obj || !isBlocker(obj) || !obj.mgoId) continue;
+    const { x, y } = getLeader();
+    if (Math.abs(obj.x - x) + Math.abs(obj.y - y) * 2 > 12) continue;
+    for (let turn = 1; turn <= 4; turn++) {
+      const dir = (obj.dir + turn) % 4;
+      const [toX, toY] = [x + STEP_X[dir], y + STEP_Y[dir]];
+      if (isBlocked(toX, toY)) continue;
+      setRolePos(...toTile(toX, toY));
+      break;
+    }
+  }
 }
 
 // 朝 direction 走一步，direction 为 null 表示没有按方向键；撞到障碍时只转身

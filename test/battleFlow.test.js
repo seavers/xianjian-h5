@@ -196,7 +196,7 @@ test('我方中三尸蛊毒同样逐回合发作，换队伍时解除', async ()
   assert.deepEqual(roleOf(0).poisons, []);
 });
 
-// 换上装备，从菜单选攻击或合击打一回合，返回各敌人损失的体力与选目标时是否针对全体；随机数固定，便于比较
+// 换上装备，从菜单选攻击或合击打一回合，返回各敌人损失的体力，以及是否需要先选一个敌人；随机数固定，便于比较
 async function hitWith(equipments, menuKey = 'up') {
   roleOf(0).equipments = equipments;
   freezeEnemies();
@@ -205,12 +205,12 @@ async function hitWith(equipments, menuKey = 'up') {
   const turn = field.turn;
   battle.onInput(menuKey);
   battle.onInput('blank');
-  const { targetsAll } = field;
-  battle.onInput('blank');
+  const needsTarget = field.menuState.endsWith('target');
+  if (needsTarget) battle.onInput('blank');
   players[1].lastAction = { type: 'defend' };
   if (field.phase === 'select') battle.onInput('r'); // 合击不需要第二人再下指令
   await until(() => field.phase === 'select' && field.turn > turn);
-  return { hits: losses(), targetsAll };
+  return { hits: losses(), needsTarget };
 }
 
 test('鞭子打全体，双剑连打两次，玄冥宝刀两者兼有', async () => {
@@ -219,13 +219,13 @@ test('鞭子打全体，双剑连打两次，玄冥宝刀两者兼有', async ()
   const { equipments, attackStrength } = role;
   role.attackStrength = 2000; // 盖过不同武器的武术加成，只比较次数与范围
   const attack = async (weapon) => {
-    const { hits, targetsAll } = await hitWith({ 3: weapon });
-    return { loss: hits[0], hurtCount: hits.filter((loss) => loss > 0).length, targetsAll };
+    const { hits, needsTarget } = await hitWith({ 3: weapon });
+    return { loss: hits[0], hurtCount: hits.filter((loss) => loss > 0).length, needsTarget };
   };
 
   const [single, dual, sweep, dualSweep] = [await attack(0), await attack(170), await attack(163), await attack(187)];
   assert.deepEqual([single, dual, sweep, dualSweep].map(({ hurtCount }) => hurtCount), [1, 1, enemies.length, enemies.length]);
-  assert.deepEqual([single, dual, sweep, dualSweep].map(({ targetsAll }) => targetsAll), [false, false, true, true]);
+  assert.deepEqual([single, dual, sweep, dualSweep].map(({ needsTarget }) => needsTarget), [true, true, false, false]);
   assert.ok(Math.abs(dual.loss / single.loss - 2) < 0.05, `连击约为两倍：${single.loss} → ${dual.loss}`);
   assert.ok(dualSweep.loss > sweep.loss * 1.8, `全体连击：${sweep.loss} → ${dualSweep.loss}`);
 
@@ -239,14 +239,14 @@ test('装备灵珠后，合击改用灵珠的法术', async () => {
   const { equipments } = role;
   const costOf = (magicId) => state.magics[state.items[magicId].roleId].wCostMP;
 
-  let { hits, targetsAll } = await hitWith({}, 'right');
+  let { hits, needsTarget } = await hitWith({}, 'right');
   assert.deepEqual(hits.map((loss) => loss > 0), enemies.map((_, i) => i === 0), '合体气功只打一个');
-  assert.equal(targetsAll, false);
+  assert.equal(needsTarget, true);
   assert.equal(role.hp, 500 - costOf(386));
 
   role.hp = players[0].hp = 500;
-  ({ hits, targetsAll } = await hitWith({ 5: 263 }, 'right')); // 风灵珠：风神，打全体
-  assert.equal(targetsAll, true);
+  ({ hits, needsTarget } = await hitWith({ 5: 263 }, 'right')); // 风灵珠：风神，打全体
+  assert.equal(needsTarget, false);
   assert.ok(hits.every((loss) => loss > 0));
   assert.equal(role.hp, 500 - costOf(315));
 
@@ -345,8 +345,7 @@ test('濒死的队员不能参与合击：菜单拒绝，体力恢复后可用',
   freezeEnemies();
   players[1].hp = roleOf(1).hp = 99;
   battle.onInput('right');
-  battle.onInput('blank');
-  assert.equal(field.menuState, 'main');
+  assert.equal(field.selectedAction, 0);
   players[1].hp = roleOf(1).hp = 100;
   battle.onInput('right');
   battle.onInput('blank');
@@ -800,8 +799,7 @@ test('“梦蛇”只作用于自己，“金蝉脱壳”不分目标，选好�
     if (position === 1) battle.onInput('right');
     battle.onInput('blank');
   };
-  players[0].lastAction = { type: 'defend' };
-  battle.onInput('r');
+  battle.onInput('d');
   assert.equal(field.activePlayerIndex, 1);
   const turn = field.turn;
   await choose(0);
@@ -811,7 +809,7 @@ test('“梦蛇”只作用于自己，“金蝉脱壳”不分目标，选好�
   assert.equal(roleOf(0).tempEffects, undefined);
   assert.ok(roleOf(1).tempEffects.battleSprite > 0 && Object.keys(roleOf(1).tempEffects.stats).length > 0);
 
-  battle.onInput('r');
+  battle.onInput('d');
   await choose(1);
   assert.equal(field.phase, 'action', '没有停下来选敌人');
   assert.equal(await result, 0xFFFF);
@@ -876,5 +874,109 @@ test('快捷键只在主菜单有效', async () => {
   battle.onInput('ESC');
   battle.onInput('d');
   assert.deepEqual([field.activePlayerIndex, players[0].action], [1, { type: 'defend' }]);
+  await finish(result);
+});
+
+// ---- 回合末、合击与快捷键 ----
+
+test('中毒在双方行动之后才发作，毒死最后一个敌人也算打赢', async () => {
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  enemies.slice(1).forEach((enemy) => { enemy.hp = 0; });
+  Object.assign(enemies[0], { hp: 5, poisons: [551] });
+  const order = [];
+  const off = onProbe('action', ({ side }) => order.push(side));
+  battle.onInput('d');
+  battle.onInput('d');
+  let outcome;
+  result.then((value) => { outcome = value; });
+  await until(() => { confirmPanel(); return outcome !== undefined; });
+  off();
+  assert.equal(outcome, 3);
+  assert.deepEqual([order.at(-1), order.filter((side) => side === 'poison').length], ['poison', 1]);
+});
+
+test('合击放出后，本回合其余的人都不再行动；下一回合恢复', async () => {
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  const actions = [];
+  const off = onProbe('actionEnd', ({ side, index, action }) => { if (side === 'player') actions.push([index, action.type]); });
+  battle.onInput('d'); // 第一人先选了防御，第二人放合击
+  battle.onInput('right');
+  battle.onInput('blank');
+  battle.onInput('blank');
+  await until(() => field.phase === 'select' && field.turn === 2);
+  assert.deepEqual(actions, [[1, 'coop'], [0, 'pass']]);
+  battle.onInput('d');
+  battle.onInput('d');
+  await until(() => field.phase === 'select' && field.turn === 3);
+  assert.deepEqual(actions.slice(2).map(([, type]) => type), ['defend', 'defend']);
+  off();
+  await finish(result);
+});
+
+test('混乱的敌人随机挑己方目标，挑中自己就不行动', async () => {
+  const { result } = await begin(TEAM);
+  enemies.slice(1).forEach((enemy) => { enemy.hp = 0; });
+  enemies[0].status = { [STATUS.confused]: 9 };
+  await playTurn({ type: 'defend' });
+  assert.equal(enemies[0].hp, 9000);
+  assert.deepEqual(players.map(({ hp }) => hp), [500, 500]);
+  await finish(result);
+});
+
+test('只剩一个敌人时直接出手，不用再选目标', async () => {
+  const { result } = await begin(TEAM);
+  enemies[0].hp = enemies[2].hp = 0;
+  battle.onInput('blank');
+  assert.equal(field.activePlayerIndex, 1);
+  assert.deepEqual(players[0].action, { type: 'attack', target: 1 });
+  await finish(result);
+});
+
+test('选目标时左与下往前，右与上往后，跳过倒下的敌人', async () => {
+  const { result } = await begin(TEAM);
+  enemies[1].hp = 0;
+  battle.onInput('blank');
+  const visited = ['right', 'up', 'left', 'down'].map((key) => { battle.onInput(key); return field.targetEnemyIndex; });
+  assert.deepEqual(visited, [2, 0, 2, 0]);
+  battle.onInput('ESC');
+  assert.equal(field.menuState, 'main');
+  await finish(result);
+});
+
+test('Q 逃跑时，后面的人也跟着逃', async () => {
+  const { result } = await begin(TEAM, 0);
+  freezeEnemies();
+  battle.onInput('q');
+  assert.deepEqual(players.map(({ action }) => action.type), ['flee', 'flee']);
+  await until(() => field.phase === 'select');
+  await finish(result);
+});
+
+test('围攻每回合自动攻击，按取消键后重新由玩家选；R 键继续围攻', async () => {
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  battle.onInput('a');
+  await until(() => field.turn >= 3);
+  assert.equal(field.showCommandUI, false);
+  battle.onInput('ESC');
+  await until(() => field.showCommandUI);
+  assert.ok(losses()[0] > 0);
+  battle.onInput('r');
+  assert.equal(field.isAutoAttack, true);
+  battle.onInput('ESC');
+  await until(() => field.showCommandUI);
+  await finish(result);
+});
+
+test('强攻：各人自动用威力大的仙术，没有仙术就普通攻击', async () => {
+  const { result } = await begin(TEAM);
+  freezeEnemies();
+  players[0].magics = [MAGIC.heal, 312];
+  players[1].magics = [];
+  battle.onInput('f');
+  assert.deepEqual(players.map(({ action }) => [action.type, action.magicId]), [['magic', 312], ['attack', undefined]]);
+  await until(() => field.phase === 'select');
   await finish(result);
 });

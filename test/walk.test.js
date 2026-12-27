@@ -121,8 +121,8 @@ test('主角站着不动，怪物走到身边也会触发', async () => {
   await tick(2);
   assert.deepEqual(sounds, []);
   await tick(4);
-  assert.deepEqual(sounds, [9], '触发后隐藏 15 帧，期间不再触发');
-  assert.equal(monster.nouse > 0, true);
+  assert.deepEqual(sounds, [9], '触发后暂停活动 15 帧，期间不再触发');
+  assert.equal(monster.nouse < 0, true, '负数表示只是暂停，仍然看得见');
 });
 
 test('触发范围随模式变大，按键调查的物件不会因碰触触发', async () => {

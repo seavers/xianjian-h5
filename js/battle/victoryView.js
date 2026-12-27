@@ -3,11 +3,14 @@ import { state } from '../engine/state.js';
 import { loadPic } from '../resources/pal.js';
 import { COLOR_RED } from '../ui/colors.js';
 import { UI } from '../ui/panel.js';
+import { sleep } from '../utils/timer.js';
 import { drawWordToCtx } from './battleView.js';
 
 const WORD = { cash: 10, defeated: 9, gotExp: 30, improve: 32, learn: 33, obtain: 34, level: 48 };
 const PIC_SLASH = 40;
 const PIC_ARROW = 48;
+
+const PANEL_TIME = { normal: 3000, boss: 5500, steal: 1400 };
 
 let resolveConfirm = null;
 
@@ -20,9 +23,12 @@ export function confirmPanel() {
   return true;
 }
 
-// 等待玩家确认，然后清掉面板
-async function waitConfirm(ctx) {
-  await new Promise((resolve) => { resolveConfirm = resolve; });
+// 等待玩家确认，久不按键则自动继续，然后清掉面板
+async function waitConfirm(ctx, duration = PANEL_TIME.normal) {
+  await new Promise((resolve) => {
+    resolveConfirm = resolve;
+    sleep(duration).then(() => { if (resolveConfirm === resolve) confirmPanel(); });
+  });
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 }
 
@@ -94,7 +100,7 @@ function drawWordsBox(ctx, words) {
   return x;
 }
 
-async function showReward(ctx, { exp, cash }) {
+async function showReward(ctx, { exp, cash }, isBoss) {
   UI.drawSingleLineBox(83, 60, 8, ctx);
   UI.drawSingleLineBox(65, 105, 10, ctx);
   drawWordToCtx(ctx, WORD.gotExp, 95, 70);
@@ -102,7 +108,7 @@ async function showReward(ctx, { exp, cash }) {
   drawWordToCtx(ctx, WORD.cash, 197, 115);
   drawWinNumber(ctx, exp, 182, 74, 5, 'right');
   drawWinNumber(ctx, cash, 162, 119, 5, 'mid');
-  await waitConfirm(ctx);
+  await waitConfirm(ctx, isBoss ? PANEL_TIME.boss : PANEL_TIME.normal);
 }
 
 // 升级面板：八项属性升级前后的对比
@@ -143,21 +149,23 @@ async function showLevelUp(ctx, { nameId, orig, curr }) {
   await waitConfirm(ctx);
 }
 
-// 依次展示 settleVictory 返回的内容：奖励、升级、修行提升、领悟法术
-export async function showVictory(result) {
+// 展示 settleVictory 返回的内容：先是奖励，再逐人展示升级、修行提升、领悟法术
+export async function showVictory(result, isBoss) {
   const ctx = state.contexts.talk;
   if (!ctx) return;
   await withInput(async () => {
-    if (result.exp > 0) await showReward(ctx, result);
-    for (const levelUp of result.levelUps) await showLevelUp(ctx, levelUp);
-    for (const { nameId, wordId, amount } of result.growths) {
-      const x = drawWordsBox(ctx, [{ wordId: nameId }, { wordId }, { wordId: WORD.improve }]);
-      drawWinNumber(ctx, amount, x + 8, 119, 3, 'left');
-      await waitConfirm(ctx);
-    }
-    for (const { nameId, magicId } of result.learned) {
-      drawWordsBox(ctx, [{ wordId: nameId }, { wordId: WORD.learn }, { wordId: magicId, color: 'red' }]);
-      await waitConfirm(ctx);
+    if (result.exp > 0) await showReward(ctx, result, isBoss);
+    for (const { levelUp, growths, learned } of result.members) {
+      if (levelUp) await showLevelUp(ctx, levelUp);
+      for (const { nameId, wordId, amount } of growths) {
+        const x = drawWordsBox(ctx, [{ wordId: nameId }, { wordId }, { wordId: WORD.improve }]);
+        drawWinNumber(ctx, amount, x + 8, 119, 3, 'left');
+        await waitConfirm(ctx);
+      }
+      for (const { nameId, magicId } of learned) {
+        drawWordsBox(ctx, [{ wordId: nameId }, { wordId: WORD.learn }, { wordId: magicId, color: 'red' }]);
+        await waitConfirm(ctx);
+      }
     }
   });
 }
@@ -180,5 +188,5 @@ export async function showStealResult({ cashAmount, itemId }) {
     drawWordToCtx(ctx, WORD.obtain, boxX + 10, 35);
     drawWordToCtx(ctx, itemId, boxX + 74, 35, COLOR_RED);
   }
-  await withInput(() => waitConfirm(ctx));
+  await withInput(() => waitConfirm(ctx, PANEL_TIME.steal));
 }

@@ -1,4 +1,5 @@
 // 战斗画面：根据战场状态画出当前一帧。只负责显示，不改变任何战斗数值
+import { getWordText } from '../data/words.js';
 import { state } from '../engine/state.js';
 import { loadFbp, loadPal, loadPic, loadWord } from '../resources/pal.js';
 import { UI } from '../ui/panel.js';
@@ -13,6 +14,7 @@ let fade = null; // 正在淡出的旧画面：{ image, alpha }
 let battlefield = 0;
 let activeEffects = []; // 正在播放的法术特效帧：{ spriteData, frameIndex, x, y }
 
+const WORD_AUTO = 56; // 围攻
 const ENEMY_TARGET_MENUS = ['target', 'target_magic', 'target_enemy_item', 'coop_target'];
 
 // 进入战斗时载入背景与菜单图标，并清空上一场的飘字
@@ -175,7 +177,7 @@ export function draw() {
 
       // 选中敌人目标时高亮闪烁（对应 sdlpal PAL_RLEBlitWithColorShift(sprite, ..., colorShift=7)）
       if (field.phase === 'select' && ENEMY_TARGET_MENUS.includes(field.menuState) && item.type === 'enemy') {
-        const isTarget = field.targetsAll || enemies.indexOf(actor) === field.targetEnemyIndex;
+        const isTarget = enemies.indexOf(actor) === field.targetEnemyIndex;
         if (isTarget && Math.floor(Date.now() / 250) % 2 === 1) {
           mainCtx.filter = 'brightness(2.5) saturate(0.2)';
         } else {
@@ -395,6 +397,8 @@ export function draw() {
       }
     }
   }
+
+  if (field.isAutoAttack) drawWordToCtx(battleCtx, WORD_AUTO, 312 - getWordText(WORD_AUTO).length * 16, 10, loadPal(state.paletteId || 0)[0x2C] & 0xffffff);
 
   // 5. 绘制右侧状态栏面板 (头像与 HP/MP)
   if (field.showCommandUI) {

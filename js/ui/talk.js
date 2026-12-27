@@ -1,7 +1,7 @@
 import { state } from '../engine/state.js';
 import { Script } from '../engine/script.js';
 import { loadMsg, loadWord, loadPic, loadRgm } from '../resources/pal.js';
-import { timing } from '../utils/timer.js';
+import { sleep, timing } from '../utils/timer.js';
 import { UI } from './panel.js';
 
 export let isTalking = false;
@@ -31,6 +31,8 @@ let tx = 0;
 let ty = 0;
 
 let talkPosition = 'up';
+let isSelfClosing = false; // 刚显示的一句以 ~ 结尾：停顿片刻后自动接下去，不等按键
+const MESSAGE_TIME = 1400; // 中间的小窗口最多显示多久
 let color = null;
 
 // 向下闪烁箭头动画坐标与时间状态管理
@@ -54,7 +56,7 @@ export function registerTalkResolve(resolve) {
 async function showUp(pRgmId) {
   // 如果当前正在对话且有正文，切换位置前必须先让玩家按键确认
   if (talkUp) {
-    await waitKey();
+    await waitReader();
     resetTalk();
     talkUp = null;
   }
@@ -86,7 +88,7 @@ async function showUp(pRgmId) {
 async function showDown(pRgmId) {
   // 同理，如果切换位置时有残留对话，需等待玩家按键确认
   if (talkDown) {
-    await waitKey();
+    await waitReader();
     resetTalk();
     talkDown = null;
   }
@@ -151,13 +153,13 @@ export async function drawTalk(msgId) {
   if(t == null) {
     return;
   } else if(isNextTalks(t)) {
-    await waitKey();
+    await waitReader();
   } else if (isNextScrollTalks(t)) {
     // await waitKey();
   } else if (isNextConfirm(t)) {
     // 步骤 2.5：如果是确认选择菜单，则不在此等待按键且不清空对话框，保留文字在底层
   } else if(!isNextTalk(t)) {
-    await waitKey();
+    await waitReader();
     resetTalk();
 
     if (isNextFinishOrStop(t)) {
@@ -173,13 +175,13 @@ async function drawTalk0(text, param) {
     param = talkUp;
   }
 
-  // 步骤 1：如果满 4 行翻页，等待按键并清空画布，重置状态
-  if (param.line >= 4) {
-    await waitKey();
+  // 步骤 1：如果满 4 行翻页，等待按键并清空画布，重置状态；自动接下去的一句说完后也从头写起
+  if (param.line >= 4 || isSelfClosing) {
+    await waitReader();
     scrollPage();
   }
 
-  if (isNameText(text)) {
+  if (param.line === 0 && isNameText(text)) { // 只有第一行的冒号表示说话人
     param.who = text;
     return;
   }
@@ -203,6 +205,30 @@ async function drawTalk0(text, param) {
   const texts = calcText(text);
   arrowX = x + texts.length * 16;
   arrowY = y;
+  await pauseAfter(text);
+}
+
+// 句尾的 ~NN 表示停顿后自动接下去
+const PAUSE_MARK = 126;
+
+async function pauseAfter(text) {
+  const start = findPause(text);
+  isSelfClosing = start !== -1;
+  if (!isSelfClosing) return;
+  const [tens, ones] = [text.getByte(start + 1) - 48, text.getByte(start + 2) - 48];
+  await sleep((tens * 10 + ones) * 80 / 7);
+}
+
+// 汉字占两个字节，第二个字节也可能是 126，要按字跳过
+function findPause(text) {
+  for (let i = 0; i < text.length; i += text.getByte(i) < 0x80 ? 1 : 2) if (text.getByte(i) === PAUSE_MARK) return i;
+  return -1;
+}
+
+// 等读者看完：刚才那句会自动接下去时不用等按键
+async function waitReader() {
+  if (isSelfClosing) isSelfClosing = false;
+  else await waitKey();
 }
 
 function drawWord(charCode, x, y, customColor) {
@@ -256,6 +282,7 @@ function calcText(text) {
     const b = text.getByte(i);
 
     // 步骤 1：处理不同类型的控制字符（颜色和延迟）
+    if (b === PAUSE_MARK) break; // 停顿见 pauseAfter
     if (b === 34) { // "
       color = color === 0xFCDC84 ? null : 0xFCDC84;
     } else if (b === 45) { // -
@@ -362,7 +389,7 @@ export function scrollPage() {
 
 // 有些剧情不希望满4行才翻页，希望强制翻页，比如脚本号：8018
 async function forceScrollPage() {
-  await waitKey();
+  await waitReader();
   scrollPage();
 }
 
@@ -377,6 +404,7 @@ export function resetTalk() {
   talkUp = null;
   talkDown = null;
   color = null;
+  isSelfClosing = false;
 
   isTalking = false;
   if (state.uiMode === 'talk') {
@@ -388,11 +416,8 @@ export function resetTalk() {
 
 export function onInput(input) {
   if (input === 'blank') {
-    if (talkPromiseResolve) {
-      const resolve = talkPromiseResolve;
-      talkPromiseResolve = null;
-      resolve();
-    } else if (isTalking) {
+    if (confirmTalk()) return;
+    if (isTalking) {
       skipTyping = true;
       if (typingResolve) {
         typingResolve();
@@ -428,14 +453,33 @@ function isNameText(text) {
 }
 
 // 封装阻塞式按键/点击等待逻辑
-function waitKey() {
+// 到了 limit 毫秒还没有按键，也继续
+function waitKey(limit) {
   showTalkWait();
   return new Promise((resolve) => {
+    let timer = null;
     registerTalkResolve(() => {
+      clearTimeout(timer);
       clearTalkWait();
       resolve();
     });
+    if (limit) timer = setTimeout(confirmTalk, limit / timing.speed);
   });
+}
+
+// 不在对话时也可以等按键（0x4D）
+async function waitAnyKey() {
+  enterTalkMode();
+  await new Promise(registerTalkResolve);
+  resetTalk();
+}
+
+// 结束当前的等待，返回之前是否在等
+function confirmTalk() {
+  const resolve = talkPromiseResolve;
+  talkPromiseResolve = null;
+  resolve?.();
+  return !!resolve;
 }
 
 
@@ -470,6 +514,7 @@ async function drawTips(msgId) {
   enterTalkMode();
   const text = loadMsg(msgId);
   await drawLine(text, tx, ty);
+  await pauseAfter(text);
   ty += 18;
 
   await checkNeedNextTips();
@@ -480,7 +525,7 @@ async function drawLineSync(texts, x, y) {
     drawWord(texts[i].charCode, x + i * 16, y, texts[i].color);
   }
   
-  await waitKey();
+  await waitKey(MESSAGE_TIME);
   resetMessageOrTips();
   resetTalk();
 }
@@ -495,7 +540,7 @@ async function checkNeedNextTips() {
     return;
   }
   
-  await waitKey();
+  await waitReader();
 
   tips = false;
   message = false;
@@ -552,6 +597,7 @@ export const Talk = {
   drawTalk,
   clearTalk: forceScrollPage,
   resetTalk: resetTalk,
+  waitAnyKey,
   tickArrow,
   onInput,
   get isTalking() {

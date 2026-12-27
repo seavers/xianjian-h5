@@ -4,22 +4,25 @@ import * as battle from '../battle/battle.js';
 import { loadArchive } from '../esc/archive.js';
 import { playMusic, stopMusic } from '../resources/music.js';
 import { playSound } from '../resources/sound.js';
-import { clearWithEffect } from '../ui/clearWithEffect.js';
 import { Confirm } from '../ui/confirm.js';
-import { canWalk, checkNeedDraw, clearDrawToBlack, update } from '../ui/draw.js';
+import { clearWithEffect, crossFade } from '../ui/dissolve.js';
+import { canWalk, checkNeedDraw, update } from '../ui/draw.js';
+import { playEnding, scrollFbp, showFbp } from '../ui/ending.js';
 import { fadeColor, fadeIn, fadeOut, fadeScreenToRed, resetFade } from '../ui/fade.js';
 import { heldDirection } from '../ui/heldDirection.js';
 import { Shop } from '../ui/shop.js';
 import { Talk } from '../ui/talk.js';
+import { returnToTitle } from '../utils/page.js';
 import { clock } from './clock.js';
 import { playRng } from './rng.js';
 
 export const services = {
-  screen: { update, canWalk, checkNeedDraw, clearToBlack: clearDrawToBlack, clearWithEffect, fadeIn, fadeOut, fadeColor, resetFade, fadeToRed: fadeScreenToRed, playRng },
+  screen: { update, canWalk, checkNeedDraw, clearWithEffect, crossFade, fadeIn, fadeOut, fadeColor, resetFade, fadeToRed: fadeScreenToRed, playRng, showFbp, scrollFbp, playEnding },
   input: heldDirection,
   ui: { talk: Talk, shop: Shop, confirm: Confirm },
   audio: { playMusic, stopMusic, playSound },
   clock,
   battle,
-  loadArchive
+  loadArchive,
+  returnToTitle
 };

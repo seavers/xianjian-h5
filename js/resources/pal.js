@@ -81,9 +81,15 @@ export function mkf2Count(file, index) {
 }
 
 // mkf 格式内的子打包
+// 第 index 帧的位置，记录的数值要乘以 2。结局巨兽的第二帧（mgo 571）记录有误，超出了数据范围，取低 16 位才对
+function getFrameOffset(data, index) {
+  const offset = data.getShort(index * 2) * 2;
+  return offset > data.length ? offset & 0xFFFF : offset;
+}
+
 export function loadMkf2(data, index) {
-  const start = data.getShort(index * 2) * 2; // 地址要乘以 2 的
-  const end = data.getShort(index * 2 + 2) * 2;
+  const start = getFrameOffset(data, index);
+  const end = getFrameOffset(data, index + 1);
   if (start >= end && end !== 0) {
     // console.warn('[warning]: loadMkf2 ' + start + ' ' + end);
     // 有一些精灵图数据不合法，比如mgoId：575(巫后行走图），552（阿奴抱孩图)，兼容一下
@@ -147,9 +153,7 @@ export function loadMgo(roleId, frame) {
 }
 
 export function loadMgoCount(roleId) {
-  const mgos = loadMkf('mgo.mkf', roleId);
-  const dmgos = deyj(mgos);
-  return dmgos.getShort(0) - 1; // 从 1 开始
+  return fromCache('mgoCount_' + roleId, () => deyj(loadMkf('mgo.mkf', roleId)).getShort(0) - 1); // 从 1 开始
 }
 
 export function loadRgm(rgmId) {

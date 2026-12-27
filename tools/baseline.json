@@ -4,7 +4,7 @@
   },
   "types": {
     "dashboard/imageExplorer.js TS2339": 2,
-    "js/battle/battle.js TS2339": 21,
+    "js/battle/battle.js TS2339": 20,
     "js/data/gameTables.js TS2740": 1,
     "js/engine/command.js TS2339": 10,
     "js/engine/command.js TS2345": 2,

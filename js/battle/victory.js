@@ -1,4 +1,4 @@
-// 胜利结算：一次算完经验、升级、修行、领悟与休整并写入 data，返回要展示的内容。画面见 victoryView.js
+// 胜利结算：一次算完经验、升级、修行与领悟并写入 data，返回要展示的内容。画面见 victoryView.js
 import { findLearnableMagics, gainExp, restAfterBattle, trainStat } from '../rules/battleReward.js';
 import { getRoleStats } from '../rules/roleStats.js';
 
@@ -55,26 +55,30 @@ function train(player, role, gainedExp, data, rng) {
   return growths;
 }
 
-// data 需要包含 roles、party、money、exp、levelUpExp、levelUpMagic、items、scripts，通常直接传全局 state
+function learnMagics(role, index, data) {
+  const magicIds = findLearnableMagics(role, index, data.levelUpMagic);
+  role.magics.push(...magicIds);
+  return magicIds.map((magicId) => ({ nameId: role.nameId, magicId }));
+}
+
+// 返回的 members 为活着的每个人各自的收获，倒下的人什么也得不到。data 需要包含 roles、party、money、exp、levelUpExp、levelUpMagic、items、scripts，通常直接传全局 state
 export function settleVictory({ players, enemies }, data, rng) {
   const exp = enemies.reduce((sum, enemy) => sum + (enemy.exp || 0), 0);
   const cash = enemies.reduce((sum, enemy) => sum + (enemy.cash || 0), 0);
   data.money = (data.money || 0) + cash;
 
-  // 只有活着的角色获得经验；法术领悟与休整则全队都有
   const survivors = players.filter((player) => player.hp > 0 && data.roles[player.index]);
-  const levelUps = survivors.map((player) => levelUp(player, data.roles[player.index], exp, data, rng)).filter(Boolean);
-  const growths = survivors.flatMap((player) => train(player, data.roles[player.index], exp, data, rng));
+  const members = survivors.map((player) => {
+    const role = data.roles[player.index];
+    const leveled = levelUp(player, role, exp, data, rng);
+    const growths = train(player, role, exp, data, rng);
+    if (leveled) Object.assign(role, { hp: role.maxHp, mp: role.maxMp }); // 修行可能又提高了上限
+    return { levelUp: leveled, growths, learned: learnMagics(role, player.index, data) };
+  });
+  return { exp, cash, members };
+}
 
-  const learned = [];
-  for (const { index } of data.party) {
-    const role = data.roles[index];
-    if (!role) continue;
-    for (const magicId of findLearnableMagics(role, index, data.levelUpMagic)) {
-      role.magics.push(magicId);
-      learned.push({ nameId: role.nameId, magicId });
-    }
-    Object.assign(role, restAfterBattle(role));
-  }
-  return { exp, cash, levelUps, growths, learned };
+// 离开战斗前全队休整，倒下的人也在内
+export function restParty(data) {
+  for (const { index } of data.party) Object.assign(data.roles[index], restAfterBattle(data.roles[index]));
 }

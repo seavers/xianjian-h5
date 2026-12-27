@@ -1,6 +1,6 @@
 import { addOwnItem, clampCursor, consumeItem, countOwnItem, getWornUsableItems, groupItems } from '../engine/inventory.js';
 import { state } from '../engine/state.js';
-import { loadFbp, loadPic, loadRgm, loadBall, loadWord } from '../resources/pal.js';
+import { loadFbp, loadPic, loadRgm, loadBall, loadPal, loadWord } from '../resources/pal.js';
 import { UI, PanelFactory } from '../ui/panel.js';
 import { Script } from '../engine/script.js';
 import { equipItem } from '../engine/command.js';
@@ -12,6 +12,7 @@ import { isAudioOn, setAudioOn } from '../resources/audioSettings.js';
 import { stopMusic } from '../resources/music.js';
 import { Confirm, ON_OFF } from '../ui/confirm.js';
 import { fadeOut } from '../ui/fade.js';
+import { returnToTitle } from '../utils/page.js';
 import { screens } from '../ui/screenStack.js';
 import {
   COLOR_YELLOW,
@@ -54,6 +55,8 @@ function openSlotMenu(onSelect) {
   panel.onchange((word) => onSelect(SLOT_WORDS.indexOf(word) + 1));
   screens.open(createPanelMenu(panel));
 }
+
+const MAX_SHOWN_POISON = 3; // 状态页只列出 3 级及以下的，更高的战后也不解除，或只是装备的效果
 
 export const ESC = {
   onStatus() {
@@ -162,17 +165,21 @@ export const ESC = {
           UI.drawWord(itemId, nameBox.x + offsetX, nameBox.y, 0xD4D0C0);
         }
       }
+
+      // 步骤 8：在中间列出所中的毒，用各自的颜色
+      const palette = loadPal(state.paletteId || 0);
+      const poisons = (roleStats.poisons ?? []).filter((poisonId) => state.items[poisonId].roleId <= MAX_SHOWN_POISON);
+      poisons.forEach((poisonId, i) => { // 毒的数据里，物品价格的位置记的是颜色
+        UI.drawWord(poisonId, 185, 58 + 18 * i, palette[state.items[poisonId].gold + 10] & 0xffffff);
+      });
     };
 
     const onInputFn = (input) => {
-      // 步骤 8：状态界面按 E/S/空格/ESC 退回，按左右/上下方向键切换查看的队员
-      if (input === 'e' || input === 's' || input === 'blank') {
-        screens.close(menu);
-      } else if (input === 'left' || input === 'up') {
-        currentPartyIndex = (currentPartyIndex - 1 + state.party.length) % state.party.length;
-      } else if (input === 'right' || input === 'down') {
-        currentPartyIndex = (currentPartyIndex + 1) % state.party.length;
-      }
+      // 步骤 9：方向键与确认键逐个查看队员，翻过头或尾就退回；E、S、ESC 直接退回
+      const step = { left: -1, up: -1, right: 1, down: 1, blank: 1 }[input];
+      if (input === 'e' || input === 's') currentPartyIndex = -1;
+      else if (step) currentPartyIndex += step;
+      if (!state.party[currentPartyIndex]) screens.close(menu);
     };
 
     const menu = createMenu(renderFn, onInputFn);
@@ -1198,14 +1205,14 @@ export const ESC = {
     screens.closeAll();
   },
 
-  // 结束游戏：确认后回到标题页。重新载入页面，才能把数据都恢复成开始时的样子
+  // 结束游戏：确认后回到标题页
   async onQuit() {
     const isConfirmed = await Confirm.open();
     screens.closeAll();
     if (!isConfirmed) return;
     stopMusic(1);
     await fadeOut();
-    location.assign(location.pathname); // 不带参数，否则工作台会直接载入网址里指定的存档
+    returnToTitle();
   },
 
   onSaveGameMenu() {

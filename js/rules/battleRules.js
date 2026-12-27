@@ -187,7 +187,7 @@ function calcPlayerPhysicalDamage(player, enemy) {
 export function rollPlayerAttack({ player, status, attackAll, enemies, targetIndex }, rng) {
   const maxStrikes = hasStatus(status, STATUS.dualAttack) ? 2 : 1;
   const hasBravery = hasStatus(status, STATUS.bravery);
-  const isHero = player.index === 0; // 李逍遥有额外的 1/12 爆发机会
+  const isHero = player.index === 0; // 李逍遥攻击单个敌人时，有额外的 1/12 爆发机会
   const remainingHp = enemies.map((enemy) => enemy.hp);
   const strikes = [];
 
@@ -195,8 +195,7 @@ export function rollPlayerAttack({ player, status, attackAll, enemies, targetInd
     const targets = SWEEP_ORDER.filter((index) => remainingHp[index] > 0);
     if (targets.length === 0) return { critical: false, hits: [] };
 
-    let critical = hasBravery || roll(rng, 6) === 0;
-    if (isHero && roll(rng, 12) === 0) critical = true;
+    const critical = hasBravery || roll(rng, 6) === 0;
     const hits = targets.map((index, order) => {
       const damage = calcPlayerPhysicalDamage(player, enemies[index]) * (critical ? 3 : 1);
       return toHit(index, remainingHp[index], Math.floor(damage / 2 ** order));
@@ -274,11 +273,11 @@ export function rollEnemyUsesMagic(enemy, rng) {
 }
 
 // 法术命中敌人，敌人的等级计入防御
-export function rollMagicHits({ strength, enemies, targetIndexes, magic, battlefield }, rng) {
+export function rollMagicHits({ strength, enemies, targetIndexes, magic, battlefield, minDamage = 1 }, rng) {
   return targetIndexes.map((index) => {
     const enemy = enemies[index];
     const resistance = { elemental: enemy.wElemResistance, poison: enemy.wPoisonResistance || 0, scale: 1 };
-    return toHit(index, enemy.hp, calcMagicDamage(strength, levelDefense(enemy), resistance, magic, battlefield, rng));
+    return toHit(index, enemy.hp, calcMagicDamage(strength, levelDefense(enemy), resistance, magic, battlefield, rng), minDamage);
   });
 }
 

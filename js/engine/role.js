@@ -43,5 +43,7 @@ export function setRoleAttr(role, key, value) {
     cur[parsedLast] = value;
   } else {
     role[key] = value;
+    // 灵儿显出蛇身后每个朝向有 4 帧，行走时按此取帧
+    if (key === 'walkFrames') role.frameWalkCount = value || 3;
   }
 }

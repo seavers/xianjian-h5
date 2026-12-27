@@ -28,13 +28,14 @@ export function getHealing(objectId, { items, scripts }) {
   return null;
 }
 
-// 剧情自动战斗（0x8A）的打法，与原版一致：威力加上很大的随机数来挑选，几乎等于随便用一种攻击仙术；没有可用的就普通攻击
-export function pickStoryAction(player, enemies, data, rng) {
+// 系统替一名队员出招，与原版一致：攻击仙术的威力加上随机数，取最大的一种；没有可用的就普通攻击
+// 剧情自动战斗（0x8A）加的随机数很大，几乎等于随便用一种；强攻加得少，大多用威力最大的
+export function pickAutoAction(player, enemies, data, rng, randomPower = STORY_RANDOM_POWER) {
   const target = Math.max(0, enemies.findIndex(({ hp }) => hp > 0));
   if (hasStatus(data.roles[player.index].status, STATUS.silence)) return { type: 'attack', target };
   const [best] = (player.magics ?? []).map((magicId) => ({ magicId, magic: data.magics[data.items[magicId]?.roleId] }))
     .filter(({ magic }) => magic && magic.wCostMP !== SPECIAL_COST && magic.wCostMP <= player.mp && intToShort(magic.wBaseDamage) > 0)
-    .map(({ magicId, magic }) => ({ magicId, power: magic.wBaseDamage + Math.floor(rng() * STORY_RANDOM_POWER) }))
+    .map(({ magicId, magic }) => ({ magicId, power: intToShort(magic.wBaseDamage) + Math.floor(rng() * randomPower) }))
     .sort((a, b) => b.power - a.power);
   return best ? { type: 'magic', magicId: best.magicId, target } : { type: 'attack', target };
 }

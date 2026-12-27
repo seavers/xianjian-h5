@@ -1,17 +1,12 @@
-import { refreshWalkFrame } from './actor.js';
+import { refreshWalkFrame, resetWalkFrame } from './actor.js';
+import { standParty } from './party.js';
 import { state } from './state.js';
 
 export function calcNpcDir(o, x, y) {
-  if (x > o.x && y > o.y) {
-    o.dir = 3;
-  } else if (x > o.x && y < o.y) {
-    o.dir = 2;
-  } else if (x < o.x && y > o.y) {
-    o.dir = 0;
-  } else if (x < o.x && y < o.y) {
-    o.dir = 1;
-  } else {
-    // 某些NPC原地出现时可能会没有方向偏移，不作处理
+  // 某些NPC原地出现时没有方向偏移，不作处理
+  if (x !== o.x || y !== o.y) {
+    if (y < o.y) o.dir = x < o.x ? 1 : 2;
+    else o.dir = x < o.x ? 0 : 3;
   }
   refreshWalkFrame(o);
 }
@@ -45,6 +40,7 @@ export const Npc = {
     } else {
       o.x = zx;
       o.y = zy;
+      resetWalkFrame(o);
       return 0; // 已到站，返回 0 结束当前移动指令
     }
   },
@@ -108,6 +104,10 @@ export const Npc = {
       state.mx = x;
       state.my = y;
       state.mhalf = half;
+      if (!isStand) {
+        resetWalkFrame(o);
+        standParty();
+      }
 
       return 0; // 已到站，返回 0 结束当前移动指令
     }

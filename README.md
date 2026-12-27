@@ -71,10 +71,15 @@ xianjian-h5/
 │   │   ├── anim.js          #    NPC / 角色精灵动画管理
 │   │   ├── rng.js           #    RNG 过场动画播放器
 │   │   ├── role.js          #    角色属性存取封装
+│   │   ├── obstacle.js      #    坐标换算成格子、挡路判断
+│   │   ├── party.js         #    队员的站位与跟随
+│   │   ├── poison.js        #    中毒发作，场景与战斗共用
 │   │   ├── probe.js         #    探针：向外报告正在发生什么，并允许把流程拦下
 │   │   └── thread.js        #    脚本线程数据结构
 │   ├── battle/             # ⚔️ 战斗系统
 │   │   ├── battle.js        #    战斗流程：选指令、轮流行动、让结果生效
+│   │   ├── commandInput.js  #    选指令：按键变成每个人这一回合的行动
+│   │   ├── condition.js     #    队员当前能做什么（能否行动、施法、合击）
 │   │   ├── field.js         #    战场状态（双方成员与指令菜单）
 │   │   ├── battleView.js    #    画出当前一帧（人物、菜单、状态栏、飘字）
 │   │   ├── battleAnim.js    #    动作、受击与法术特效动画
@@ -100,7 +105,8 @@ xianjian-h5/
 │   │   ├── confirm.js       #    确认对话框
 │   │   ├── selectRole.js    #    角色选择菜单
 │   │   ├── useItemMenu.js   #    道具使用菜单
-│   │   ├── clearWithEffect.js #  画面清屏特效
+│   │   ├── dissolve.js      #    画面过渡：溶解、进入战斗的切屏、昼夜交替
+│   │   ├── ending.js        #    结局：全屏图画、滚动字幕、片尾动画
 │   │   └── colors.js        #    调色板颜色常量
 │   ├── esc/                # 📋 ESC 系统菜单
 │   │   ├── esc.js           #    ESC 主菜单（状态、道具、装备、存档等）
@@ -139,6 +145,7 @@ xianjian-h5/
 │   │   ├── rixplayer.js     #    RIX 音乐格式播放器
 │   │   ├── timer.js         #    异步计时器
 │   │   ├── number.js        #    数值转换工具
+│   │   ├── page.js          #    页面跳转（回到标题页）
 │   │   ├── random.js        #    可以重现的随机数
 │   │   └── lang.js          #    语言工具函数
 │   └── vendor/             # 📚 第三方依赖

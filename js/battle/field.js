@@ -26,6 +26,10 @@ export const field = {
   selectedMagicIndex: 0,
   magicScrollRow: 0,
   targetEnemyIndex: 0,
-  targetsAll: false,         // 攻击或合击针对敌方全体，选择目标时所有敌人一起闪烁
-  targetPlayerIndex: 0
+  targetPlayerIndex: 0,
+  pendingAction: null,       // 正在选择目标的行动
+
+  isAutoAttack: false,       // 围攻中：全队每回合都用普通攻击，直到按取消键
+  wasAutoAttack: false,      // 上一回合是围攻，重复时继续围攻
+  hasCooped: false           // 本回合已放出合击，其余队员不再行动
 };

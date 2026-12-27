@@ -1,6 +1,8 @@
+import { isBlocked } from '../engine/obstacle.js';
+import { followLeader } from '../engine/party.js';
 import { state } from '../engine/state.js';
 import { applyWave, stepShake } from './screenEffects.js';
-import { loadMap, loadGop, loadMgo, loadFon, u9s, u3s, loadFbp, loadMgoCount } from '../resources/pal.js';
+import { loadMap, loadGop, loadMgo, loadFon, u9s, u3s, loadFbp } from '../resources/pal.js';
 
 export const updateCount = [0, 0, 0];
 let tiles = [];
@@ -94,7 +96,7 @@ export function drawMapBack(forceUpdate) {
 export function drawEventObject() {
   for (let i = state.startEventId + 1; i <= state.endEventId; i++) {
     const o = state.eventObjects[i];
-    if (!o || o.mgoId === 0 || o.nouse !== 0) continue;
+    if (!o || o.mgoId === 0 || o.state <= 0 || o.nouse > 0) continue; // nouse 为负时只是暂停活动，仍然画出来
 
     const mgo = loadMgo(o.mgoId, o.frame);
     if (!mgo) continue;
@@ -158,147 +160,9 @@ export function drawMapFront() {
   }
 }
 
-// 根据主角当前的朝向初始化跟随者默认相对位置的轨迹点
-function initRoleHistory(leader) {
-  state.roleHistory = [];
-
-  let dx = 1;
-  let dy = 1;
-  switch (leader.dir) {
-    case 0: // 下 (South)
-      dx = 1;
-      dy = -1;
-      break;
-    case 1: // 左 (West)
-      dx = 1;
-      dy = 1;
-      break;
-    case 2: // 上 (North)
-      dx = -1;
-      dy = 1;
-      break;
-    case 3: // 右 (East)
-      dx = -1;
-      dy = -1;
-      break;
-  }
-
-  // 填充从后往前的历史路径点，使每个跟随者默认位于身后相隔一格瓦片距离的位置
-  for (let i = 0; i <= state.party.length + state.followers.length; i++) {
-    state.roleHistory.push({
-      x: leader.x + dx * i * 32,
-      y: leader.y + dy * i * 16,
-      dir: leader.dir,
-      frame: leader.frame,
-      layer: leader.layer
-    });
-  }
-}
-
-// 在轨迹历史中获取累计 Y 像素距离为 targetDist 的历史坐标和状态
-function getPositionAtDistance(history, targetDist) {
-  if (history.length === 0) return null;
-  if (history.length === 1) return history[0];
-
-  let accumulatedDist = 0;
-  for (let j = 0; j < history.length - 1; j++) {
-    const p1 = history[j];
-    const p2 = history[j + 1];
-    const segmentDist = Math.abs(p1.y - p2.y);
-
-    if (accumulatedDist + segmentDist >= targetDist) {
-      const needed = targetDist - accumulatedDist;
-      const ratio = segmentDist === 0 ? 0 : needed / segmentDist;
-      return {
-        x: p1.x + (p2.x - p1.x) * ratio,
-        y: p1.y + (p2.y - p1.y) * ratio,
-        dir: p2.dir,
-        frame: p2.frame,
-        layer: p2.layer
-      };
-    }
-    accumulatedDist += segmentDist;
-  }
-  return history[history.length - 1];
-}
-
-function getFrameWalkCount(role) {
-  if (!role) return 3;
-  const mgoId = role.type === 'role' ? role.tileId : role.mgoId;
-  if (mgoId !== undefined) {
-    try {
-      const count = loadMgoCount(mgoId);
-      if (count > 0) {
-        return Math.floor(count / 4);
-      }
-    } catch (e) {
-      // 容错
-    }
-  }
-  return role.frameWalkCount || (role.type === 'role' ? (role.walkFrames || 3) : 3);
-}
-
 export function drawRole() {
-  const leader = state.party[0];
+  followLeader();
   const members = [...state.party, ...state.followers];
-
-  // 步骤 1：记录并更新主角移动轨迹，用于跟随者平滑追踪运动
-  if (leader) {
-    const dist = state.roleHistory.length > 0
-      ? Math.abs(leader.x - state.roleHistory[0].x) + Math.abs(leader.y - state.roleHistory[0].y) * 2
-      : 0;
-
-    if (state.roleHistory.length === 0 || dist > 64) {
-      // 轨迹为空或发生大范围瞬移，重置初始化跟随者轨迹
-      initRoleHistory(leader);
-    } else if (dist > 0) {
-      // 主角移动时，记录新坐标至历史队列头部，并限制最大轨迹缓存长度
-      state.roleHistory.unshift({
-        x: leader.x,
-        y: leader.y,
-        dir: leader.dir,
-        frame: leader.frame,
-        layer: leader.layer
-      });
-      if (state.roleHistory.length > 200) {
-        state.roleHistory.pop();
-      }
-    } else {
-      // 原地未动时，实时同步当前的动画帧、方向与层级
-      state.roleHistory[0].dir = leader.dir;
-      state.roleHistory[0].frame = leader.frame;
-      state.roleHistory[0].layer = leader.layer;
-    }
-  }
-
-  // 步骤 2：如果有跟随者，根据累计移动的 Y 像素距离从历史轨迹中获取其位置和状态
-  if (leader) {
-    const leaderWalkCount = getFrameWalkCount(leader) || 3;
-    for (let i = 1; i < members.length; i++) {
-      const follower = members[i];
-      if (follower) {
-        const targetDist = 16 * i; // 每个跟随者相隔 16 像素 Y 距离（即一格瓦片距离）
-        const pos = getPositionAtDistance(state.roleHistory, targetDist);
-        if (pos) {
-          follower.x = pos.x;
-          follower.y = pos.y;
-          follower.dir = pos.dir;
-          follower.layer = pos.layer;
-
-          // 重新根据跟随者自身的行走帧数安全映射动作帧，避免越界消失
-          const followerWalkCount = getFrameWalkCount(follower) || 3;
-          const leaderStep = pos.frame % leaderWalkCount;
-          const followerStep = Math.min(
-            followerWalkCount - 1,
-            Math.floor((leaderStep / leaderWalkCount) * followerWalkCount)
-          );
-          follower.frame = pos.dir * followerWalkCount + followerStep;
-        }
-      }
-    }
-  }
-
-  // 步骤 3：遍历队伍中的所有成员，加载其对应的 MGO 图像并加入渲染队列
   for (const role of members) {
     if (role) {
       const roleImg = loadMgo(role.tileId, role.frame);
@@ -326,9 +190,7 @@ export function drawMiddle() {
     if (o.type === 'tile') {
       drawImage(o.tile, o.x - o.tile.width / 2, o.y - o.tile.height + 7);
     } else if (o.type === 'npc') {
-      if (o.state === 1 || o.state === 2) {
-        drawImage(o.tile, o.x - o.tile.width / 2, o.y - o.tile.height + 7);
-      }
+      drawImage(o.tile, o.x - o.tile.width / 2, o.y - o.tile.height + 7);
     } else if (o.type === 'role') {
       drawImage(o.tile, o.x - o.tile.width / 2, o.y - o.tile.height + 4);
     }
@@ -404,24 +266,7 @@ export function update(refreshType, callback) {
 }
 
 // 0能走, 1不能走
-export function canWalk(x, y, half) {
-  const data = loadMap(state.mapId);
-  const bool = data.getByte((x * 2 + (half ? 1 : 0) + y * 128) * 4 + 1) & 0x20;
-  
-  if (!bool) {
-    const mx = 32 * x + 16 * half;
-    const my = 16 * y + 8 * half;
-    for (let i = state.startEventId + 1; i <= state.endEventId; i++) {
-      const o = state.eventObjects[i];
-      if (o && mx === o.x && my === o.y) {
-        if (o.state === 2) {
-          return 1;
-        }
-      }
-    }
-  }
-  return bool;
-}
+export const canWalk = (x, y, half) => isBlocked(32 * x + 16 * half, 16 * y + 8 * half) ? 1 : 0;
 
 export function drawMenu(drawContext, text, x, y, color) {
   for (let i = 0; i < text.length; i++) {
