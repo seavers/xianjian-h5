@@ -55,7 +55,14 @@ function initContexts() {
     const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById(canvasId));
     state.contexts[layer] = canvas.getContext('2d');
     state.contexts[layer].imageSmoothingEnabled = false;
+    canvas.addEventListener('contextrestored', () => restoreLayer(layer));
   }
+}
+
+// 画布被浏览器清空（见 imageCache.js）又恢复之后：设置要重设，场景要整个重画。菜单与战斗自己会定时重画
+function restoreLayer(layer) {
+  state.contexts[layer].imageSmoothingEnabled = false;
+  if (state.currentMode === 'game') updateGameScreen(true);
 }
 
 function enterSavedGame(slotId) {

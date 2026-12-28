@@ -43,7 +43,7 @@ const getLive = () => ({
     frameTime: lastMainLoopTime,
     draws: { scene: updateCount[0], screen: updateCount[1] },
     files: Object.keys(file_caches).length,
-    images: Object.keys(caches).length
+    images: caches.getSize().count
   }
 });
 

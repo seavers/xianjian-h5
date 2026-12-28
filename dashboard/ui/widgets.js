@@ -1,5 +1,5 @@
 // 功能区共用的小组件，样式见 styles/ui.css
-import { React, drawPixelatedToCanvas, html } from './react.js';
+import { React, drawAndRestore, drawPixelatedToCanvas, html } from './react.js';
 
 const { useEffect, useRef, useState } = React;
 
@@ -41,7 +41,7 @@ export function Bar({ value, max, tone }) {
 // 把一张原版图画进固定大小的方框，按整数倍放大。imageKey 变化时重画
 export function Sprite({ image, imageKey, width = 40, height = width, title }) {
   const ref = useRef(null);
-  useEffect(() => { drawPixelatedToCanvas(image(), ref.current); }, [imageKey, width, height]);
+  useEffect(() => drawAndRestore(ref.current, () => drawPixelatedToCanvas(image(), ref.current)), [imageKey, width, height]);
   return html`<canvas ref=${ref} class="sprite" width=${width} height=${height} title=${title}></canvas>`;
 }
 

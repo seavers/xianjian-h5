@@ -39,7 +39,11 @@ export const drawMapPatch = (mapId, { x, y }, size) =>
 // paletteKey 区分白天黑夜等不同配色，调色板变了要重新画
 export function getMapImage(mapId, paletteKey) {
   const key = `${mapId} ${paletteKey}`;
-  const image = cached.get(key) ?? draw(mapId, { left: 0, top: 0, ...SIZE });
+  let image = cached.get(key);
+  if (!image) {
+    image = draw(mapId, { left: 0, top: 0, ...SIZE });
+    image.addEventListener('contextlost', () => cached.delete(key)); // 已被浏览器清空，下次重新画
+  }
   cached.delete(key); // 重新插入，保持最近用过的在后面
   cached.set(key, image);
   if (cached.size > MAX_CACHED) cached.delete(cached.keys().next().value);

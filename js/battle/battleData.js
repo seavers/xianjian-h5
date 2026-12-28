@@ -1,6 +1,6 @@
 import { loadMkf } from '../resources/loader.js';
 import { state } from '../engine/state.js';
-import { createRleImage } from '../resources/pal.js';
+import { createRleImage, fromCache, withPalette } from '../resources/pal.js';
 
 // 缓存敌人和站位数据，避免重复读取
 let cachedEnemies = null;
@@ -142,7 +142,15 @@ export function loadEnemyPos() {
   return enemyPos;
 }
 
-// 步骤 4：解包并解码多帧 RLE 精灵图像中的指定帧图像
+// 给每份贴图数据一个编号，用作缓存的键
+const spriteIds = new WeakMap();
+let nextSpriteId = 1;
+function getSpriteId(spriteData) {
+  if (!spriteIds.has(spriteData)) spriteIds.set(spriteData, nextSpriteId++);
+  return spriteIds.get(spriteData);
+}
+
+// 步骤 4：解包并解码多帧 RLE 精灵图像中的指定帧图像。战斗中每次重画都要取，必须缓存
 export function loadSpriteFrame(spriteData, frameIndex) {
   if (!spriteData) {
     return null;
@@ -154,11 +162,11 @@ export function loadSpriteFrame(spriteData, frameIndex) {
     return null;
   }
 
-  // 根据帧索引计算 2 字节的偏移地址，再乘 2 换算为绝对物理偏移量
-  const offset = spriteData.getShort(frameIndex * 2) * 2;
-  const frameData = spriteData.slice(offset, spriteData.length);
-  
-  return createRleImage(frameData);
+  return fromCache(withPalette(`sprite_${getSpriteId(spriteData)}_${frameIndex}`), () => {
+    // 根据帧索引计算 2 字节的偏移地址，再乘 2 换算为绝对物理偏移量
+    const offset = spriteData.getShort(frameIndex * 2) * 2;
+    return createRleImage(spriteData.slice(offset, spriteData.length));
+  });
 }
 
 // 刀光与施法闪光的贴图（data.mkf #10）：先是每种 3 帧的刀光，第 15 帧起是每种 10 帧的施法闪光

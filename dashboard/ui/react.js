@@ -31,6 +31,13 @@ export function drawPixelatedToCanvas(srcCanvas, destCanvas) {
   ctx.drawImage(srcCanvas, dx, dy, srcCanvas.width * cleanScale, srcCanvas.height * cleanScale);
 }
 
+// 立即画一次，画布被浏览器清空又恢复后再画一次。返回取消监听的函数，供 useEffect 使用
+export function drawAndRestore(canvas, draw) {
+  draw();
+  canvas.addEventListener('contextrestored', draw);
+  return () => canvas.removeEventListener('contextrestored', draw);
+}
+
 // 统一控制精灵贴图/动画播放周期的自定义 Hook
 export function useSpritePlayer({ playSpeed, isPlaying, maxFrames, onFrameChange }) {
   const [frame, setFrame] = React.useState(0);

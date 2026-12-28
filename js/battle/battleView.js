@@ -7,33 +7,29 @@ import { applyWave, stepShake } from '../ui/screenEffects.js';
 import { loadSpriteFrame } from './battleData.js';
 import { enemies, field, players } from './field.js';
 
-const images = { background: null, border: null, attack: null, magic: null, coop: null, more: null };
+const PIC = { border: 19, attack: 41, magic: 42, coop: 43, more: 44 }; // 状态框与四个指令图标
 let damagePopups = [];
 let summon = null; // 场上的神将：{ spriteData, currentFrame, x, y }，出现时代替我方全队
 let fade = null; // 正在淡出的旧画面：{ image, alpha }
 let battlefield = 0;
+let backgroundShift = 0; // 背景的明暗变化
 let activeEffects = []; // 正在播放的法术特效帧：{ spriteData, frameIndex, x, y }
 
 const WORD_AUTO = 56; // 围攻
 const ENEMY_TARGET_MENUS = ['target', 'target_magic', 'target_enemy_item', 'coop_target'];
 
-// 进入战斗时载入背景与菜单图标，并清空上一场的飘字
+// 进入战斗时换上战场背景，并清空上一场的飘字
 export function resetView(battlefieldId) {
   battlefield = battlefieldId;
   setSummon(null);
   fade = null;
-  images.border = loadPic(19);
-  images.attack = loadPic(41);
-  images.magic = loadPic(42);
-  images.coop = loadPic(43);
-  images.more = loadPic(44);
   damagePopups = [];
 }
 
-// 神将上场或离场（null）；backgroundShift 是神将在场时背景的明暗变化
-export function setSummon(actor, backgroundShift = 0) {
+// 神将上场或离场（null）；shift 是神将在场时背景的明暗变化
+export function setSummon(actor, shift = 0) {
   summon = actor;
-  images.background = loadFbp(battlefield, backgroundShift);
+  backgroundShift = shift;
 }
 
 export function setFade(value) {
@@ -141,9 +137,8 @@ export function draw() {
 
   // 1. 清屏并绘制战场背景
   backCtx.clearRect(0, 0, 320, 200);
-  if (images.background) {
-    backCtx.drawImage(images.background, 0, 0);
-  }
+  const background = loadFbp(battlefield, backgroundShift);
+  if (background) backCtx.drawImage(background, 0, 0);
   applyWave(backCtx);
   stepShake();
 
@@ -238,10 +233,10 @@ export function draw() {
 
     if (isDrawingMenu) {
       const iconCoords = [
-        { img: images.attack, x: 27, y: 140 }, // 攻击 (0)
-        { img: images.magic, x: 0, y: 155 },  // 法术 (1)
-        { img: images.coop, x: 54, y: 155 },   // 合击 (2)
-        { img: images.more, x: 27, y: 170 }    // 更多 (3)
+        { img: loadPic(PIC.attack), x: 27, y: 140 }, // 攻击 (0)
+        { img: loadPic(PIC.magic), x: 0, y: 155 },  // 法术 (1)
+        { img: loadPic(PIC.coop), x: 54, y: 155 },   // 合击 (2)
+        { img: loadPic(PIC.more), x: 27, y: 170 }    // 更多 (3)
       ];
 
       iconCoords.forEach((icon, idx) => {
@@ -407,8 +402,9 @@ export function draw() {
       const by = 165;
 
       // 边框
-      if (images.border) {
-        battleCtx.drawImage(images.border, bx, by);
+      const border = loadPic(PIC.border);
+      if (border) {
+        battleCtx.drawImage(border, bx, by);
       }
 
       // 头像 (49 + 角色 0-based 索引)

@@ -1,6 +1,7 @@
 import { state } from '../engine/state.js';
 import { Canvas } from '../utils/canvas.js';
 import { deyj } from '../utils/deyj.js';
+import { createCache } from './imageCache.js';
 import { load, loadMkf } from './loader.js';
 
 const ISO_FONT_DATA = [
@@ -60,16 +61,13 @@ const ISO_FONT_DATA = [
 
 const ISO_FONT = Uint8Array.from(atob(ISO_FONT_DATA), c => c.charCodeAt(0));
 
-export const caches = {};
+const CACHE_CAPACITY = 64 * 1024 * 1024; // 约两千多张小图，够十来个场景用
 
-export function fromCache(key, callback) {
-  let cache = caches[key];
-  if (!cache) {
-    cache = callback(key);
-    caches[key] = cache;
-  }
-  return cache;
-}
+export const caches = createCache(CACHE_CAPACITY);
+export const fromCache = caches.get;
+
+// 图片的颜色取决于当前的调色板，换了要重新解码
+export const withPalette = (key) => `${key}_${state.paletteId}_${state.fNightPalette}`;
 
 function createImage(image, width, height) {
   return Canvas.create(image, width, height);
@@ -133,7 +131,7 @@ export function loadPal(palId) {
 }
 
 export function loadGop(mapId, gopId) {
-  const key = 'gop_' + mapId + '_' + gopId + '_' + state.paletteId + '_' + state.fNightPalette;
+  const key = withPalette('gop_' + mapId + '_' + gopId);
   return fromCache(key, () => {
     const gops = loadMkf('gop.mkf', mapId);
     const gop = loadMkf2(gops, gopId);
@@ -143,7 +141,7 @@ export function loadGop(mapId, gopId) {
 }
 
 export function loadMgo(roleId, frame) {
-  const key = 'mgo_' + roleId + '_' + frame + '_' + state.paletteId + '_' + state.fNightPalette;
+  const key = withPalette('mgo_' + roleId + '_' + frame);
   return fromCache(key, () => {
     const mgos = loadMkf('mgo.mkf', roleId);
     const dmgos = deyj(mgos);
@@ -157,7 +155,7 @@ export function loadMgoCount(roleId) {
 }
 
 export function loadRgm(rgmId) {
-  const key = 'rgm_' + rgmId + '_' + state.paletteId + '_' + state.fNightPalette;
+  const key = withPalette('rgm_' + rgmId);
   return fromCache(key, () => {
     const rgm = loadMkf('rgm.mkf', rgmId);
     const img = createRleImage(rgm, true);
@@ -169,17 +167,11 @@ export function loadRgm(rgmId) {
 export function loadFbp(fbpId, colorShift = 0) {
   // 步骤 1：针对无效的大图 ID（65535 或 -1）进行防御，直接返回 320x200 纯黑 Canvas
   if (fbpId === 65535 || fbpId === -1) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 320;
-    canvas.height = 200;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, 320, 200);
-    return canvas;
+    return fromCache('fbp_black', () => createImage(new Array(320 * 200).fill(0xFF000000), 320, 200));
   }
 
   // 步骤 2：对合法的剧情大图从缓存或 fbp.mkf 资源包加载并解码
-  const key = 'fbp_' + fbpId + '_' + state.paletteId + '_' + state.fNightPalette + '_' + colorShift;
+  const key = withPalette('fbp_' + fbpId + '_' + colorShift);
   return fromCache(key, () => {
     const fbp = loadMkf('fbp.mkf', fbpId);
     const dfbp = deyj(fbp);
@@ -358,20 +350,15 @@ export function loadFon2(fonId, color) {
 }
 
 export function loadPic(picId) {
-  const pics = loadMkf('data.mkf', 9);
-  const pic = loadMkf2(pics, picId - 1);
-  return createRleImage(pic);
+  return fromCache(withPalette(`pic_${picId}`), () => createRleImage(loadMkf2(loadMkf('data.mkf', 9), picId - 1)));
 }
 
 export function loadAbc(abcId) {
-  const abc = loadMkf('abc.mkf', abcId);
-  const dabc = deyj(abc);
-  return createRleImage(dabc);
+  return fromCache(withPalette(`abc_${abcId}`), () => createRleImage(deyj(loadMkf('abc.mkf', abcId))));
 }
 
 export function loadBall(ballId) {
-  const ball = loadMkf('ball.mkf', ballId);
-  return createRleImage(ball, true);
+  return fromCache(withPalette(`ball_${ballId}`), () => createRleImage(loadMkf('ball.mkf', ballId), true));
 }
 
 export function loadDat() {

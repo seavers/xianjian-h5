@@ -3,7 +3,7 @@ import { findSceneEntries, game } from '../../../js/debug/index.js';
 import { describeNpc, describeScene, formatTile, toPixel, toTile } from '../../../js/data/world.js';
 import { describePurpose, listEntrances } from '../../../js/data/xref.js';
 import { useStatic } from '../../ui/links.js';
-import { React, html } from '../../ui/react.js';
+import { React, drawAndRestore, html } from '../../ui/react.js';
 import { MAP_OFFSET, getMapImage } from '../../ui/mapImage.js';
 import { Button, Check, Popover, blurInput } from '../../ui/widgets.js';
 import { DEFAULT_PLACES, findPlaceError, formatScene, savePlaces, usePlaces } from '../../places.js';
@@ -141,7 +141,7 @@ function MapView({ sceneId, isCurrent, showHidden, isFollowing, setIsFollowing }
   useEffect(() => {
     if (isPinned) Object.assign(view.current, leader);
   }, [leader, isPinned]);
-  useEffect(draw);
+  useEffect(() => drawAndRestore(canvasRef.current, draw));
   useEffect(() => {
     const observer = new ResizeObserver(draw);
     observer.observe(containerRef.current);

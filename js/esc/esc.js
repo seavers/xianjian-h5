@@ -1,6 +1,6 @@
 import { addOwnItem, clampCursor, consumeItem, countOwnItem, getWornUsableItems, groupItems } from '../engine/inventory.js';
 import { state } from '../engine/state.js';
-import { loadFbp, loadPic, loadRgm, loadBall, loadPal, loadWord } from '../resources/pal.js';
+import { fromCache, loadFbp, loadPic, loadRgm, loadBall, loadPal, loadWord, withPalette } from '../resources/pal.js';
 import { UI, PanelFactory } from '../ui/panel.js';
 import { Script } from '../engine/script.js';
 import { equipItem } from '../engine/command.js';
@@ -701,9 +701,9 @@ export const ESC = {
     };
 
     // 辅助函数：为 Pic 图片进行特定颜色替换后，绘制到 startupCtx 上，用于灰色目标箭头
-    const drawColorPic = (picId, x, y, color, ctx) => {
+    const createColorPic = (picId, color) => {
       const pic = loadPic(picId);
-      if (!pic) return;
+      if (!pic) return undefined;
 
       const tempCanvas = document.createElement('canvas');
       tempCanvas.width = pic.width;
@@ -719,8 +719,11 @@ export const ESC = {
       const b = color & 0xff;
       tempCtx.fillStyle = `rgb(${r},${g},${b})`;
       tempCtx.fillRect(0, 0, pic.width, pic.height);
-
-      ctx.drawImage(tempCanvas, x, y);
+      return tempCanvas;
+    };
+    const drawColorPic = (picId, x, y, color, ctx) => {
+      const image = fromCache(withPalette(`pic_${picId}_${color}`), () => createColorPic(picId, color));
+      if (image) ctx.drawImage(image, x, y);
     };
 
     // 步骤 3：定义仙术描述文本解析与绘制的本地辅助函数
